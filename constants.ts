@@ -1,0 +1,256 @@
+
+import { Customer, Contract, RiskLevel, ContractStatus, CashFlowMetric, ExpenseMetric, ReminderLog, Project } from './types';
+
+export const MOCK_CUSTOMERS: Customer[] = [
+  {
+    id: '1',
+    name: 'Bob Wilson',
+    company: "Bob's Plumbing",
+    legalName: "Bob's Plumbing Services Limited",
+    tradingName: "Bob's Plumbing",
+    taxId: "123-456-789",
+    address: "123 Pipe Lane, Auckland",
+    email: 'bob@bobsplumbing.co.nz',
+    phone: '+64 21 123 4567',
+    riskScore: 35,
+    riskLevel: RiskLevel.HIGH,
+    totalContracts: 12,
+    outstandingAmount: 5000,
+    avgPaymentDelay: 22,
+    lastPaymentDate: '2023-10-15',
+    trend: 'worsening',
+  },
+  {
+    id: '2',
+    name: 'Alice Chen',
+    company: 'TechStart Solutions',
+    legalName: "TechStart Solutions NZ Ltd",
+    taxId: "987-654-321",
+    address: "Level 4, Tech Hub, Wellington",
+    email: 'alice@techstart.io',
+    phone: '+64 21 987 6543',
+    riskScore: 88,
+    riskLevel: RiskLevel.LOW,
+    totalContracts: 8,
+    outstandingAmount: 1200,
+    avgPaymentDelay: 2,
+    lastPaymentDate: '2023-11-01',
+    trend: 'improving',
+  },
+  {
+    id: '3',
+    name: 'Marcus Johnson',
+    company: 'MegaCorp Logistics',
+    legalName: "MegaCorp Logistics International Ltd",
+    tradingName: "MCL",
+    taxId: "456-789-123",
+    address: "88 Cargo Blvd, Christchurch",
+    email: 'accounts@megacorp.com',
+    phone: '+64 21 555 0199',
+    riskScore: 65,
+    riskLevel: RiskLevel.MEDIUM,
+    totalContracts: 25,
+    outstandingAmount: 15000,
+    avgPaymentDelay: 8,
+    lastPaymentDate: '2023-10-28',
+    trend: 'stable',
+  },
+  {
+    id: '4',
+    name: 'Sarah Davis',
+    company: 'Green Earth Design',
+    legalName: "Green Earth Architecture & Design Ltd",
+    taxId: "321-654-987",
+    email: 'sarah@greenearth.com',
+    phone: '+64 21 444 1111',
+    riskScore: 92,
+    riskLevel: RiskLevel.LOW,
+    totalContracts: 5,
+    outstandingAmount: 0,
+    avgPaymentDelay: -2, // Pays early
+    lastPaymentDate: '2023-11-05',
+    trend: 'stable',
+  },
+  {
+    id: '5',
+    name: 'James Miller',
+    company: 'FastBuild Construction',
+    legalName: "FastBuild Construction Group Limited",
+    taxId: "789-123-456",
+    address: "45 Foundation Road, Hamilton",
+    email: 'james@fastbuild.co.nz',
+    phone: '+64 27 111 2222',
+    riskScore: 42,
+    riskLevel: RiskLevel.MEDIUM,
+    totalContracts: 18,
+    outstandingAmount: 8500,
+    avgPaymentDelay: 12,
+    lastPaymentDate: '2023-09-30',
+    trend: 'worsening',
+  },
+];
+
+export const MOCK_CONTRACTS: Contract[] = [
+  {
+    id: 'c1',
+    customerId: '1',
+    clientName: "Bob's Plumbing",
+    contractNumber: 'INV-2023-001',
+    amount: 2500,
+    dueDate: '2023-11-01',
+    issueDate: '2023-10-01',
+    status: ContractStatus.OVERDUE,
+    items: ['Plumbing Supplies Batch A', 'Labor Surcharge'],
+    type: 'receivable'
+  },
+  {
+    id: 'c2',
+    customerId: '1',
+    clientName: "Bob's Plumbing",
+    contractNumber: 'INV-2023-002',
+    amount: 2500,
+    dueDate: '2023-11-15',
+    issueDate: '2023-10-15',
+    status: ContractStatus.PENDING,
+    items: ['Plumbing Supplies Batch B'],
+    type: 'receivable'
+  },
+  {
+    id: 'c3',
+    customerId: '2',
+    clientName: 'TechStart Solutions',
+    contractNumber: 'INV-2023-003',
+    amount: 1200,
+    dueDate: '2023-11-20',
+    issueDate: '2023-10-20',
+    status: ContractStatus.PENDING,
+    items: ['Cloud Server Maintenance - Oct'],
+    type: 'receivable'
+  },
+  {
+    id: 'c4',
+    customerId: '3',
+    clientName: 'MegaCorp Logistics',
+    contractNumber: 'INV-2023-004',
+    amount: 15000,
+    dueDate: '2023-10-30',
+    issueDate: '2023-09-30',
+    status: ContractStatus.OVERDUE,
+    items: ['Q3 Logistics Consultation', 'Freight Auditing'],
+    type: 'receivable'
+  },
+  {
+    id: 'c5',
+    customerId: '5',
+    clientName: 'FastBuild Construction',
+    contractNumber: 'INV-2023-005',
+    amount: 4500,
+    dueDate: '2023-11-25',
+    issueDate: '2023-10-25',
+    status: ContractStatus.PENDING,
+    items: ['Concrete Reinforcement Analysis'],
+    type: 'receivable'
+  },
+  {
+    id: 'c6',
+    customerId: '2',
+    clientName: 'TechStart Solutions',
+    contractNumber: 'INV-2023-006',
+    amount: 3000,
+    dueDate: '2023-10-01',
+    issueDate: '2023-09-01',
+    status: ContractStatus.PAID,
+    paidDate: '2023-09-28',
+    items: ['Software License Renewal'],
+    type: 'receivable'
+  },
+  {
+    id: 'c7',
+    customerId: 'vendor1',
+    clientName: 'AWS Services',
+    contractNumber: 'BILL-2023-11-01',
+    amount: 450,
+    dueDate: '2023-11-24',
+    issueDate: '2023-11-01',
+    status: ContractStatus.PENDING,
+    items: ['Hosting Fees'],
+    type: 'payable'
+  },
+  {
+    id: 'c8',
+    customerId: 'vendor2',
+    clientName: 'City Office Rentals',
+    contractNumber: 'RENT-NOV',
+    amount: 2000,
+    dueDate: '2023-11-28',
+    issueDate: '2023-11-01',
+    status: ContractStatus.PENDING,
+    items: ['Office Space Lease - Nov'],
+    type: 'payable'
+  }
+];
+
+export const MOCK_PROJECTS: Project[] = [
+  {
+    id: 'p1',
+    name: 'Main Business',
+    shortName: 'Main Biz',
+    companyName: 'Acme Corp Holdings',
+    entityType: 'Company',
+    taxId: '100-200-300',
+    logo: 'blue',
+    totalRevenue: 1250000,
+    activeContracts: 45,
+    outstandingAmount: 85000,
+    healthScore: 85
+  },
+  {
+    id: 'p2',
+    name: 'Consulting',
+    shortName: 'ACL',
+    companyName: 'Acme Consulting Ltd',
+    entityType: 'Company',
+    taxId: '400-500-600',
+    logo: 'purple',
+    totalRevenue: 450000,
+    activeContracts: 12,
+    outstandingAmount: 12000,
+    healthScore: 92
+  },
+  {
+    id: 'p3',
+    name: 'Properties',
+    shortName: 'Properties',
+    companyName: 'Acme Properties',
+    entityType: 'Individual',
+    taxId: '700-800-900',
+    logo: 'green',
+    totalRevenue: 2100000,
+    activeContracts: 8,
+    outstandingAmount: 150000,
+    healthScore: 65
+  }
+];
+
+export const CASH_FLOW_DATA: CashFlowMetric[] = [
+  { month: 'Aug', expected: 90000, actual: 88000 },
+  { month: 'Sep', expected: 110000, actual: 105000 },
+  { month: 'Oct', expected: 105000, actual: 98000 },
+  { month: 'Nov', expected: 125000, actual: 65000 },
+  { month: 'Dec', expected: 145000, actual: 0 },
+  { month: 'Jan', expected: 110000, actual: 0 },
+];
+
+export const EXPENSE_DATA: ExpenseMetric[] = [
+  { name: 'Salaries', value: 45, color: '#3b82f6' },
+  { name: 'Rent', value: 20, color: '#10b981' },
+  { name: 'Supplies', value: 15, color: '#f59e0b' },
+  { name: 'Software', value: 10, color: '#6366f1' },
+  { name: 'Marketing', value: 10, color: '#ec4899' },
+];
+
+export const REMINDER_LOGS: ReminderLog[] = [
+  { id: 'r1', customerId: '1', date: '2023-11-02', type: 'Overdue', status: 'Sent' },
+  { id: 'r2', customerId: '3', date: '2023-10-31', type: 'Overdue', status: 'Sent' },
+  { id: 'r3', customerId: '1', date: '2023-10-25', type: 'Pre-due', status: 'Opened' },
+];
