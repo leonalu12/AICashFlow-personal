@@ -1,12 +1,6 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
-
 # CashFlow AI
 
 AI-powered contract and cash flow management platform that helps businesses track contracts, analyze customer insights, and manage project analytics with intelligent automation.
-
-View your app in AI Studio: https://ai.studio/apps/drive/1TsI095LKTB0pfCGnI9Q_Vf5_0XFKtpej
 
 ## Features
 
@@ -25,6 +19,142 @@ View your app in AI Studio: https://ai.studio/apps/drive/1TsI095LKTB0pfCGnI9Q_Vf
 - Vite 6.2.0 - Fast build tool and dev server
 - Tailwind CSS - Utility-first styling
 
+**AI & Data:**
+- Google Gemini AI - Natural language processing and insights
+- Recharts - Interactive data visualization
 
+**UI Components:**
+- Lucide React - Icon library
 
+## File Structure
 
+```
+cashflowai/
+│
+├── .env.local              # Environment variables (API keys)
+├── .gitignore              # Git ignore rules
+├── index.html              # HTML entry point
+├── index.tsx               # React app entry point
+├── App.tsx                 # Main application component with routing
+├── package.json            # Project dependencies and scripts
+├── tsconfig.json           # TypeScript configuration
+├── vite.config.ts          # Vite build configuration
+│
+├── components/             # Reusable UI components
+│   ├── Navbar.tsx          # Top navigation bar
+│   ├── ChatBot.tsx         # AI chatbot widget
+│   ├── HomeChatWidget.tsx  # Chat widget for home page
+│   └── ContractDetailModal.tsx  # Shared modal for contract details
+│
+├── pages/                  # Main application pages
+│   ├── LandingPage.tsx     # Login/landing page
+│   ├── HomePage.tsx        # Main dashboard with notifications & calendar
+│   ├── AnalysisPage.tsx    # Cash flow analysis page
+│   ├── ContractListPage.tsx      # Contracts list and management
+│   ├── ContractUploadPage.tsx    # Upload new contracts
+│   ├── CustomerInsightsPage.tsx  # Customer management
+│   ├── NewCustomerPage.tsx       # Add new customer form
+│   ├── ProjectAnalyticsPage.tsx  # Projects dashboard
+│   ├── NewProjectPage.tsx        # Add new project form
+│   ├── DashboardPage.tsx         # (Additional dashboard)
+│   ├── NotificationsPage.tsx     # Notifications center
+│   └── HelpPage.tsx              # Help and support
+│
+├── services/               # External service integrations
+│   └── geminiService.ts    # Google Gemini AI service
+│
+├── types.ts                # TypeScript type definitions
+│   └── Contract, Customer, Project interfaces
+│   └── ContractStatus enum
+│
+├── constants.ts            # Mock data and constants
+│   └── MOCK_CONTRACTS, MOCK_CUSTOMERS, MOCK_PROJECTS
+│
+└── metadata.json           # App metadata
+```
+
+## Key Architecture Decisions
+
+### Component Structure
+
+**Shared Components** (`/components`)
+- Reusable UI elements used across multiple pages
+- `ContractDetailModal` - Shared between HomePage and ContractListPage for consistent UX
+
+**Pages** (`/pages`)
+- Each page represents a distinct view in the application
+- Follows single-responsibility principle
+- Communicates with App.tsx through props
+
+### State Management
+
+- **Centralized State**: App.tsx manages global state (contracts, customers, projects)
+- **Local State**: Each page manages its own UI state (modals, filters, selections)
+- **Prop Drilling**: Data flows down from App.tsx to pages via props
+
+### Navigation Flow
+
+- **View-based routing**: Uses `currentView` state instead of React Router
+- **Modal Context**: Contract details open as modals within their parent page context
+  - From HomePage → Modal opens on HomePage (returns to HomePage on close)
+  - From ContractListPage → Modal opens on ContractListPage
+
+### Data Flow
+
+```
+App.tsx (Global State)
+    ↓
+Pages (Receive data via props)
+    ↓
+Components (Render UI)
+    ↓
+User Actions → Update handlers → App.tsx updates state
+```
+
+## Run Locally
+
+**Prerequisites:** Node.js (v18 or higher)
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+2. Set the `GEMINI_API_KEY` in `.env.local`:
+   ```
+   GEMINI_API_KEY=your_api_key_here
+   ```
+
+3. Run the development server:
+   ```bash
+   npm run dev
+   ```
+
+4. Open http://localhost:3000 in your browser
+
+## Build for Production
+
+```bash
+npm run build      # Build for production
+npm run preview    # Preview production build locally
+```
+
+## Development Notes
+
+### Adding New Features
+
+1. **New Page**: Create in `/pages`, add route case in `App.tsx`
+2. **Shared Component**: Create in `/components`, import where needed
+3. **New Data Type**: Define in `types.ts`, add mock data to `constants.ts`
+
+### Working with Contracts
+
+- Contract data is stored in `App.tsx` state
+- Use `handleUpdateContract` to modify contracts from any page
+- Contract detail modal is shared across HomePage and ContractListPage
+
+### Styling
+
+- Uses Tailwind CSS utility classes
+- Color palette: slate (neutral), blue (primary), green (success), red (danger)
+- Responsive design with mobile-first approach

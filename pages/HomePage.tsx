@@ -2,15 +2,19 @@
 import React, { useState } from 'react';
 import { Bell, Calendar as CalendarIcon, FileText, PieChart, Users, Briefcase, ChevronRight, ArrowRight, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
 import { Contract, ContractStatus } from '../types';
+import { ContractDetailModal } from '../components/ContractDetailModal';
 
 interface HomePageProps {
   onNavigate: (view: string) => void;
   contracts: Contract[];
   onOpenContract: (id: string) => void;
+  onUpdateContract: (contract: Contract) => void;
+  onDeleteContract: (id: string) => void;
 }
 
-export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpenContract }) => {
+export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpenContract, onUpdateContract, onDeleteContract }) => {
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
+  const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
 
   // Calculate Totals
   const pendingContracts = contracts.filter(c => c.status !== ContractStatus.PAID && !c.archived);
@@ -25,10 +29,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
   const receivableCount = receivableItems.length;
 
   // Calendar Logic
-  const currentYear = 2023;
+  const currentYear = 2025;
   const currentMonth = 10; // 0-indexed, Nov is 10
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-  const today = 24; // Mock today as Nov 24
+  const today = 28; // Mock today as Nov 28
 
   const getContractsForDate = (day: number) => {
       const dateStr = `${currentYear}-${(currentMonth + 1).toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
@@ -94,7 +98,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                      {pendingContracts.map((contract) => (
                          <div 
                             key={contract.id} 
-                            onClick={() => onOpenContract(contract.id)}
+                            onClick={() => setSelectedContract(contract)}
                             className="flex items-center justify-between p-3 bg-white border border-slate-100 hover:bg-slate-50 hover:border-blue-100 rounded-xl cursor-pointer group transition-all"
                          >
                              <div className="flex items-center gap-3 overflow-hidden">
@@ -129,7 +133,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
               <h2 className="text-lg font-bold text-slate-900">Calendar</h2>
             </div>
             <span className="text-sm font-medium text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200 shadow-sm">
-                November 2023
+                November 2025
             </span>
           </div>
           <div className="flex-1 p-6 flex flex-col min-h-0">
@@ -145,12 +149,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                     const day = i + 1;
                     const isToday = day === today;
                     const dayContracts = getContractsForDate(day);
-                    const hasEvent = dayContracts.length > 0;
+                    const hasPayable = dayContracts.some(c => c.type === 'payable');
+                    const hasReceivable = dayContracts.some(c => c.type === 'receivable');
+                    const hasBoth = hasPayable && hasReceivable;
+                    const hasEvent = hasPayable || hasReceivable;
                     const isSelected = selectedDate === day;
 
                     return (
-                        <div 
-                            key={i} 
+                        <div
+                            key={i}
                             onClick={() => setSelectedDate(day)}
                             className={`
                                 relative h-8 rounded-lg flex items-center justify-center text-sm font-medium transition-all cursor-pointer
@@ -159,9 +166,17 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                             `}
                         >
                             {day}
-                            {hasEvent && (
-                                <div className={`absolute bottom-0.5 w-1 h-1 rounded-full ${isSelected || isToday ? 'bg-white' : 'bg-blue-500'}`}></div>
-                            )}
+                            {/* Payment indicators */}
+                            {hasBoth ? (
+                                <div className="absolute bottom-0.5 flex gap-0.5">
+                                    <div className={`w-1 h-1 rounded-full ${isSelected || isToday ? 'bg-white' : 'bg-red-500'}`}></div>
+                                    <div className={`w-1 h-1 rounded-full ${isSelected || isToday ? 'bg-white' : 'bg-green-500'}`}></div>
+                                </div>
+                            ) : hasPayable ? (
+                                <div className={`absolute bottom-0.5 w-1 h-1 rounded-full ${isSelected || isToday ? 'bg-white' : 'bg-red-500'}`}></div>
+                            ) : hasReceivable ? (
+                                <div className={`absolute bottom-0.5 w-1 h-1 rounded-full ${isSelected || isToday ? 'bg-white' : 'bg-green-500'}`}></div>
+                            ) : null}
                         </div>
                     );
                 })}
@@ -171,16 +186,23 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
              <div className="mt-4 pt-4 border-t border-slate-100 flex-1 flex flex-col min-h-0">
                  {selectedDate ? (
                      <div className="flex flex-col h-full">
-                         <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 shrink-0">Events for Nov {selectedDate}</h4>
-                         <div className="overflow-y-auto flex-1 space-y-2 scrollbar-thin scrollbar-thumb-slate-200">
+                         <div className="flex items-center justify-between mb-3 shrink-0">
+                            <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Events for Nov {selectedDate}</h4>
+                            {eventsOnSelectedDate.length > 0 && (
+                                <span className="text-xs text-slate-600">
+                                    {eventsOnSelectedDate.length} payment{eventsOnSelectedDate.length !== 1 ? 's' : ''} due
+                                </span>
+                            )}
+                        </div>
+                         <div className="overflow-y-auto flex-1 space-y-2 scrollbar-thin scrollbar-thumb-slate-200 min-h-[60px]">
                              {eventsOnSelectedDate.length > 0 ? eventsOnSelectedDate.map(c => (
-                                 <div 
+                                 <div
                                     key={c.id}
-                                    onClick={() => onOpenContract(c.id)} 
-                                    className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors"
+                                    onClick={() => setSelectedContract(c)}
+                                    className="flex items-center justify-between gap-2 p-3 bg-slate-50 rounded-lg border border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors min-h-[56px]"
                                  >
-                                     <span className="text-sm text-slate-800 truncate max-w-[150px]">{c.clientName}</span>
-                                     <span className={`text-xs font-bold ${c.type === 'payable' ? 'text-red-600' : 'text-green-600'}`}>
+                                     <span className="text-sm text-slate-800 truncate flex-1">{c.clientName}</span>
+                                     <span className={`text-sm font-bold whitespace-nowrap ${c.type === 'payable' ? 'text-red-600' : 'text-green-600'}`}>
                                          {c.type === 'payable' ? '-' : '+'}${c.amount.toLocaleString()}
                                      </span>
                                  </div>
@@ -192,10 +214,13 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                          </div>
                      </div>
                  ) : (
-                     <div className="flex gap-4 text-xs text-slate-500 mt-auto">
-                        <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-slate-900 mr-2"></div> Today</div>
-                        <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-blue-500 mr-2"></div> Payment Due</div>
-                        <span className="ml-auto italic">Click a date to view details</span>
+                     <div className="flex flex-col gap-2 text-xs text-slate-500 mt-auto">
+                        <div className="flex items-center gap-3">
+                            <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-slate-900 mr-1.5"></div> Today</div>
+                            <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-red-500 mr-1.5"></div> Pay Out</div>
+                            <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-green-500 mr-1.5"></div> Receive</div>
+                        </div>
+                        <span className="italic text-slate-400">Click a date to view details</span>
                      </div>
                  )}
              </div>
@@ -205,28 +230,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
 
       {/* Bottom Section: Quick Access Cards */}
       <div>
-          <h3 className="text-xl font-bold text-slate-900 mb-6">Quick Access</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            
-            {/* Contract Card */}
-            <div 
-              onClick={() => onNavigate('contracts')}
-              className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hover:shadow-lg hover:border-blue-200 hover:-translate-y-1 transition-all cursor-pointer group"
-            >
-               <div className="flex justify-between items-start mb-4">
-                   <div className="w-12 h-12 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                     <FileText className="w-6 h-6" />
-                   </div>
-                   <div className="bg-slate-100 rounded-full p-1 group-hover:bg-blue-50">
-                       <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 transition-colors" />
-                   </div>
-               </div>
-               <h3 className="text-lg font-bold text-slate-900">Contracts</h3>
-               <p className="text-sm text-slate-500 mt-2">Manage your agreements, upload new files, and track status.</p>
-            </div>
 
             {/* Cash Flow Card */}
-            <div 
+            <div
               onClick={() => onNavigate('cashflow')}
               className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hover:shadow-lg hover:border-green-200 hover:-translate-y-1 transition-all cursor-pointer group"
             >
@@ -242,8 +249,25 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                <p className="text-sm text-slate-500 mt-2">View financial health, charts, expense breakdowns.</p>
             </div>
 
+            {/* Contract Card */}
+            <div
+              onClick={() => onNavigate('contracts')}
+              className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hover:shadow-lg hover:border-blue-200 hover:-translate-y-1 transition-all cursor-pointer group"
+            >
+               <div className="flex justify-between items-start mb-4">
+                   <div className="w-12 h-12 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                     <FileText className="w-6 h-6" />
+                   </div>
+                   <div className="bg-slate-100 rounded-full p-1 group-hover:bg-blue-50">
+                       <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 transition-colors" />
+                   </div>
+               </div>
+               <h3 className="text-lg font-bold text-slate-900">Contracts</h3>
+               <p className="text-sm text-slate-500 mt-2">Manage your agreements, upload new files, and track status.</p>
+            </div>
+
             {/* Customers Card */}
-            <div 
+            <div
               onClick={() => onNavigate('customers')}
               className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hover:shadow-lg hover:border-purple-200 hover:-translate-y-1 transition-all cursor-pointer group"
             >
@@ -260,7 +284,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
             </div>
 
             {/* Projects Card */}
-            <div 
+            <div
               onClick={() => onNavigate('projects')}
               className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hover:shadow-lg hover:border-orange-200 hover:-translate-y-1 transition-all cursor-pointer group"
             >
@@ -278,6 +302,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
 
           </div>
       </div>
+
+      {/* Contract Detail Modal */}
+      {selectedContract && (
+        <ContractDetailModal
+          contract={selectedContract}
+          onClose={() => setSelectedContract(null)}
+          onUpdate={(updatedContract: Contract) => {
+            onUpdateContract(updatedContract);
+            setSelectedContract(updatedContract);
+          }}
+          onDelete={onDeleteContract}
+        />
+      )}
     </div>
   );
 }

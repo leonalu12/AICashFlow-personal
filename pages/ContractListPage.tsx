@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
-import { Search, Filter, FileText, Download, Check, Clock, AlertCircle, X, Mail, Archive, ArrowUpDown, ChevronDown, AlertTriangle, Scale } from 'lucide-react';
+import { Search, Filter, ArrowUpDown } from 'lucide-react';
 import { Contract, ContractStatus } from '../types';
+import { ContractDetailModal } from '../components/ContractDetailModal';
 
 interface ContractListPageProps {
   contracts: Contract[];
@@ -11,170 +12,10 @@ interface ContractListPageProps {
   onClearSelectedId?: () => void;
 }
 
-const ContractDetailModal: React.FC<{ contract: Contract; onClose: () => void; onUpdate: (c: Contract) => void }> = ({ contract, onClose, onUpdate }) => {
-    
-    const handleStatusChange = (newStatus: ContractStatus) => {
-        const updates: Partial<Contract> = { status: newStatus };
-        if (newStatus === ContractStatus.PAID) {
-            updates.paidDate = new Date().toISOString().split('T')[0];
-        } else {
-            updates.paidDate = undefined;
-        }
-        onUpdate({ ...contract, ...updates });
-    };
-
-    const handleArchive = () => {
-        if (confirm('Are you sure you want to archive this contract?')) {
-            onUpdate({ ...contract, archived: true });
-            onClose();
-        }
-    };
-
-    const getStatusColor = (status: ContractStatus) => {
-        switch (status) {
-            case ContractStatus.PAID: return 'bg-green-100 text-green-800 border-green-200';
-            case ContractStatus.OVERDUE: return 'bg-red-100 text-red-800 border-red-200';
-            case ContractStatus.PENDING: return 'bg-blue-100 text-blue-800 border-blue-200';
-            case ContractStatus.PARTIAL: return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-            case ContractStatus.DISPUTE: return 'bg-orange-100 text-orange-800 border-orange-200';
-            default: return 'bg-slate-100 text-slate-800';
-        }
-    };
-
-    return (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex justify-end transition-opacity">
-            <div className="w-full max-w-2xl bg-white h-full shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300 flex flex-col">
-                {/* Header */}
-                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 sticky top-0 z-10">
-                    <div>
-                        <div className="flex items-center gap-2 mb-1">
-                            <h2 className="text-xl font-bold text-slate-900">{contract.contractNumber}</h2>
-                            <span className={`px-2 py-0.5 rounded text-xs font-semibold uppercase ${getStatusColor(contract.status)} border`}>
-                                {contract.status}
-                            </span>
-                        </div>
-                        <p className="text-slate-500 text-sm">{contract.clientName}</p>
-                    </div>
-                     <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full text-slate-500 transition-colors">
-                         <X className="w-6 h-6" />
-                     </button>
-                </div>
-
-                <div className="p-8 flex-1 overflow-y-auto space-y-8">
-                    
-                    {/* Process Management Section */}
-                    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                        <h3 className="text-sm font-bold text-slate-900 mb-4 uppercase tracking-wide flex items-center">
-                            <Scale className="w-4 h-4 mr-2" />
-                            Process Management
-                        </h3>
-                        
-                        <div className="space-y-4">
-                            <div>
-                                <label className="text-xs font-semibold text-slate-500 mb-2 block">Payment Status</label>
-                                <div className="flex flex-wrap gap-2">
-                                    {[ContractStatus.PENDING, ContractStatus.PARTIAL, ContractStatus.PAID, ContractStatus.OVERDUE, ContractStatus.DISPUTE].map((status) => (
-                                        <button
-                                            key={status}
-                                            onClick={() => handleStatusChange(status)}
-                                            className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all ${
-                                                contract.status === status
-                                                ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-slate-200'
-                                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400 hover:bg-slate-50'
-                                            }`}
-                                        >
-                                            {status}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Key Details */}
-                    <div className="grid grid-cols-2 gap-6">
-                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                             <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Total Amount</label>
-                             <span className="text-2xl font-bold text-slate-900">${contract.amount.toLocaleString()}</span>
-                        </div>
-                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                             <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Due Date</label>
-                             <span className={`text-lg font-bold flex items-center ${contract.status === ContractStatus.OVERDUE ? 'text-red-600' : 'text-slate-900'}`}>
-                                 {contract.dueDate}
-                                 {contract.status === ContractStatus.OVERDUE && <AlertCircle className="w-4 h-4 ml-2" />}
-                             </span>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-8">
-                        <div>
-                            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Issue Date</label>
-                            <div className="text-slate-900 font-medium mt-1">{contract.issueDate}</div>
-                        </div>
-                        <div>
-                             <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Paid Date</label>
-                             <div className="text-slate-900 font-medium mt-1">{contract.paidDate || '-'}</div>
-                        </div>
-                    </div>
-
-                    {/* Line Items */}
-                    <div>
-                        <h3 className="text-sm font-bold text-slate-900 mb-3 uppercase tracking-wide">Line Items</h3>
-                        <div className="bg-slate-50 rounded-lg p-4 border border-slate-100 space-y-2">
-                             {contract.items?.map((item, idx) => (
-                                 <div key={idx} className="flex justify-between text-sm">
-                                     <span className="text-slate-700">{item}</span>
-                                     <span className="text-slate-900 font-medium">-</span>
-                                 </div>
-                             )) || <p className="text-slate-400 italic">No specific items listed.</p>}
-                        </div>
-                    </div>
-
-                    {/* Preview / File */}
-                    <div className="border border-slate-200 rounded-xl p-4 flex items-center justify-between hover:bg-slate-50 cursor-pointer transition-colors group">
-                        <div className="flex items-center">
-                            <div className="w-10 h-10 bg-red-100 text-red-600 rounded-lg flex items-center justify-center mr-4">
-                                <FileText className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <div className="font-medium text-slate-900 group-hover:text-blue-600">Original_Contract.pdf</div>
-                                <div className="text-xs text-slate-500">Preview Available • 2.4 MB</div>
-                            </div>
-                        </div>
-                        <Download className="w-5 h-5 text-slate-400 group-hover:text-blue-600" />
-                    </div>
-                </div>
-
-                {/* Footer Actions */}
-                <div className="p-6 border-t border-slate-100 bg-white flex justify-between gap-4 sticky bottom-0">
-                     <button 
-                        onClick={handleArchive}
-                        className="px-4 py-3 border border-slate-200 text-slate-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200 rounded-xl font-medium transition-colors flex items-center justify-center"
-                        title="Archive Contract"
-                     >
-                         <Archive className="w-5 h-5" />
-                     </button>
-                     <button 
-                        onClick={() => alert("Reminder Sent!")}
-                        className="flex-1 py-3 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-xl font-medium transition-colors flex items-center justify-center"
-                     >
-                         <Mail className="w-4 h-4 mr-2" /> Send Reminder
-                     </button>
-                     <button 
-                         onClick={onClose}
-                         className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-medium hover:bg-blue-700 transition-colors"
-                     >
-                        Done
-                     </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
 export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, setContracts, onNavigate, initialSelectedId, onClearSelectedId }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'payable' | 'receivable'>('all');
   const [sortBy, setSortBy] = useState<'date' | 'amount' | 'client'>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
@@ -206,7 +47,8 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
     .filter(c => {
       const matchSearch = c.clientName.toLowerCase().includes(searchTerm.toLowerCase()) || c.contractNumber.toLowerCase().includes(searchTerm.toLowerCase());
       const matchFilter = statusFilter === 'All' || c.status === statusFilter;
-      return matchSearch && matchFilter;
+      const matchType = typeFilter === 'all' || c.type === typeFilter;
+      return matchSearch && matchFilter && matchType;
     })
     .sort((a, b) => {
         let cmp = 0;
@@ -219,6 +61,10 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
   const handleUpdateContract = (updated: Contract) => {
       setContracts(prev => prev.map(c => c.id === updated.id ? updated : c));
       setSelectedContract(updated);
+  };
+
+  const handleDeleteContract = (id: string) => {
+      setContracts(prev => prev.filter(c => c.id !== id));
   };
 
   const toggleSort = (field: 'date' | 'amount' | 'client') => {
@@ -237,9 +83,9 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
             <h1 className="text-2xl font-bold text-slate-900">Contracts</h1>
             <p className="text-slate-500">Manage all your contracts and invoices.</p>
         </div>
-        <button 
+        <button
             onClick={() => onNavigate('contracts-upload')}
-            className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium shadow-sm transition-all hover:shadow-md"
+            className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium shadow-md transition-all"
         >
             + New Contract
         </button>
@@ -272,7 +118,29 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                     <option value={ContractStatus.PAID}>Paid</option>
                 </select>
              </div>
-             
+
+             {/* Type Filter Buttons */}
+             <div className="flex bg-slate-100 rounded-lg p-1 shrink-0">
+                 <button
+                    onClick={() => setTypeFilter('all')}
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${typeFilter === 'all' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+                 >
+                     All
+                 </button>
+                 <button
+                    onClick={() => setTypeFilter('receivable')}
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${typeFilter === 'receivable' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+                 >
+                     Receivable
+                 </button>
+                 <button
+                    onClick={() => setTypeFilter('payable')}
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${typeFilter === 'payable' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+                 >
+                     Payable
+                 </button>
+             </div>
+
              {/* Sort Buttons */}
              <div className="flex bg-slate-100 rounded-lg p-1 shrink-0">
                  <button 
@@ -314,7 +182,9 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                         >
                             <td className="px-6 py-4 font-medium text-slate-900 group-hover:text-blue-700 transition-colors">{contract.contractNumber}</td>
                             <td className="px-6 py-4">{contract.clientName}</td>
-                            <td className="px-6 py-4 font-medium text-slate-700">${contract.amount.toLocaleString()}</td>
+                            <td className="px-6 py-4 font-medium text-slate-700">
+                                {contract.type === 'receivable' ? '+' : '-'}${contract.amount.toLocaleString()}
+                            </td>
                             <td className="px-6 py-4 text-slate-600">{contract.dueDate}</td>
                             <td className="px-6 py-4">
                                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border
@@ -341,10 +211,11 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
       </div>
 
       {selectedContract && (
-          <ContractDetailModal 
-            contract={selectedContract} 
-            onClose={handleCloseModal} 
+          <ContractDetailModal
+            contract={selectedContract}
+            onClose={handleCloseModal}
             onUpdate={handleUpdateContract}
+            onDelete={handleDeleteContract}
           />
       )}
     </div>

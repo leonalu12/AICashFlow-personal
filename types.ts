@@ -35,6 +35,7 @@ export interface Customer {
 export interface Contract {
   id: string;
   customerId: string;
+  projectId?: string; // Link to Project
   clientName: string;
   contractNumber: string;
   amount: number;
@@ -45,6 +46,7 @@ export interface Contract {
   items?: string[]; // Description of items
   archived?: boolean;
   type: 'payable' | 'receivable'; // New field to distinguish money in vs out
+  payments?: { amount: number; dueDate: string; paidDate?: string }[]; // Multiple payments with due and paid dates
 }
 
 export interface Project {

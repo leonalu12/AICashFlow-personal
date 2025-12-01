@@ -1,21 +1,37 @@
 
 import React, { useState } from 'react';
-import { Project } from '../types';
-import { Plus, Search, Building, User, Hash } from 'lucide-react';
+import { Project, Contract } from '../types';
+import { Plus, Search, FileText, ChevronRight } from 'lucide-react';
+import { ContractDetailModal } from '../components/ContractDetailModal';
 
 interface ProjectAnalyticsPageProps {
   projects: Project[];
+  contracts: Contract[];
   onNavigate: (view: string) => void;
 }
 
-export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, onNavigate }) => {
+export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, contracts, onNavigate }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
+  const [localContracts, setLocalContracts] = useState<Contract[]>(contracts);
 
-  const filteredProjects = projects.filter(p => 
-      p.companyName.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      p.shortName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.taxId.includes(searchTerm)
+  const filteredProjects = projects.filter(p =>
+      p.companyName.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  // Get contracts related to a specific project
+  const getProjectContracts = (project: Project) => {
+    return localContracts.filter(c => c.projectId === project.id && !c.archived);
+  };
+
+  const handleUpdateContract = (updatedContract: Contract) => {
+    setLocalContracts(prev => prev.map(c => c.id === updatedContract.id ? updatedContract : c));
+    setSelectedContract(updatedContract);
+  };
+
+  const handleDeleteContract = (id: string) => {
+    setLocalContracts(prev => prev.filter(c => c.id !== id));
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -24,11 +40,11 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
           <h1 className="text-2xl font-bold text-slate-900">Projects Management</h1>
           <p className="text-slate-500 mt-1">Manage project entities and details.</p>
         </div>
-        <button 
+        <button
             onClick={() => onNavigate('projects-new')}
-            className="flex items-center px-6 py-3 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium shadow-md transition-all transform hover:scale-105"
+            className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium shadow-md transition-all"
         >
-            <Plus className="w-4 h-4 mr-2" /> New Project
+            <Plus className="w-4 h-4" /> New Project
         </button>
       </div>
 
@@ -46,66 +62,69 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
           </div>
       </div>
 
-      {/* Project List Table */}
+      {/* Project List */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-            <h3 className="font-semibold text-slate-800">Project List</h3>
-        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-100">
+            <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
               <tr>
-                <th className="px-6 py-4">Company Full Name</th>
-                <th className="px-6 py-4">Short Name</th>
-                <th className="px-6 py-4">Type</th>
-                <th className="px-6 py-4">Tax ID</th>
+                <th className="px-6 py-4">Project Name</th>
+                <th className="px-6 py-4">Related Contracts</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredProjects.map((project) => (
-                <tr
-                    key={project.id}
-                    className="hover:bg-slate-50 transition-colors"
-                >
-                  <td className="px-6 py-4 font-bold text-slate-900">
-                      {project.companyName}
-                  </td>
-                  <td className="px-6 py-4 text-slate-600">
-                      {project.shortName}
-                  </td>
-                  <td className="px-6 py-4">
-                      <div className="flex items-center">
-                          {project.entityType === 'Company' ? (
-                              <span className="inline-flex items-center px-2 py-1 bg-blue-50 text-blue-700 rounded text-xs font-medium border border-blue-100">
-                                  <Building className="w-3 h-3 mr-1" /> Company
-                              </span>
-                          ) : (
-                              <span className="inline-flex items-center px-2 py-1 bg-purple-50 text-purple-700 rounded text-xs font-medium border border-purple-100">
-                                  <User className="w-3 h-3 mr-1" /> Individual
-                              </span>
-                          )}
-                      </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center text-slate-500 font-mono text-xs">
-                        <Hash className="w-3 h-3 mr-1 text-slate-400" />
-                        {project.taxId}
-                    </div>
+              {filteredProjects.map((project) => {
+                const projectContracts = getProjectContracts(project);
+
+                return (
+                  <tr key={project.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-6 py-4 font-bold text-slate-900 align-top">
+                      {project.name}
+                    </td>
+                    <td className="px-6 py-4">
+                      {projectContracts.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {projectContracts.map((contract) => (
+                            <button
+                              key={contract.id}
+                              onClick={() => setSelectedContract(contract)}
+                              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg border border-blue-200 hover:border-blue-300 transition-all text-sm font-medium group"
+                            >
+                              <FileText className="w-4 h-4" />
+                              <span>{contract.contractNumber}</span>
+                              <ChevronRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 text-sm italic">No contracts</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filteredProjects.length === 0 && (
+                <tr>
+                  <td colSpan={2} className="px-6 py-12 text-center text-slate-500">
+                    No projects found matching your search.
                   </td>
                 </tr>
-              ))}
-              
-              {filteredProjects.length === 0 && (
-                  <tr>
-                      <td colSpan={4} className="px-6 py-12 text-center text-slate-500">
-                          No projects found matching your search.
-                      </td>
-                  </tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Contract Detail Modal */}
+      {selectedContract && (
+        <ContractDetailModal
+          contract={selectedContract}
+          onClose={() => setSelectedContract(null)}
+          onUpdate={handleUpdateContract}
+          onDelete={handleDeleteContract}
+        />
+      )}
     </div>
   );
 };

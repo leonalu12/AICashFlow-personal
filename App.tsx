@@ -62,6 +62,14 @@ const App: React.FC = () => {
     setCurrentView('contracts');
   };
 
+  const handleUpdateContract = (updatedContract: Contract) => {
+    setContracts(prev => prev.map(c => c.id === updatedContract.id ? updatedContract : c));
+  };
+
+  const handleDeleteContract = (id: string) => {
+    setContracts(prev => prev.filter(c => c.id !== id));
+  };
+
   if (!isLoggedIn) {
     return <LandingPage onLogin={handleLogin} />;
   }
@@ -76,10 +84,12 @@ const App: React.FC = () => {
 
       <main>
         {currentView === 'home' && (
-          <HomePage 
-            onNavigate={setCurrentView} 
+          <HomePage
+            onNavigate={setCurrentView}
             contracts={contracts}
             onOpenContract={handleOpenContract}
+            onUpdateContract={handleUpdateContract}
+            onDeleteContract={handleDeleteContract}
           />
         )}
 
@@ -98,9 +108,10 @@ const App: React.FC = () => {
         )}
 
         {currentView === 'contracts-upload' && (
-          <ContractUploadPage 
+          <ContractUploadPage
             onSave={handleAddContract}
             onCancel={() => setCurrentView('contracts')}
+            projects={projects}
           />
         )}
 
@@ -121,8 +132,9 @@ const App: React.FC = () => {
         )}
 
         {currentView === 'projects' && (
-          <ProjectAnalyticsPage 
+          <ProjectAnalyticsPage
              projects={projects}
+             contracts={contracts}
              onNavigate={setCurrentView}
           />
         )}

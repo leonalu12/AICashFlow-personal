@@ -17,7 +17,7 @@ export const MOCK_CUSTOMERS: Customer[] = [
     totalContracts: 12,
     outstandingAmount: 5000,
     avgPaymentDelay: 22,
-    lastPaymentDate: '2023-10-15',
+    lastPaymentDate: '2025-10-15',
     trend: 'worsening',
   },
   {
@@ -34,7 +34,7 @@ export const MOCK_CUSTOMERS: Customer[] = [
     totalContracts: 8,
     outstandingAmount: 1200,
     avgPaymentDelay: 2,
-    lastPaymentDate: '2023-11-01',
+    lastPaymentDate: '2025-11-01',
     trend: 'improving',
   },
   {
@@ -52,7 +52,7 @@ export const MOCK_CUSTOMERS: Customer[] = [
     totalContracts: 25,
     outstandingAmount: 15000,
     avgPaymentDelay: 8,
-    lastPaymentDate: '2023-10-28',
+    lastPaymentDate: '2025-10-28',
     trend: 'stable',
   },
   {
@@ -68,7 +68,7 @@ export const MOCK_CUSTOMERS: Customer[] = [
     totalContracts: 5,
     outstandingAmount: 0,
     avgPaymentDelay: -2, // Pays early
-    lastPaymentDate: '2023-11-05',
+    lastPaymentDate: '2025-11-05',
     trend: 'stable',
   },
   {
@@ -85,7 +85,7 @@ export const MOCK_CUSTOMERS: Customer[] = [
     totalContracts: 18,
     outstandingAmount: 8500,
     avgPaymentDelay: 12,
-    lastPaymentDate: '2023-09-30',
+    lastPaymentDate: '2025-09-30',
     trend: 'worsening',
   },
 ];
@@ -94,11 +94,12 @@ export const MOCK_CONTRACTS: Contract[] = [
   {
     id: 'c1',
     customerId: '1',
+    projectId: 'p1',
     clientName: "Bob's Plumbing",
-    contractNumber: 'INV-2023-001',
+    contractNumber: 'INV-2025-001',
     amount: 2500,
-    dueDate: '2023-11-01',
-    issueDate: '2023-10-01',
+    dueDate: '2025-11-01',
+    issueDate: '2025-10-01',
     status: ContractStatus.OVERDUE,
     items: ['Plumbing Supplies Batch A', 'Labor Surcharge'],
     type: 'receivable'
@@ -106,23 +107,29 @@ export const MOCK_CONTRACTS: Contract[] = [
   {
     id: 'c2',
     customerId: '1',
+    projectId: 'p1',
     clientName: "Bob's Plumbing",
-    contractNumber: 'INV-2023-002',
+    contractNumber: 'INV-2025-002',
     amount: 2500,
-    dueDate: '2023-11-15',
-    issueDate: '2023-10-15',
-    status: ContractStatus.PENDING,
+    dueDate: '2025-11-15',
+    issueDate: '2025-10-15',
+    status: ContractStatus.PARTIAL,
     items: ['Plumbing Supplies Batch B'],
-    type: 'receivable'
+    type: 'receivable',
+    payments: [
+      { amount: 1000, dueDate: '2025-10-18', paidDate: '2025-10-20' },
+      { amount: 1500, dueDate: '2025-11-15', paidDate: undefined }
+    ]
   },
   {
     id: 'c3',
     customerId: '2',
+    projectId: 'p2',
     clientName: 'TechStart Solutions',
-    contractNumber: 'INV-2023-003',
+    contractNumber: 'INV-2025-003',
     amount: 1200,
-    dueDate: '2023-11-20',
-    issueDate: '2023-10-20',
+    dueDate: '2025-11-20',
+    issueDate: '2025-10-20',
     status: ContractStatus.PENDING,
     items: ['Cloud Server Maintenance - Oct'],
     type: 'receivable'
@@ -130,23 +137,30 @@ export const MOCK_CONTRACTS: Contract[] = [
   {
     id: 'c4',
     customerId: '3',
+    projectId: 'p1',
     clientName: 'MegaCorp Logistics',
-    contractNumber: 'INV-2023-004',
+    contractNumber: 'INV-2025-004',
     amount: 15000,
-    dueDate: '2023-10-30',
-    issueDate: '2023-09-30',
-    status: ContractStatus.OVERDUE,
+    dueDate: '2025-10-30',
+    issueDate: '2025-09-30',
+    status: ContractStatus.PARTIAL,
     items: ['Q3 Logistics Consultation', 'Freight Auditing'],
-    type: 'receivable'
+    type: 'receivable',
+    payments: [
+      { amount: 5000, dueDate: '2025-10-05', paidDate: '2025-10-05' },
+      { amount: 5000, dueDate: '2025-10-15', paidDate: '2025-10-15' },
+      { amount: 5000, dueDate: '2025-10-30', paidDate: undefined }
+    ]
   },
   {
     id: 'c5',
     customerId: '5',
+    projectId: 'p1',
     clientName: 'FastBuild Construction',
-    contractNumber: 'INV-2023-005',
+    contractNumber: 'INV-2025-005',
     amount: 4500,
-    dueDate: '2023-11-25',
-    issueDate: '2023-10-25',
+    dueDate: '2025-11-25',
+    issueDate: '2025-10-25',
     status: ContractStatus.PENDING,
     items: ['Concrete Reinforcement Analysis'],
     type: 'receivable'
@@ -154,24 +168,29 @@ export const MOCK_CONTRACTS: Contract[] = [
   {
     id: 'c6',
     customerId: '2',
+    projectId: 'p2',
     clientName: 'TechStart Solutions',
-    contractNumber: 'INV-2023-006',
+    contractNumber: 'INV-2025-006',
     amount: 3000,
-    dueDate: '2023-10-01',
-    issueDate: '2023-09-01',
+    dueDate: '2025-10-01',
+    issueDate: '2025-09-01',
     status: ContractStatus.PAID,
-    paidDate: '2023-09-28',
+    paidDate: '2025-09-28',
     items: ['Software License Renewal'],
-    type: 'receivable'
+    type: 'receivable',
+    payments: [
+      { amount: 3000, dueDate: '2025-10-01', paidDate: '2025-09-28' }
+    ]
   },
   {
     id: 'c7',
     customerId: 'vendor1',
+    projectId: 'p2',
     clientName: 'AWS Services',
-    contractNumber: 'BILL-2023-11-01',
+    contractNumber: 'BILL-2025-11-01',
     amount: 450,
-    dueDate: '2023-11-24',
-    issueDate: '2023-11-01',
+    dueDate: '2025-11-24',
+    issueDate: '2025-11-01',
     status: ContractStatus.PENDING,
     items: ['Hosting Fees'],
     type: 'payable'
@@ -179,14 +198,84 @@ export const MOCK_CONTRACTS: Contract[] = [
   {
     id: 'c8',
     customerId: 'vendor2',
+    projectId: 'p2',
     clientName: 'City Office Rentals',
     contractNumber: 'RENT-NOV',
     amount: 2000,
-    dueDate: '2023-11-28',
-    issueDate: '2023-11-01',
+    dueDate: '2025-11-28',
+    issueDate: '2025-11-01',
     status: ContractStatus.PENDING,
     items: ['Office Space Lease - Nov'],
     type: 'payable'
+  },
+  {
+    id: 'c9',
+    customerId: '6',
+    projectId: 'p4',
+    clientName: 'Online Shopper Inc',
+    contractNumber: 'INV-2025-009',
+    amount: 8500,
+    dueDate: '2025-12-01',
+    issueDate: '2025-11-01',
+    status: ContractStatus.PENDING,
+    items: ['Product Sales - November'],
+    type: 'receivable'
+  },
+  {
+    id: 'c10',
+    customerId: '7',
+    projectId: 'p5',
+    clientName: 'Brand Co',
+    contractNumber: 'INV-2025-010',
+    amount: 6200,
+    dueDate: '2025-11-18',
+    issueDate: '2025-10-18',
+    status: ContractStatus.PENDING,
+    items: ['Social Media Campaign - Oct'],
+    type: 'receivable'
+  },
+  {
+    id: 'c11',
+    customerId: '8',
+    projectId: 'p6',
+    clientName: 'Venture Capital Partners',
+    contractNumber: 'INV-2025-011',
+    amount: 15000,
+    dueDate: '2025-12-15',
+    issueDate: '2025-11-15',
+    status: ContractStatus.PENDING,
+    items: ['Software Development - Phase 1'],
+    type: 'receivable'
+  },
+  {
+    id: 'c12',
+    customerId: '9',
+    projectId: 'p7',
+    clientName: 'City Development Corp',
+    contractNumber: 'INV-2025-012',
+    amount: 45000,
+    dueDate: '2025-11-30',
+    issueDate: '2025-10-30',
+    status: ContractStatus.PARTIAL,
+    items: ['Building Foundation Work', 'Materials'],
+    type: 'receivable',
+    payments: [
+      { amount: 22500, dueDate: '2025-11-15', paidDate: '2025-11-15' },
+      { amount: 22500, dueDate: '2025-11-30', paidDate: undefined }
+    ]
+  },
+  {
+    id: 'c13',
+    customerId: '10',
+    projectId: 'p8',
+    clientName: 'Corporate Events Ltd',
+    contractNumber: 'INV-2025-013',
+    amount: 3800,
+    dueDate: '2025-11-22',
+    issueDate: '2025-11-08',
+    status: ContractStatus.PENDING,
+    items: ['Corporate Lunch Catering - 50ppl'],
+    type: 'receivable'
   }
 ];
 
@@ -229,6 +318,71 @@ export const MOCK_PROJECTS: Project[] = [
     activeContracts: 8,
     outstandingAmount: 150000,
     healthScore: 65
+  },
+  {
+    id: 'p4',
+    name: 'E-Commerce',
+    shortName: 'E-Com',
+    companyName: 'Digital Store Ltd',
+    entityType: 'Company',
+    taxId: '111-222-333',
+    logo: 'orange',
+    totalRevenue: 850000,
+    activeContracts: 15,
+    outstandingAmount: 45000,
+    healthScore: 78
+  },
+  {
+    id: 'p5',
+    name: 'Marketing Agency',
+    shortName: 'MktAgency',
+    companyName: 'Creative Solutions',
+    entityType: 'Company',
+    taxId: '444-555-666',
+    logo: 'pink',
+    totalRevenue: 320000,
+    activeContracts: 6,
+    outstandingAmount: 18000,
+    healthScore: 88
+  },
+  {
+    id: 'p6',
+    name: 'Tech Startup',
+    shortName: 'TechCo',
+    companyName: 'Innovation Labs',
+    entityType: 'Company',
+    taxId: '777-888-999',
+    logo: 'indigo',
+    totalRevenue: 180000,
+    activeContracts: 3,
+    outstandingAmount: 8500,
+    healthScore: 72
+  },
+  {
+    id: 'p7',
+    name: 'Construction',
+    shortName: 'BuildIt',
+    companyName: 'BuildIt Construction',
+    entityType: 'Company',
+    taxId: '222-333-444',
+    logo: 'yellow',
+    totalRevenue: 980000,
+    activeContracts: 9,
+    outstandingAmount: 62000,
+    healthScore: 81
+  },
+  {
+    id: 'p8',
+    name: 'Food Service',
+    shortName: 'FoodCo',
+    companyName: 'Gourmet Catering',
+    entityType: 'Individual',
+    taxId: '555-666-777',
+    logo: 'red',
+    totalRevenue: 420000,
+    activeContracts: 7,
+    outstandingAmount: 25000,
+    healthScore: 75
   }
 ];
 
@@ -250,7 +404,7 @@ export const EXPENSE_DATA: ExpenseMetric[] = [
 ];
 
 export const REMINDER_LOGS: ReminderLog[] = [
-  { id: 'r1', customerId: '1', date: '2023-11-02', type: 'Overdue', status: 'Sent' },
-  { id: 'r2', customerId: '3', date: '2023-10-31', type: 'Overdue', status: 'Sent' },
-  { id: 'r3', customerId: '1', date: '2023-10-25', type: 'Pre-due', status: 'Opened' },
+  { id: 'r1', customerId: '1', date: '2025-11-02', type: 'Overdue', status: 'Sent' },
+  { id: 'r2', customerId: '3', date: '2025-10-31', type: 'Overdue', status: 'Sent' },
+  { id: 'r3', customerId: '1', date: '2025-10-25', type: 'Pre-due', status: 'Opened' },
 ];

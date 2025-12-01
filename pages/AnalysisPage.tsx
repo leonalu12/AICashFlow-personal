@@ -24,7 +24,7 @@ const generateData = (type: 'week' | 'month' | 'year', category: 'variable' | 'f
     return days.map(day => {
       const isFuture = day > 20; // Simulate future prediction
       return {
-        name: `Day ${day}`,
+        name: day === 1 ? 'Day 1' : `${day}`,
         value: isFuture ? null : baseValue + Math.random() * variance,
         predicted: isFuture ? baseValue + Math.random() * variance : null
       };
@@ -55,9 +55,9 @@ export const AnalysisPage: React.FC = () => {
   // Dynamic AI Insight Text
   const getInsightText = () => {
     if (category === 'variable') {
-      return "AI Analysis: Variable expenses have shown a 15% volatility this period. Based on historical data, we predict a spike in 'Supplies' costs next week due to seasonal trends. Recommendation: Pre-order stock to lock in current prices.";
+      return "AI Analysis: Variable expenses have shown a 15% volatility this period. Based on historical data, we predict a spike in 'Supplies' costs next week due to seasonal trends. Recommendation: Pre-order stock to lock in current prices.\n\nDetailed Breakdown:\n• Supply chain costs are expected to increase by 12% due to increased demand during Q4 season\n• Labor costs show irregular patterns with peaks during weekends, suggesting potential scheduling optimization opportunities\n• Marketing spend has been fluctuating with campaign launches - consider budget smoothing strategies\n• Utilities consumption is higher than industry benchmarks by 8%, recommend energy audit\n\nRisk Factors:\n• Currency exchange rate volatility may impact import costs\n• Supplier contract renewal coming up in 2 weeks - negotiate early to secure favorable rates\n• Seasonal demand spike predicted in 3-4 weeks based on 3-year historical trends\n\nActionable Recommendations:\n1. Lock in current supplier prices through forward contracts\n2. Review weekend staffing levels to optimize labor costs\n3. Implement energy-saving measures to reduce utility expenses\n4. Set up alerts for when variable expenses exceed $3,200 threshold";
     }
-    return "AI Analysis: Fixed expenses remain stable. However, an annual insurance renewal is predicted for next month which will increase the baseline by 10%. The current cash flow forecast accounts for this adjustment.";
+    return "AI Analysis: Fixed expenses remain stable at $5,000 baseline. However, an annual insurance renewal is predicted for next month which will increase the baseline by 10%. The current cash flow forecast accounts for this adjustment.\n\nUpcoming Fixed Expense Changes:\n• Insurance renewal (Month +1): +$500/month\n• Office lease escalation (Month +3): +$200/month\n• Software subscription renewals (Month +2): +$150/month\n\nCost Optimization Opportunities:\n• Review insurance coverage - potential to save 5-8% by bundling policies\n• Negotiate multi-year lease agreement for price stability\n• Consolidate software tools to reduce redundant subscriptions\n• Consider switching to annual payment plans for 10-15% discount\n\nLong-term Projections:\n• Fixed costs expected to grow 12% annually\n• Current runway with existing reserves: 18 months\n• Recommend building 6-month buffer for fixed expenses";
   };
 
   return (
@@ -118,8 +118,23 @@ export const AnalysisPage: React.FC = () => {
              </div>
           </div>
 
+          {/* AI Insight Section */}
+          <div className="bg-slate-50 p-6 border-b border-slate-100 flex-[2] overflow-y-auto">
+             <div className="flex items-start gap-4">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center shrink-0">
+                   <Sparkles className="w-4 h-4 text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                   <h4 className="font-semibold text-slate-900 mb-2">AI Performance Insight</h4>
+                   <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-line">
+                     {getInsightText()}
+                   </p>
+                </div>
+             </div>
+          </div>
+
           {/* Chart Container */}
-          <div className="flex-1 p-6 min-h-[300px]">
+          <div className="flex-[3] p-6 min-h-[200px]">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
@@ -135,46 +150,31 @@ export const AnalysisPage: React.FC = () => {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
                 <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} tickFormatter={(val) => `$${val}`} />
-                <Tooltip 
+                <Tooltip
                   contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                   formatter={(value: number) => [`$${value.toFixed(0)}`, '']}
                 />
-                <Area 
-                  type="monotone" 
-                  dataKey="value" 
-                  stroke="#3b82f6" 
+                <Area
+                  type="monotone"
+                  dataKey="value"
+                  stroke="#3b82f6"
                   strokeWidth={3}
-                  fillOpacity={1} 
-                  fill="url(#colorValue)" 
+                  fillOpacity={1}
+                  fill="url(#colorValue)"
                   name="Historical"
                 />
-                <Area 
-                  type="monotone" 
-                  dataKey="predicted" 
-                  stroke="#8b5cf6" 
+                <Area
+                  type="monotone"
+                  dataKey="predicted"
+                  stroke="#8b5cf6"
                   strokeWidth={3}
                   strokeDasharray="5 5"
-                  fillOpacity={1} 
-                  fill="url(#colorPred)" 
+                  fillOpacity={1}
+                  fill="url(#colorPred)"
                   name="AI Prediction"
                 />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
-
-          {/* AI Insight Footer */}
-          <div className="bg-slate-50 p-6 border-t border-slate-100">
-             <div className="flex items-start gap-4">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center shrink-0">
-                   <Sparkles className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                   <h4 className="font-semibold text-slate-900 mb-1">AI Performance Insight</h4>
-                   <p className="text-slate-600 text-sm leading-relaxed">
-                     {getInsightText()}
-                   </p>
-                </div>
-             </div>
           </div>
         </div>
 
