@@ -8,11 +8,13 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const compression = require('compression');
 
-// 引入你之前写的 Supabase 配置 
+// 引入 Supabase 配置 
 const { supabase } = require('./config/supabase.js'); 
 
 // 在这里引入 contract 路由
 const contractRoutes = require('./routes/contract.routes'); 
+// 在这里引入 cashflow 路由
+const cashflowRoutes = require('./routes/analytics/cashflow');
 
 // 3. 初始化 Express 应用
 const app = express();
@@ -25,12 +27,7 @@ app.use(morgan('dev')); // 打印日志
 app.use(cors());        // 允许跨域
 app.use(express.json());// 解析 JSON 请求体
 
-// 5. 写一个简单的测试路由
-app.get('/', (req, res) => {
-  res.json({ message: 'AICashFlow 后端服务器正在运行! 🚀' });
-});
-
-// 可选：在这里测试 Supabase 连接
+// 在这里测试 Supabase 连接
 app.get('/test-db', async (req, res) => {
    const { data, error } = await supabase.from('users').select('*').limit(1);
    if (error) res.status(500).json({ error: error.message });
@@ -39,6 +36,7 @@ app.get('/test-db', async (req, res) => {
 
 // API Routes
 app.use('/api/contract', contractRoutes);
+app.use('/api/analytics/cashflow', cashflowRoutes);
 
 // 6. 启动服务器 (这一步最重要，让程序不退出)
 app.listen(PORT, () => {
@@ -46,6 +44,9 @@ app.listen(PORT, () => {
   console.log(`✅ 服务器已启动! 运行在: http://localhost:${PORT}`);
   console.log(`################################################\n`);
 });
+
+
+
 
 // Import routes
 
