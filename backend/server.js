@@ -11,6 +11,9 @@ const compression = require('compression');
 // 引入你之前写的 Supabase 配置 
 const { supabase } = require('./config/supabase.js'); 
 
+// 在这里引入 contract 路由
+const contractRoutes = require('./routes/contract.routes'); 
+
 // 3. 初始化 Express 应用
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -33,6 +36,9 @@ app.get('/test-db', async (req, res) => {
    if (error) res.status(500).json({ error: error.message });
    else res.json({ data });
 });
+
+// API Routes
+app.use('/api/contract', contractRoutes);
 
 // 6. 启动服务器 (这一步最重要，让程序不退出)
 app.listen(PORT, () => {
