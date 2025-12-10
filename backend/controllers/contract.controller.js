@@ -1,6 +1,9 @@
 // 1. 引入 supabase
 const { supabase } = require('../config/supabase');
 
+const VALID_DIRECTIONS = ['RECEIVABLE', 'PAYABLE'];
+const VALID_CASHFLOW_TYPES = ['FIXED', 'VARIABLE'];
+
 // 2. 控制器函数：GET /api/contract
 const getAllContracts = async (req, res) => {
   try {
@@ -62,8 +65,88 @@ const getContractById = async (req, res) => {
   }
 };
 
+// POST /api/contract → 新建合同（最简：只插 contracts 表）
+const createContract = async (req, res) => {
+  try {
+    const {
+      contractNumber,
+      title,
+      direction,
+      cashflowType,
+      totalAmount,
+      customerId,
+      projectId,
+      signedDate,
+      expirationDate,
+      contractUrl,
+      paymentPolicyId,
+      organizationId,
+    } = req.body;
+
+    // 1. 简单校验（防止一些明显错误）
+    if (!contractNumber || !title) {
+      return res.status(400).json({ message: 'contractNumber and title are required' });
+    }
+
+    if (!direction || !VALID_DIRECTIONS.includes(direction)) {
+      return res.status(400).json({ message: 'direction must be RECEIVABLE or PAYABLE' });
+    }
+
+    if (!cashflowType || !VALID_CASHFLOW_TYPES.includes(cashflowType)) {
+      return res.status(400).json({ message: 'cashflowType must be FIXED or VARIABLE' });
+    }
+
+    // totalAmount 可以为 0，但不能是 undefined
+    if (totalAmount == null) {
+      return res.status(400).json({ message: 'totalAmount is required' });
+    }
+
+    // 2. 插入数据库（只插 contracts 一张表）
+    const { data, error } = await supabase
+      .from('contracts')
+      .insert([
+        {
+          contract_number: contractNumber,
+          title,
+          direction,                             // 枚举：contract_direction
+          cashflow_type: cashflowType,           // 枚举：contract_cashflow_type
+          total_amount: totalAmount,
+          total_paid: 0,                         // 新建合同时先写 0
+
+          customer_id: customerId || null,
+          project_id: projectId || null,
+
+          signed_date: signedDate || null,
+          expiration_date: expirationDate || null,
+          contract_url: contractUrl || null,
+
+          payment_policy_id: paymentPolicyId || null,
+          organization_id: organizationId || null, // 以后可以从 token 里解析
+
+          status: 'NORMAL',                      // 你现在只有 NORMAL / ABNORMAL
+          update_time: null,
+        },
+      ])
+      .select('*')
+      .single();
+
+    if (error) {
+      console.error('Supabase error creating contract:', error);
+      return res.status(500).json({ message: 'Failed to create contract' });
+    }
+
+    // 返回新建成功的合同
+    return res.status(201).json(data);
+  } catch (err) {
+    console.error('Unexpected error creating contract:', err);
+    return res.status(500).json({ message: 'Failed to create contract' });
+  }
+};
+
+
 // 3. 导出函数，给 routes 用
 module.exports = {
   getAllContracts,
   getContractById,
+  createContract,
 };

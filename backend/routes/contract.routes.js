@@ -7,6 +7,7 @@ const router = express.Router();
 const {
   getAllContracts,
   getContractById,
+  createContract, 
 } = require('../controllers/contract.controller');
 
 // 如果需要登录校验，可以参考 transaction.routes.js 把中间件加上
@@ -19,5 +20,8 @@ router.get('/', getAllContracts);
 // 详情（一定要放在 '/' 下面也没问题）
 // /api/contract/:id
 router.get('/:id', getContractById);
+
+// 新建
+router.post('/', createContract);
 
 module.exports = router;
