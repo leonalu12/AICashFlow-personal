@@ -1,12 +1,24 @@
 // @desc    Handle 404 errors - route not found
-// - Create error with 404 status
-// - Pass to next error handler
+const notFound = (req, res, next) => {
+    const error = new Error(`Not Found - ${req.originalUrl}`);
+    res.status(404);
+    next(error);
+};
 
 // @desc    Global error handler
-// - Log error to console
-// - Determine status code (use error.statusCode or default to 500)
-// - Format error response
-// - Include stack trace in development mode only
-// - Send JSON error response with message and status
+const errorHandler = (err, req, res, next) => {
+    console.error('Error:', err.message);
 
-// Export middleware functions
+    const statusCode = err.statusCode || res.statusCode === 200 ? 500 : res.statusCode;
+
+    res.status(statusCode).json({
+        status: 'error',
+        message: err.message,
+        stack: process.env.NODE_ENV === 'production' ? null : err.stack
+    });
+};
+
+module.exports = {
+    notFound,
+    errorHandler
+};

@@ -1,14 +1,22 @@
 // Custom Error class that extends Error
-// - Add statusCode property
-// - Add isOperational flag (to distinguish operational errors from programming errors)
+class AppError extends Error {
+  constructor(message, statusCode) {
+    super(message);
+    this.statusCode = statusCode;
+    this.status = `${statusCode}`.startsWith('4') ? 'fail' : 'error';
+    this.isOperational = true; // Distinguish operational errors from programming errors
 
-// @desc    Create custom error
-// - Accept message and statusCode
-// - Return error object
+    Error.captureStackTrace(this, this.constructor);
+  }
+}
 
-// @desc    Async handler wrapper
-// - Wrap async route handlers to catch errors
-// - Pass errors to next() middleware
-// - Eliminates need for try-catch in every controller
+// @desc    Async handler wrapper to eliminate try-catch blocks
+// @usage   Wrap async route handlers: asyncHandler(async (req, res) => {...})
+const asyncHandler = (fn) => (req, res, next) => {
+  Promise.resolve(fn(req, res, next)).catch(next);
+};
 
-// Export error utilities
+module.exports = {
+  AppError,
+  asyncHandler
+};

@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { MOCK_CUSTOMERS, MOCK_CONTRACTS, CASH_FLOW_DATA } from "../constants";
 
 // In a real app, these would be fetched from the DB.
@@ -23,12 +23,12 @@ Your role:
 4. Interpret the "Risk Score" (0-100): <40 is High Risk, 40-70 Medium, >70 Low Risk.
 `;
 
-let aiClient: GoogleGenAI | null = null;
+let aiClient: GoogleGenerativeAI | null = null;
 
 export const initializeGemini = () => {
   const apiKey = process.env.API_KEY;
   if (apiKey) {
-    aiClient = new GoogleGenAI({ apiKey });
+    aiClient = new GoogleGenerativeAI(apiKey);
   }
 };
 
@@ -40,16 +40,14 @@ export const sendMessageToGemini = async (message: string): Promise<string> => {
   }
 
   try {
-    const model = aiClient.models;
-    const response = await model.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: message,
-      config: {
-        systemInstruction: SYSTEM_CONTEXT,
-      }
+    const model = aiClient.getGenerativeModel({
+      model: 'gemini-pro',
+      systemInstruction: SYSTEM_CONTEXT
     });
 
-    return response.text || "I couldn't generate a response.";
+    const result = await model.generateContent(message);
+    const response = await result.response;
+    return response.text() || "I couldn't generate a response.";
   } catch (error) {
     console.error("Gemini API Error:", error);
     return "Sorry, I'm having trouble connecting to the AI service right now.";

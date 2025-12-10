@@ -1,76 +1,90 @@
-// 1. 引入环境变量 (必须放在最前面)
+// Import required dependencies
 require('dotenv').config();
-
-// 2. 引入依赖包
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const compression = require('compression');
 
-// 引入 Supabase 配置 
-const { supabase } = require('./config/supabase.js'); 
+// Import Supabase configuration
+const { supabase } = require('./config/supabase.js');
 
-// 在这里引入 contract 路由
-const contractRoutes = require('./routes/contract.routes'); 
-// 在这里引入 cashflow 路由
+// Import routes
+const homeRoutes = require('./routes/home.routes');
+const contractRoutes = require('./routes/contract.routes');
 const cashflowRoutes = require('./routes/analytics/cashflow');
+// const authRoutes = require('./routes/auth.routes'); // TODO: Implement auth routes
 
-// 3. 初始化 Express 应用
+// Import error middleware
+const { notFound, errorHandler } = require('./middleware/error.middleware');
+
+// Initialize express app
 const app = express();
-const PORT = process.env.PORT || 5000;
 
-// 4. 配置中间件 (Middleware)
-app.use(helmet());      // 安全头
-app.use(compression()); // 压缩响应
-app.use(morgan('dev')); // 打印日志
-app.use(cors());        // 允许跨域
-app.use(express.json());// 解析 JSON 请求体
+// Middleware setup
+app.use(helmet()); // Security headers
+app.use(cors({
+    origin: ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002'],
+    credentials: true
+})); // Cross-origin requests
+app.use(express.json()); // Parse JSON bodies
+app.use(express.urlencoded({ extended: true })); // Parse URL-encoded bodies
+app.use(morgan('dev')); // Request logging
+app.use(compression()); // Response compression
 
-// 在这里测试 Supabase 连接
+// Health check route
+app.get('/', (req, res) => {
+    res.json({
+        status: 'success',
+        message: 'CashFlow AI API is running',
+        version: '1.0.0',
+        timestamp: new Date().toISOString()
+    });
+});
+
+app.get('/health', (req, res) => {
+    res.json({
+        status: 'success',
+        message: 'Server is healthy',
+        uptime: process.uptime(),
+        timestamp: new Date().toISOString()
+    });
+});
+
+// Test Supabase connection
 app.get('/test-db', async (req, res) => {
-   const { data, error } = await supabase.from('users').select('*').limit(1);
-   if (error) res.status(500).json({ error: error.message });
-   else res.json({ data });
+    const { data, error } = await supabase.from('users').select('*').limit(1);
+    if (error) res.status(500).json({ error: error.message });
+    else res.json({ data });
 });
 
 // API Routes
+app.use('/api/home', homeRoutes);
+// app.use('/api/auth', authRoutes); // TODO: Implement auth routes
 app.use('/api/contract', contractRoutes);
 app.use('/api/analytics/cashflow', cashflowRoutes);
 
-// 6. 启动服务器 (这一步最重要，让程序不退出)
-app.listen(PORT, () => {
-  console.log(`\n################################################`);
-  console.log(`✅ 服务器已启动! 运行在: http://localhost:${PORT}`);
-  console.log(`################################################\n`);
-});
+// 404 handler for unknown routes
+app.use(notFound);
 
-
-
-
-// Import routes
-
-// Initialize express app
-
-// Middleware setup
-// - helmet for security headers
-// - cors for cross-origin requests
-// - express.json() for parsing JSON bodies
-// - express.urlencoded() for parsing URL-encoded bodies
-// - morgan for logging
-// - compression for response compression
-
-// API Routes
-// - Mount your route handlers here (e.g., /api/auth, /api/transactions, etc.)
-
-// Health check route
-// - GET / or /health
-
-// Error handling middleware
-// - 404 handler for unknown routes
-// - Global error handler
+// Global error handler (must be last)
+app.use(errorHandler);
 
 // Start server
-// - Define PORT from environment variable or default
-// - Listen on PORT
-// - Log server startup message
+const PORT = process.env.PORT || 3001;
+const server = app.listen(PORT, () => {
+    console.log(`
+    CashFlow AI Server Started!
+    Environment: ${process.env.NODE_ENV || 'development'}
+    Port: ${PORT}
+    URL: http://localhost:${PORT}
+  `);
+});
+
+// Handle unhandled promise rejections
+process.on('unhandledRejection', (err) => {
+    console.error('Unhandled Promise Rejection:', err);
+    server.close(() => process.exit(1));
+});
+
+module.exports = app;
