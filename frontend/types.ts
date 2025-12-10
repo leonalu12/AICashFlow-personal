@@ -15,21 +15,29 @@ export enum ContractStatus {
 
 export interface Customer {
   id: string;
-  name: string; // Contact Person Name
-  company: string; // Display Name / Common Name
-  legalName: string; // Official Legal Name
-  tradingName?: string; // Optional Trading Name
-  taxId: string; // Registration/Tax ID (Primary Key)
-  address?: string;
-  email: string; // Primary Contact Email
-  phone: string;
-  riskScore: number; // 0-100
-  riskLevel: RiskLevel;
-  totalContracts: number;
-  outstandingAmount: number;
-  avgPaymentDelay: number; // days
-  lastPaymentDate: string;
-  trend: 'improving' | 'worsening' | 'stable';
+  customer_name: string; // Customer Name (required)
+  identity_number: string; // Registration/Tax ID (required, unique)
+  contact_person?: string; // Contact Person Name (optional)
+  contact_email: string; // Primary Contact Email (required)
+  organization_id?: string;
+  created_at?: string;
+  overdue_times?: number;
+  overdue_ratio?: number;
+
+  // Legacy/computed fields for compatibility
+  name?: string; // Alias for contact_person
+  company?: string; // Alias for customer_name
+  legalName?: string; // Alias for customer_name
+  taxId?: string; // Alias for identity_number
+  email?: string; // Alias for contact_email
+  phone?: string;
+  riskScore?: number;
+  riskLevel?: RiskLevel;
+  totalContracts?: number;
+  outstandingAmount?: number;
+  avgPaymentDelay?: number;
+  lastPaymentDate?: string;
+  trend?: 'improving' | 'worsening' | 'stable';
 }
 
 export interface Contract {
@@ -52,7 +60,7 @@ export interface Contract {
 export interface Project {
   id: string;
   name: string; // Keeps as primary display name (Short Name)
-  shortName: string; 
+  shortName: string;
   companyName: string; // Full Name
   entityType: 'Company' | 'Individual';
   taxId: string;
@@ -61,6 +69,8 @@ export interface Project {
   activeContracts: number;
   outstandingAmount: number;
   healthScore: number; // 0-100
+  contracts?: Contract[]; // Related contracts (fetched via project_id foreign key)
+  organization_id?: string; // Organization ID
 }
 
 export interface CashFlowMetric {

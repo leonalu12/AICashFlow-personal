@@ -10,26 +10,27 @@ interface NewCustomerPageProps {
 
 export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCancel }) => {
   const [formData, setFormData] = useState({
-    legalName: '',
-    tradingName: '',
-    taxId: '',
-    address: '',
-    email: ''
+    customerName: '',
+    identityNumber: '',
+    contactPerson: '',
+    contactEmail: ''
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const newCustomer: Customer = {
       id: `new_${Date.now()}`,
-      legalName: formData.legalName,
-      tradingName: formData.tradingName || undefined,
-      company: formData.tradingName || formData.legalName, // Use trading name as display name if available
-      taxId: formData.taxId,
-      address: formData.address || undefined,
-      email: formData.email,
-      
-      // Default / Placeholder values for unused fields
-      name: 'Primary Contact', 
+      customer_name: formData.customerName,
+      identity_number: formData.identityNumber,
+      contact_email: formData.contactEmail,
+      contact_person: formData.contactPerson || undefined,
+
+      // Legacy fields for backwards compatibility with mock data
+      company: formData.customerName,
+      legalName: formData.customerName,
+      taxId: formData.identityNumber,
+      email: formData.contactEmail,
+      name: formData.contactPerson || 'Primary Contact',
       phone: '',
       riskScore: 0,
       riskLevel: RiskLevel.LOW,
@@ -69,65 +70,34 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
              </div>
 
              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pl-0 md:pl-14">
-                {/* Legal Name */}
+                {/* Customer Name */}
                 <div className="space-y-2 col-span-2 md:col-span-1">
                    <label className="text-sm font-semibold text-slate-700 flex">
-                       Legal Name <span className="text-red-500 ml-1">*</span>
+                       Customer Name <span className="text-red-500 ml-1">*</span>
                    </label>
                    <input
                      required
                      type="text"
                      placeholder="e.g. Acme International Limited"
                      className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                     value={formData.legalName}
-                     onChange={e => setFormData({...formData, legalName: e.target.value})}
+                     value={formData.customerName}
+                     onChange={e => setFormData({...formData, customerName: e.target.value})}
                    />
                 </div>
 
-                {/* Trading Name */}
-                <div className="space-y-2 col-span-2 md:col-span-1">
-                   <label className="text-sm font-medium text-slate-700 flex items-center">
-                       Trading Name
-                       <span className="ml-2 text-xs text-slate-400 font-normal border border-slate-200 px-1 rounded">Optional</span>
-                   </label>
-                   <input
-                     type="text"
-                     placeholder="e.g. Acme Corp"
-                     className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                     value={formData.tradingName}
-                     onChange={e => setFormData({...formData, tradingName: e.target.value})}
-                   />
-                </div>
-
-                {/* Tax ID */}
+                {/* Registration/Tax ID */}
                 <div className="space-y-2 col-span-2 md:col-span-1">
                    <label className="text-sm font-semibold text-slate-700 flex items-center">
                        <Hash className="w-3 h-3 mr-1 text-slate-400" />
-                       Registration/Tax ID (Primary Key) <span className="text-red-500 ml-1">*</span>
+                       Registration/Tax ID <span className="text-red-500 ml-1">*</span>
                    </label>
                    <input
                      required
                      type="text"
                      placeholder="e.g. 123-456-789"
                      className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-mono text-sm"
-                     value={formData.taxId}
-                     onChange={e => setFormData({...formData, taxId: e.target.value})}
-                   />
-                </div>
-
-                {/* Address */}
-                <div className="space-y-2 col-span-2 md:col-span-1">
-                   <label className="text-sm font-medium text-slate-700 flex items-center">
-                       <MapPin className="w-3 h-3 mr-1 text-slate-400" />
-                       Address
-                       <span className="ml-2 text-xs text-slate-400 font-normal border border-slate-200 px-1 rounded">Optional</span>
-                   </label>
-                   <input
-                     type="text"
-                     placeholder="Full registered address"
-                     className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                     value={formData.address}
-                     onChange={e => setFormData({...formData, address: e.target.value})}
+                     value={formData.identityNumber}
+                     onChange={e => setFormData({...formData, identityNumber: e.target.value})}
                    />
                 </div>
              </div>
@@ -142,14 +112,30 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
                     <User className="w-5 h-5" />
                 </div>
                 <div>
-                    <h3 className="text-lg font-bold text-slate-900">2. Primary Contact Email</h3>
+                    <h3 className="text-lg font-bold text-slate-900">2. Primary Contact</h3>
                     <p className="text-sm text-slate-500">For billing and important notifications</p>
                 </div>
              </div>
 
-             <div className="grid grid-cols-1 gap-6 pl-0 md:pl-14 max-w-lg">
-                <div className="space-y-2">
-                   <label className="text-sm font-medium text-slate-700">Email Address <span className="text-red-500 ml-1">*</span></label>
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pl-0 md:pl-14">
+                {/* Contact Person Name */}
+                <div className="space-y-2 col-span-2 md:col-span-1">
+                   <label className="text-sm font-medium text-slate-700 flex items-center">
+                       Contact Person Name
+                       <span className="ml-2 text-xs text-slate-400 font-normal border border-slate-200 px-1 rounded">Optional</span>
+                   </label>
+                   <input
+                     type="text"
+                     placeholder="e.g. John Smith"
+                     className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                     value={formData.contactPerson}
+                     onChange={e => setFormData({...formData, contactPerson: e.target.value})}
+                   />
+                </div>
+
+                {/* Contact Email */}
+                <div className="space-y-2 col-span-2 md:col-span-1">
+                   <label className="text-sm font-semibold text-slate-700">Contact Email <span className="text-red-500 ml-1">*</span></label>
                    <div className="relative">
                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                        <input
@@ -157,8 +143,8 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
                          type="email"
                          placeholder="e.g. accounts@company.com"
                          className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                         value={formData.email}
-                         onChange={e => setFormData({...formData, email: e.target.value})}
+                         value={formData.contactEmail}
+                         onChange={e => setFormData({...formData, contactEmail: e.target.value})}
                        />
                    </div>
                 </div>

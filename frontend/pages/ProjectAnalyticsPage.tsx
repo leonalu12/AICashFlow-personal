@@ -13,24 +13,25 @@ interface ProjectAnalyticsPageProps {
 export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, contracts, onNavigate }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
-  const [localContracts, setLocalContracts] = useState<Contract[]>(contracts);
 
   const filteredProjects = projects.filter(p =>
-      p.companyName.toLowerCase().includes(searchTerm.toLowerCase())
+      p.companyName?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   // Get contracts related to a specific project
+  // Use contracts from the project object (already fetched from API with project_id foreign key)
   const getProjectContracts = (project: Project) => {
-    return localContracts.filter(c => c.projectId === project.id && !c.archived);
+    return project.contracts || [];
   };
 
   const handleUpdateContract = (updatedContract: Contract) => {
-    setLocalContracts(prev => prev.map(c => c.id === updatedContract.id ? updatedContract : c));
+    // Contract updates will be handled by refreshing the projects list
     setSelectedContract(updatedContract);
   };
 
   const handleDeleteContract = (id: string) => {
-    setLocalContracts(prev => prev.filter(c => c.id !== id));
+    // Contract deletion will be handled by refreshing the projects list
+    setSelectedContract(null);
   };
 
   return (

@@ -13,6 +13,8 @@ const { supabase } = require('./config/supabase.js');
 const homeRoutes = require('./routes/home.routes');
 const contractRoutes = require('./routes/contract.routes');
 const cashflowRoutes = require('./routes/analytics/cashflow');
+const customersRoutes = require('./routes/customers.routes');
+const projectsRoutes = require('./routes/projects.routes');
 // const authRoutes = require('./routes/auth.routes'); // TODO: Implement auth routes
 
 // Import error middleware
@@ -63,6 +65,8 @@ app.use('/api/home', homeRoutes);
 // app.use('/api/auth', authRoutes); // TODO: Implement auth routes
 app.use('/api/contract', contractRoutes);
 app.use('/api/analytics/cashflow', cashflowRoutes);
+app.use('/api/customers', customersRoutes);
+app.use('/api/projects', projectsRoutes);
 
 // 404 handler for unknown routes
 app.use(notFound);

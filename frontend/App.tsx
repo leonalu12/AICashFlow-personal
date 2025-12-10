@@ -12,6 +12,8 @@ import { NewProjectPage } from './pages/NewProjectPage';
 import { NewCustomerPage } from './pages/NewCustomerPage';
 import { AnalysisPage } from './pages/AnalysisPage';
 import { initializeGemini } from './services/geminiService';
+import { getCustomers, createCustomer } from './services/customerService';
+import { getProjects, createProject } from './services/projectService';
 import { MOCK_CONTRACTS, MOCK_CUSTOMERS, MOCK_PROJECTS } from './constants';
 import { Contract, Project, Customer } from './types';
 
@@ -22,15 +24,64 @@ const App: React.FC = () => {
 
   // Global Data State (Simulating a database)
   const [contracts, setContracts] = useState<Contract[]>(MOCK_CONTRACTS);
-  const [customers, setCustomers] = useState<Customer[]>(MOCK_CUSTOMERS);
-  const [projects, setProjects] = useState<Project[]>(MOCK_PROJECTS);
-  
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
+
   // Shared state for navigating to a specific contract
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
 
   useEffect(() => {
     initializeGemini();
   }, []);
+
+  // Fetch customers from API on mount
+  useEffect(() => {
+    const fetchCustomers = async () => {
+      try {
+        setIsLoadingCustomers(true);
+        const data = await getCustomers();
+        console.log('✅ Customers fetched from API:', data);
+        setCustomers(data);
+      } catch (error) {
+        console.error('❌ Failed to fetch customers from API:', error);
+        console.log('⚠️ Using mock data as fallback');
+        // Fallback to mock data on error
+        setCustomers(MOCK_CUSTOMERS);
+        alert('Warning: Could not connect to backend API. Using mock data. Please ensure backend server is running on http://localhost:3001');
+      } finally {
+        setIsLoadingCustomers(false);
+      }
+    };
+
+    if (isLoggedIn) {
+      fetchCustomers();
+    }
+  }, [isLoggedIn]);
+
+  // Fetch projects from API on mount
+  useEffect(() => {
+    const fetchProjects = async () => {
+      try {
+        setIsLoadingProjects(true);
+        const data = await getProjects();
+        console.log('✅ Projects fetched from API:', data);
+        setProjects(data);
+      } catch (error) {
+        console.error('❌ Failed to fetch projects from API:', error);
+        console.log('⚠️ Using mock data as fallback');
+        // Fallback to mock data on error
+        setProjects(MOCK_PROJECTS);
+      } finally {
+        setIsLoadingProjects(false);
+      }
+    };
+
+    if (isLoggedIn) {
+      fetchProjects();
+    }
+  }, [isLoggedIn]);
 
   const handleLogin = () => {
     setIsLoggedIn(true);
@@ -47,14 +98,46 @@ const App: React.FC = () => {
     setCurrentView('contracts');
   };
 
-  const handleAddProject = (newProject: Project) => {
-    setProjects(prev => [...prev, newProject]);
-    setCurrentView('projects');
+  const handleAddProject = async (newProject: Project) => {
+    try {
+      // Extract only the fields needed for the API
+      const projectData = {
+        project_name: newProject.name, // Frontend uses 'name', backend uses 'project_name'
+        organization_id: newProject.organization_id,
+      };
+
+      // Save to database via API
+      const savedProject = await createProject(projectData);
+
+      // Update local state with the saved project from database
+      setProjects(prev => [...prev, savedProject]);
+      setCurrentView('projects');
+    } catch (error) {
+      console.error('Failed to create project:', error);
+      alert(`Failed to create project: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
   };
 
-  const handleAddCustomer = (newCustomer: Customer) => {
-    setCustomers(prev => [newCustomer, ...prev]);
-    setCurrentView('customers');
+  const handleAddCustomer = async (newCustomer: Customer) => {
+    try {
+      // Extract only the fields needed for the API
+      const customerData = {
+        customer_name: newCustomer.customer_name,
+        identity_number: newCustomer.identity_number,
+        contact_email: newCustomer.contact_email,
+        contact_person: newCustomer.contact_person,
+      };
+
+      // Save to database via API
+      const savedCustomer = await createCustomer(customerData);
+
+      // Update local state with the saved customer from database
+      setCustomers(prev => [savedCustomer, ...prev]);
+      setCurrentView('customers');
+    } catch (error) {
+      console.error('Failed to create customer:', error);
+      alert(`Failed to create customer: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
   }
 
   const handleOpenContract = (id: string) => {

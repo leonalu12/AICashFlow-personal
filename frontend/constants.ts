@@ -4,12 +4,15 @@ import { Customer, Contract, RiskLevel, ContractStatus, CashFlowMetric, ExpenseM
 export const MOCK_CUSTOMERS: Customer[] = [
   {
     id: '1',
+    customer_name: "Bob's Plumbing Services Limited",
+    identity_number: "123-456-789",
+    contact_person: 'Bob Wilson',
+    contact_email: 'bob@bobsplumbing.co.nz',
+    // Legacy fields for compatibility
     name: 'Bob Wilson',
     company: "Bob's Plumbing",
     legalName: "Bob's Plumbing Services Limited",
-    tradingName: "Bob's Plumbing",
     taxId: "123-456-789",
-    address: "123 Pipe Lane, Auckland",
     email: 'bob@bobsplumbing.co.nz',
     phone: '+64 21 123 4567',
     riskScore: 35,
@@ -22,11 +25,15 @@ export const MOCK_CUSTOMERS: Customer[] = [
   },
   {
     id: '2',
+    customer_name: "TechStart Solutions NZ Ltd",
+    identity_number: "987-654-321",
+    contact_person: 'Alice Chen',
+    contact_email: 'alice@techstart.io',
+    // Legacy fields for compatibility
     name: 'Alice Chen',
     company: 'TechStart Solutions',
     legalName: "TechStart Solutions NZ Ltd",
     taxId: "987-654-321",
-    address: "Level 4, Tech Hub, Wellington",
     email: 'alice@techstart.io',
     phone: '+64 21 987 6543',
     riskScore: 88,
@@ -39,12 +46,15 @@ export const MOCK_CUSTOMERS: Customer[] = [
   },
   {
     id: '3',
+    customer_name: "MegaCorp Logistics International Ltd",
+    identity_number: "456-789-123",
+    contact_person: 'Marcus Johnson',
+    contact_email: 'accounts@megacorp.com',
+    // Legacy fields for compatibility
     name: 'Marcus Johnson',
     company: 'MegaCorp Logistics',
     legalName: "MegaCorp Logistics International Ltd",
-    tradingName: "MCL",
     taxId: "456-789-123",
-    address: "88 Cargo Blvd, Christchurch",
     email: 'accounts@megacorp.com',
     phone: '+64 21 555 0199',
     riskScore: 65,
@@ -57,6 +67,11 @@ export const MOCK_CUSTOMERS: Customer[] = [
   },
   {
     id: '4',
+    customer_name: "Green Earth Architecture & Design Ltd",
+    identity_number: "321-654-987",
+    contact_person: 'Sarah Davis',
+    contact_email: 'sarah@greenearth.com',
+    // Legacy fields for compatibility
     name: 'Sarah Davis',
     company: 'Green Earth Design',
     legalName: "Green Earth Architecture & Design Ltd",
@@ -73,11 +88,15 @@ export const MOCK_CUSTOMERS: Customer[] = [
   },
   {
     id: '5',
+    customer_name: "FastBuild Construction Group Limited",
+    identity_number: "789-123-456",
+    contact_person: 'James Miller',
+    contact_email: 'james@fastbuild.co.nz',
+    // Legacy fields for compatibility
     name: 'James Miller',
     company: 'FastBuild Construction',
     legalName: "FastBuild Construction Group Limited",
     taxId: "789-123-456",
-    address: "45 Foundation Road, Hamilton",
     email: 'james@fastbuild.co.nz',
     phone: '+64 27 111 2222',
     riskScore: 42,
