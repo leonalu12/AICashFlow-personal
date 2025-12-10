@@ -1,6 +1,5 @@
-
 import React, { useState, useEffect } from 'react';
-import { Bell, Calendar as CalendarIcon, FileText, PieChart, Users, Briefcase, ChevronRight, ArrowRight, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
+import { Bell, Calendar as CalendarIcon, FileText, PieChart, Users, Briefcase, ChevronRight, ArrowRight, ArrowUpRight, ArrowDownLeft, ChevronLeft } from 'lucide-react';
 import { Contract, ContractStatus } from '../types';
 import { ContractDetailModal } from '../components/ContractDetailModal';
 import { getNotifications, getCalendar, NotificationData, CalendarData } from '../services/homeService';
@@ -16,6 +15,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
     const [selectedDate, setSelectedDate] = useState<number | null>(null);
     const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
 
+    // Calendar month/year state
+    const currentDate = new Date();
+    const [displayedYear, setDisplayedYear] = useState(currentDate.getFullYear());
+    const [displayedMonth, setDisplayedMonth] = useState(currentDate.getMonth()); // 0-indexed
+
     // API data state
     const [notificationData, setNotificationData] = useState<NotificationData | null>(null);
     const [calendarData, setCalendarData] = useState<CalendarData>({});
@@ -25,9 +29,9 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
     // Get organization ID from environment or use default for testing
     const organizationId = import.meta.env.VITE_ORGANIZATION_ID || '33922f31-6875-47cb-a1c6-dc30cd2a60e0';
 
-    // Fetch data from backend API
+    // Fetch notification data once on mount
     useEffect(() => {
-        const fetchHomeData = async () => {
+        const fetchNotifications = async () => {
             try {
                 setLoading(true);
                 setError(null);
@@ -36,10 +40,24 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                 const notifications = await getNotifications(organizationId);
                 setNotificationData(notifications);
 
-                // Fetch calendar data for the current month
-                const currentDate = new Date();
-                const year = currentDate.getFullYear();
-                const month = currentDate.getMonth() + 1;
+            } catch (err) {
+                console.error('Error fetching notifications:', err);
+                setError('Failed to load notification data. Please try again later.');
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchNotifications();
+    }, [organizationId]);
+
+    // Fetch calendar data when month changes
+    useEffect(() => {
+        const fetchCalendar = async () => {
+            try {
+                // Fetch calendar data for the displayed month
+                const year = displayedYear;
+                const month = displayedMonth + 1; // Convert from 0-indexed to 1-indexed
                 const startDate = `${year}-${month.toString().padStart(2, '0')}-01`;
                 const endDate = `${year}-${month.toString().padStart(2, '0')}-31`;
 
@@ -47,15 +65,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                 setCalendarData(calendar);
 
             } catch (err) {
-                console.error('Error fetching home data:', err);
-                setError('Failed to load data. Please try again later.');
-            } finally {
-                setLoading(false);
+                console.error('Error fetching calendar data:', err);
             }
         };
 
-        fetchHomeData();
-    }, [organizationId]);
+        fetchCalendar();
+    }, [organizationId, displayedYear, displayedMonth]);
 
     // Separate payments by direction
     const allPendingPayments = notificationData?.pendingPayments || [];
@@ -78,27 +93,46 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
     // Fallback to contracts prop for backward compatibility
     const pendingContracts = contracts.filter(c => c.status !== ContractStatus.PAID && !c.archived);
 
-    // Calendar Logic - Use current date dynamically
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth(); // 0-indexed
-    const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+    // Calendar Logic
+    const daysInMonth = new Date(displayedYear, displayedMonth + 1, 0).getDate();
     const today = currentDate.getDate();
+    const isCurrentMonth = displayedYear === currentDate.getFullYear() && displayedMonth === currentDate.getMonth();
 
     // Month names for display
     const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
         'July', 'August', 'September', 'October', 'November', 'December'];
 
+    // Navigation functions
+    const goToPreviousMonth = () => {
+        if (displayedMonth === 0) {
+            setDisplayedMonth(11);
+            setDisplayedYear(displayedYear - 1);
+        } else {
+            setDisplayedMonth(displayedMonth - 1);
+        }
+        setSelectedDate(null); // Reset selected date when changing month
+    };
+
+    const goToNextMonth = () => {
+        if (displayedMonth === 11) {
+            setDisplayedMonth(0);
+            setDisplayedYear(displayedYear + 1);
+        } else {
+            setDisplayedMonth(displayedMonth + 1);
+        }
+        setSelectedDate(null); // Reset selected date when changing month
+    };
+
     // Get payments for a specific date from calendar API data
     const getPaymentsForDate = (day: number) => {
-        const dateStr = `${currentYear}-${(currentMonth + 1).toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
+        const dateStr = `${displayedYear}-${(displayedMonth + 1).toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
         return calendarData[dateStr] || [];
     };
 
     const eventsOnSelectedDate = selectedDate ? getPaymentsForDate(selectedDate) : [];
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in duration-500">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
             {/* Error message */}
             {error && (
                 <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
@@ -202,11 +236,27 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                             </div>
                             <h2 className="text-lg font-bold text-slate-900">Calendar</h2>
                         </div>
-                        <span className="text-sm font-medium text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200 shadow-sm">
-                            {monthNames[currentMonth]} {currentYear}
-                        </span>
-                    </div>
-                    <div className="flex-1 p-6 flex flex-col min-h-0">
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={goToPreviousMonth}
+                                className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                                aria-label="Previous month"
+                            >
+                                <ChevronLeft className="w-4 h-4 text-slate-600" />
+                            </button>
+                            <span className="text-sm font-medium text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200 shadow-sm min-w-[140px] text-center">
+                                {monthNames[displayedMonth]} {displayedYear}
+                            </span>
+                            <button
+                                onClick={goToNextMonth}
+                                className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                                aria-label="Next month"
+                            >
+                                <ChevronRight className="w-4 h-4 text-slate-600" />
+                            </button>
+                        </div>
+                    </div >
+                    <div className="flex-1 p-5 flex flex-col min-h-0">
                         {/* Calendar Grid Header */}
                         <div className="grid grid-cols-7 text-center mb-2 shrink-0">
                             {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => (
@@ -214,27 +264,38 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                             ))}
                         </div>
                         {/* Calendar Days */}
-                        <div className="grid grid-cols-7 gap-2 shrink-0">
+                        <div className="grid grid-cols-7 gap-1.5 shrink-0 mb-4">
                             {Array.from({ length: daysInMonth }).map((_, i) => {
                                 const day = i + 1;
-                                const isToday = day === today;
+                                const isToday = isCurrentMonth && day === today;
                                 const dayPayments = getPaymentsForDate(day);
                                 const hasEvent = dayPayments.length > 0;
                                 const isSelected = selectedDate === day;
+
+                                // Check for payables and receivables
+                                const hasPayable = dayPayments.some((p: any) => p.direction === 'PAYABLE');
+                                const hasReceivable = dayPayments.some((p: any) => p.direction === 'RECEIVABLE');
 
                                 return (
                                     <div
                                         key={i}
                                         onClick={() => setSelectedDate(day)}
                                         className={`
-                                relative h-8 rounded-lg flex items-center justify-center text-sm font-medium transition-all cursor-pointer
+                                relative h-7 rounded-lg flex items-center justify-center text-sm font-medium transition-all cursor-pointer
                                 ${isSelected ? 'bg-blue-600 text-white ring-2 ring-blue-200' : isToday ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}
                                 ${hasEvent && !isToday && !isSelected ? 'bg-blue-50 text-blue-700 font-bold' : ''}
                             `}
                                     >
                                         {day}
                                         {hasEvent && (
-                                            <div className={`absolute bottom-0.5 w-1 h-1 rounded-full ${isSelected || isToday ? 'bg-white' : 'bg-blue-500'}`}></div>
+                                            <div className="absolute bottom-0.5 flex gap-0.5">
+                                                {hasPayable && (
+                                                    <div className={`w-1 h-1 rounded-full ${isSelected || isToday ? 'bg-red-300' : 'bg-red-500'}`}></div>
+                                                )}
+                                                {hasReceivable && (
+                                                    <div className={`w-1 h-1 rounded-full ${isSelected || isToday ? 'bg-green-300' : 'bg-green-500'}`}></div>
+                                                )}
+                                            </div>
                                         )}
                                     </div>
                                 );
@@ -242,39 +303,49 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                         </div>
 
                         {/* Legend / Footer - Fills remaining space */}
-                        <div className="mt-4 pt-4 border-t border-slate-100 flex-1 flex flex-col min-h-0">
+                        <div className="border-t border-slate-100 pt-4 flex-1 flex flex-col min-h-0">
                             {selectedDate ? (
                                 <div className="flex flex-col h-full">
-                                    <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 shrink-0">
-                                        Events for {monthNames[currentMonth]} {selectedDate}
-                                    </h4>
-                                    <div className="overflow-y-auto flex-1 space-y-2 scrollbar-thin scrollbar-thumb-slate-200">
+                                    <div className="flex justify-between items-center mb-3 shrink-0 pr-3.5">
+                                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                            Events for {monthNames[displayedMonth]} {selectedDate}
+                                        </h4>
+                                        {eventsOnSelectedDate.length > 0 && (
+                                            <span className="text-xs font-medium text-slate-500">
+                                                {eventsOnSelectedDate.length} {eventsOnSelectedDate.length === 1 ? 'payment' : 'payments'}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="overflow-y-auto flex-1 space-y-2.5 scrollbar-thin scrollbar-thumb-slate-200">
                                         {eventsOnSelectedDate.length > 0 ? eventsOnSelectedDate.map((payment: any) => (
                                             <div
                                                 key={payment.id}
-                                                className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors"
+                                                className="flex items-start justify-between p-3.5 bg-slate-50 rounded-lg border border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors"
                                             >
-                                                <div className="truncate">
-                                                    <span className="text-sm text-slate-800 truncate block max-w-[150px]">
+                                                <div className="flex-1 min-w-0 pr-3">
+                                                    <p className="text-sm text-slate-800 font-medium truncate">
                                                         {payment.contracts?.customers?.customer_name || 'Unknown'}
-                                                    </span>
-                                                    <span className="text-xs text-slate-500">{payment.stage_name}</span>
+                                                    </p>
+                                                    <p className="text-xs text-slate-500 mt-1.5">{payment.stage_name}</p>
                                                 </div>
-                                                <span className={`text-xs font-bold ${payment.direction === 'PAYABLE' ? 'text-red-600' : 'text-green-600'}`}>
-                                                    {payment.direction === 'PAYABLE' ? '-' : '+'}${parseFloat(payment.amount).toLocaleString()}
-                                                </span>
+                                                <div className="text-right shrink-0">
+                                                    <p className={`text-sm font-bold whitespace-nowrap ${payment.direction === 'PAYABLE' ? 'text-red-600' : 'text-green-600'}`}>
+                                                        {payment.direction === 'PAYABLE' ? '-' : '+'}${parseFloat(payment.amount).toLocaleString()}
+                                                    </p>
+                                                </div>
                                             </div>
                                         )) : (
-                                            <div className="h-20 flex items-center justify-center text-slate-400 text-sm italic bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                                            <div className="h-32 flex items-center justify-center text-slate-400 text-sm italic bg-slate-50 rounded-lg border border-dashed border-slate-200">
                                                 No payments due on this date.
                                             </div>
                                         )}
                                     </div>
                                 </div>
                             ) : (
-                                <div className="flex gap-4 text-xs text-slate-500 mt-auto">
+                                <div className="flex gap-4 text-xs text-slate-500 mt-auto flex-wrap">
                                     <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-slate-900 mr-2"></div> Today</div>
-                                    <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-blue-500 mr-2"></div> Payment Due</div>
+                                    <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-red-500 mr-2"></div> Payable</div>
+                                    <div className="flex items-center"><div className="w-2 h-2 rounded-full bg-green-500 mr-2"></div> Receivable</div>
                                     <span className="ml-auto italic">Click a date to view details</span>
                                 </div>
                             )}

@@ -28,14 +28,12 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
             <h1 className="text-2xl font-bold text-slate-900">Customers Management</h1>
             <p className="text-slate-500">View and manage customer identities.</p>
         </div>
-        <div>
-             <button
-                onClick={() => onNavigate('customers-new')}
-                className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium shadow-md transition-all"
-             >
-                <Plus className="w-4 h-4" /> New Customer
-             </button>
-        </div>
+        <button
+            onClick={() => onNavigate('customers-new')}
+            className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium shadow-md transition-all"
+        >
+            <Plus className="w-4 h-4" /> New Customer
+        </button>
       </div>
 
       {/* Search Bar */}

@@ -3,7 +3,7 @@ const { supabase } = require('../config/supabase');
 // Get notification data including pending/overdue payments and financial summary
 const getNotificationData = async (organizationId) => {
     try {
-        // Get pending payments
+        // Get pending payments (all unpaid payments)
         const { data: pendingPayments, error: pendingError } = await supabase
             .from('payment_terms')
             .select(`
@@ -15,9 +15,8 @@ const getNotificationData = async (organizationId) => {
                 )
             `)
             .eq('organization_id', organizationId)
-            .eq('status', 'PENDING')
-            .order('due_date', { ascending: true })
-            .limit(10);
+            .neq('status', 'PAID')
+            .order('due_date', { ascending: true });
 
         if (pendingError) throw pendingError;
 
@@ -34,7 +33,7 @@ const getNotificationData = async (organizationId) => {
                 )
             `)
             .eq('organization_id', organizationId)
-            .eq('status', 'PENDING')
+            .neq('status', 'PAID')
             .lt('due_date', today)
             .order('due_date', { ascending: true });
 
@@ -90,6 +89,7 @@ const getCalendarData = async (organizationId, startDate, endDate) => {
                 )
             `)
             .eq('organization_id', organizationId)
+            .neq('status', 'PAID')
             .not('due_date', 'is', null)
             .order('due_date', { ascending: true });
 

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Search, Filter, ArrowUpDown } from 'lucide-react';
+import { Search, Filter, ArrowUpDown, Plus } from 'lucide-react';
 import { Contract, ContractStatus } from '../types';
 import { ContractDetailModal } from '../components/ContractDetailModal';
 
@@ -87,7 +87,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
             onClick={() => onNavigate('contracts-upload')}
             className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium shadow-md transition-all"
         >
-            + New Contract
+            <Plus className="w-4 h-4" /> New Contract
         </button>
       </div>
 
