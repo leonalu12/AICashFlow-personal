@@ -8,10 +8,13 @@ const VALID_PAYMENT_STATUS = ['PENDING', 'PAID', 'OVERDUE'];
 // 2. 控制器函数：GET /api/contract
 const getAllContracts = async (req, res) => {
   try {
+    const { orgId } = req.auth;
+
     // 从 Supabase 的 contracts 表取所有数据
     const { data, error } = await supabase
       .from('contracts')                // 表名叫 contracts
       .select('*')
+      .eq('organization_id', orgId)
       .order('signed_date', { ascending: false });
 
     if (error) {
@@ -32,11 +35,14 @@ const getContractById = async (req, res) => {
   const { id } = req.params;
 
   try {
+    const { orgId } = req.auth;
+
     // 1. 查单个合同
     const { data: contract, error: contractError } = await supabase
       .from('contracts')
       .select('*')
       .eq('id', id)
+      .eq('organization_id', orgId)
       .single();
 
     if (contractError || !contract) {
@@ -49,6 +55,7 @@ const getContractById = async (req, res) => {
       .from('payment_terms')
       .select('*')
       .eq('contract_id', id)
+      .eq('organization_id', orgId)
       .order('sort_order', { ascending: true });
 
     if (termsError) {
@@ -83,6 +90,8 @@ const createContract = async (req, res) => {
       paymentPolicyId,
       organizationId,
     } = req.body;
+
+    const { orgId } = req.auth;
 
     // 1. 简单校验（防止一些明显错误）
     if (!contractNumber || !title) {
@@ -122,7 +131,7 @@ const createContract = async (req, res) => {
           contract_url: contractUrl || null,
 
           payment_policy_id: paymentPolicyId || null,
-          organization_id: organizationId || null, // 以后可以从 token 里解析
+          organization_id: orgId, // 以后可以从 token 里解析
 
           status: 'NORMAL',                      // 你现在只有 NORMAL / ABNORMAL
           update_time: null,
@@ -165,6 +174,8 @@ const updateContract = async (req, res) => {
       status,
     } = req.body;
 
+    const { orgId } = req.auth;
+
     // 如果 direction 有传，就校验
     if (direction !== undefined && !VALID_DIRECTIONS.includes(direction)) {
       return res.status(400).json({ message: 'direction must be RECEIVABLE or PAYABLE' });
@@ -189,7 +200,6 @@ const updateContract = async (req, res) => {
     if (expirationDate !== undefined) updatePayload.expiration_date = expirationDate || null;
     if (contractUrl !== undefined) updatePayload.contract_url = contractUrl || null;
     if (paymentPolicyId !== undefined) updatePayload.payment_policy_id = paymentPolicyId || null;
-    if (organizationId !== undefined) updatePayload.organization_id = organizationId || null;
     if (status !== undefined) updatePayload.status = status;
 
     // 更新更新时间
@@ -204,6 +214,7 @@ const updateContract = async (req, res) => {
       .from('contracts')
       .update(updatePayload)
       .eq('id', id)
+      .eq('organization_id', orgId)
       .select('*')
       .single();
 
@@ -234,11 +245,14 @@ const createPaymentTerm = async (req, res) => {
   const { id: contractId } = req.params;
 
   try {
+    const { orgId } = req.auth;
+
     // 1. 先确认合同存在，并拿到 direction / organization_id 用来默认填充
     const { data: contract, error: contractError } = await supabase
       .from('contracts')
       .select('id, direction, organization_id')
       .eq('id', contractId)
+      .eq('organization_id', orgId)
       .single();
 
     if (contractError || !contract) {
@@ -288,6 +302,7 @@ const createPaymentTerm = async (req, res) => {
         .from('payment_terms')
         .select('sort_order')
         .eq('contract_id', contractId)
+        .eq('organization_id', orgId)
         .order('sort_order', { ascending: false })
         .limit(1);
 
@@ -330,7 +345,7 @@ const createPaymentTerm = async (req, res) => {
       status: status || 'PENDING',
       paid_amount: paidAmount != null ? paidAmount : 0,
 
-      organization_id: organizationId || contract.organization_id,
+      organization_id: orgId,
     };
 
     const { data, error } = await supabase
@@ -356,12 +371,15 @@ const updatePaymentTerm = async (req, res) => {
   const { id: contractId, termId } = req.params;
 
   try {
+    const { orgId } = req.auth;
+
     // 1. 先查出这条 payment term，确保它属于当前 contract
     const { data: term, error: termError } = await supabase
       .from('payment_terms')
       .select('*')
       .eq('id', termId)
       .eq('contract_id', contractId)
+      .eq('organization_id', orgId)
       .single();
 
     if (termError || !term) {
@@ -417,7 +435,7 @@ const updatePaymentTerm = async (req, res) => {
     if (direction !== undefined) updatePayload.direction = direction;
     if (status !== undefined) updatePayload.status = status;
     if (paidAmount !== undefined) updatePayload.paid_amount = paidAmount;
-    if (organizationId !== undefined) updatePayload.organization_id = organizationId || null;
+    if (organizationId !== undefined) updatePayload.organization_id = orgId;
 
     // 4. 处理 due_date 逻辑
     //   规则：
@@ -458,6 +476,7 @@ const updatePaymentTerm = async (req, res) => {
       .update(updatePayload)
       .eq('id', termId)
       .eq('contract_id', contractId)
+      .eq('organization_id', orgId)
       .select('*')
       .single();
 
