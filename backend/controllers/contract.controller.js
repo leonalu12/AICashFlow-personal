@@ -3,6 +3,7 @@ const { supabase } = require('../config/supabase');
 
 const VALID_DIRECTIONS = ['RECEIVABLE', 'PAYABLE'];
 const VALID_CASHFLOW_TYPES = ['FIXED', 'VARIABLE'];
+const VALID_PAYMENT_STATUS = ['PENDING', 'PAID', 'OVERDUE'];
 
 // 2. 控制器函数：GET /api/contract
 const getAllContracts = async (req, res) => {
@@ -228,6 +229,254 @@ const updateContract = async (req, res) => {
   }
 };
 
+// ✅ POST /api/contract/:id/payment-terms → 为某合同新增一条付款条款
+const createPaymentTerm = async (req, res) => {
+  const { id: contractId } = req.params;
+
+  try {
+    // 1. 先确认合同存在，并拿到 direction / organization_id 用来默认填充
+    const { data: contract, error: contractError } = await supabase
+      .from('contracts')
+      .select('id, direction, organization_id')
+      .eq('id', contractId)
+      .single();
+
+    if (contractError || !contract) {
+      console.error('Supabase error fetching contract for payment term:', contractError);
+      return res.status(404).json({ message: 'Contract not found' });
+    }
+
+    // 2. 从 body 取字段（驼峰命名，和你 contracts 的 API 风格一致）
+    const {
+      sortOrder,
+      stageName,
+      amount,
+      invoiceDate,
+      invoiceUrl,
+      paymentPolicyId,
+      customDaysOffset,
+      dueDate,
+      paidDate,
+      direction,
+      status,
+      paidAmount,
+      organizationId,
+    } = req.body;
+
+    // ---- 基本校验 ----
+
+    // amount 必填
+    if (amount == null) {
+      return res.status(400).json({ message: 'amount is required' });
+    }
+
+    // direction 如果传了就校验；没传就默认用合同的 direction
+    if (direction !== undefined && !VALID_DIRECTIONS.includes(direction)) {
+      return res.status(400).json({ message: 'direction must be RECEIVABLE or PAYABLE' });
+    }
+
+    // status 如果传了就校验
+    if (status !== undefined && !VALID_PAYMENT_STATUS.includes(status)) {
+      return res.status(400).json({ message: 'status must be PENDING, PAID, or OVERDUE' });
+    }
+
+    // 3. 计算 sort_order：如果前端没传，就自动=当前最大+1
+    let finalSortOrder = sortOrder || null;
+
+    if (finalSortOrder === null) {
+      const { data: lastTerm, error: sortError } = await supabase
+        .from('payment_terms')
+        .select('sort_order')
+        .eq('contract_id', contractId)
+        .order('sort_order', { ascending: false })
+        .limit(1);
+
+      if (!sortError && lastTerm && lastTerm.length > 0 && lastTerm[0].sort_order != null) {
+        finalSortOrder = lastTerm[0].sort_order + 1;
+      } else {
+        finalSortOrder = 1; // 第一条
+      }
+    }
+
+    // 4. 计算 due_date
+    let finalDueDate = dueDate || null;
+
+    // 如果前端没显式传 dueDate，但传了 invoiceDate + customDaysOffset，就自动算一个
+    if (!finalDueDate && invoiceDate && customDaysOffset != null) {
+      const base = new Date(invoiceDate); // invoiceDate 形式：'2023-11-01'
+      if (!isNaN(base.getTime())) {
+        base.setDate(base.getDate() + Number(customDaysOffset));
+        // 转成 'YYYY-MM-DD'
+        finalDueDate = base.toISOString().slice(0, 10);
+      }
+    }
+
+    // 5. 组织要插入的 payload（注意字段名 ↔ 数据库列名的映射）
+    const payload = {
+      contract_id: contractId,
+      sort_order: finalSortOrder,
+      stage_name: stageName || null,
+      amount,
+
+      invoice_date: invoiceDate || null,
+      invoice_url: invoiceUrl || null,
+      payment_policy_id: paymentPolicyId || null,
+      custom_days_offset: customDaysOffset || null,
+
+      due_date: finalDueDate,
+      paid_date: paidDate || null,
+
+      direction: direction || contract.direction,
+      status: status || 'PENDING',
+      paid_amount: paidAmount != null ? paidAmount : 0,
+
+      organization_id: organizationId || contract.organization_id,
+    };
+
+    const { data, error } = await supabase
+      .from('payment_terms')
+      .insert([payload])
+      .select('*')
+      .single();
+
+    if (error) {
+      console.error('Supabase error creating payment term:', error);
+      return res.status(500).json({ message: 'Failed to create payment term' });
+    }
+
+    return res.status(201).json(data);
+  } catch (err) {
+    console.error('Unexpected error creating payment term:', err);
+    return res.status(500).json({ message: 'Failed to create payment term' });
+  }
+};
+
+// ✅ PUT /api/contract/:id/payment-terms/:termId → 编辑某条付款条款
+const updatePaymentTerm = async (req, res) => {
+  const { id: contractId, termId } = req.params;
+
+  try {
+    // 1. 先查出这条 payment term，确保它属于当前 contract
+    const { data: term, error: termError } = await supabase
+      .from('payment_terms')
+      .select('*')
+      .eq('id', termId)
+      .eq('contract_id', contractId)
+      .single();
+
+    if (termError || !term) {
+      console.error('Supabase error fetching payment term:', termError);
+      return res.status(404).json({ message: 'Payment term not found for this contract' });
+    }
+
+    // 2. 取 body 里的字段（部分更新）
+    const {
+      sortOrder,
+      stageName,
+      amount,
+      invoiceDate,
+      invoiceUrl,
+      paymentPolicyId,
+      customDaysOffset,
+      dueDate,
+      paidDate,
+      direction,
+      status,
+      paidAmount,
+      organizationId,
+    } = req.body;
+
+    // ---- 校验 ----
+
+    if (direction !== undefined && !VALID_DIRECTIONS.includes(direction)) {
+      return res.status(400).json({ message: 'direction must be RECEIVABLE or PAYABLE' });
+    }
+
+    if (status !== undefined && !VALID_PAYMENT_STATUS.includes(status)) {
+      return res.status(400).json({ message: 'status must be PENDING, PAID, or OVERDUE' });
+    }
+
+    // amount 显式传 null 会违反 not null 约束，直接拦掉
+    if (amount === null) {
+      return res.status(400).json({ message: 'amount cannot be null' });
+    }
+
+    // 3. 构造 updatePayload（只更新有传的字段）
+    const updatePayload = {};
+
+    if (sortOrder !== undefined) updatePayload.sort_order = sortOrder;
+    if (stageName !== undefined) updatePayload.stage_name = stageName;
+    if (amount !== undefined) updatePayload.amount = amount;
+
+    if (invoiceDate !== undefined) updatePayload.invoice_date = invoiceDate || null;
+    if (invoiceUrl !== undefined) updatePayload.invoice_url = invoiceUrl || null;
+    if (paymentPolicyId !== undefined) updatePayload.payment_policy_id = paymentPolicyId || null;
+    if (customDaysOffset !== undefined) updatePayload.custom_days_offset = customDaysOffset;
+
+    if (paidDate !== undefined) updatePayload.paid_date = paidDate || null;
+    if (direction !== undefined) updatePayload.direction = direction;
+    if (status !== undefined) updatePayload.status = status;
+    if (paidAmount !== undefined) updatePayload.paid_amount = paidAmount;
+    if (organizationId !== undefined) updatePayload.organization_id = organizationId || null;
+
+    // 4. 处理 due_date 逻辑
+    //   规则：
+    //   - 如果前端传了 dueDate：直接用（即使是 null）
+    //   - 否则，如果 invoiceDate/customDaysOffset 有变化，就用“最新的发票日 + 偏移天数”重新计算
+    let finalDueDateAlreadyDecided = false;
+
+    if (dueDate !== undefined) {
+      updatePayload.due_date = dueDate || null;
+      finalDueDateAlreadyDecided = true;
+    }
+
+    if (!finalDueDateAlreadyDecided && (invoiceDate !== undefined || customDaysOffset !== undefined)) {
+      // 使用最新的 invoiceDate / customDaysOffset（没传的就沿用旧值）
+      const invoiceToUse =
+        invoiceDate !== undefined ? invoiceDate : term.invoice_date;
+      const offsetToUse =
+        customDaysOffset !== undefined ? customDaysOffset : term.custom_days_offset;
+
+      if (invoiceToUse && offsetToUse != null) {
+        const base = new Date(invoiceToUse);
+        if (!isNaN(base.getTime())) {
+          base.setDate(base.getDate() + Number(offsetToUse));
+          const computedDueDate = base.toISOString().slice(0, 10);
+          updatePayload.due_date = computedDueDate;
+        }
+      }
+      // 如果算不出来（缺字段），那就不动原来的 due_date
+    }
+
+    if (Object.keys(updatePayload).length === 0) {
+      return res.status(400).json({ message: 'No fields provided to update' });
+    }
+
+    // 5. 更新数据库
+    const { data, error } = await supabase
+      .from('payment_terms')
+      .update(updatePayload)
+      .eq('id', termId)
+      .eq('contract_id', contractId)
+      .select('*')
+      .single();
+
+    if (error) {
+      console.error('Supabase error updating payment term:', error);
+      return res.status(500).json({ message: 'Failed to update payment term' });
+    }
+
+    if (!data) {
+      return res.status(404).json({ message: 'Payment term not found' });
+    }
+
+    return res.json(data);
+  } catch (err) {
+    console.error('Unexpected error updating payment term:', err);
+    return res.status(500).json({ message: 'Failed to update payment term' });
+  }
+};
+
 
 // 3. 导出函数，给 routes 用
 module.exports = {
@@ -235,4 +484,6 @@ module.exports = {
   getContractById,
   createContract,
   updateContract, 
+  createPaymentTerm, 
+  updatePaymentTerm,
 };

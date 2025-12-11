@@ -9,6 +9,8 @@ const {
   getContractById,
   createContract, 
   updateContract, 
+  createPaymentTerm,
+  updatePaymentTerm,
 } = require('../controllers/contract.controller');
 
 // 如果需要登录校验，可以参考 transaction.routes.js 把中间件加上
@@ -27,5 +29,13 @@ router.post('/', createContract);
 
 // PUT /api/contract/:id
 router.put('/:id', updateContract);
+
+// 为合同新增一条 Payment Term
+// POST /api/contract/:id/payment-terms
+router.post('/:id/payment-terms', createPaymentTerm);
+
+// 编辑某条 Payment Term
+// PUT /api/contract/:id/payment-terms/:termId
+router.put('/:id/payment-terms/:termId', updatePaymentTerm);
 
 module.exports = router;
