@@ -8,6 +8,7 @@ const {
   getAllContracts,
   getContractById,
   createContract, 
+  updateContract, 
 } = require('../controllers/contract.controller');
 
 // 如果需要登录校验，可以参考 transaction.routes.js 把中间件加上
@@ -23,5 +24,8 @@ router.get('/:id', getContractById);
 
 // 新建
 router.post('/', createContract);
+
+// PUT /api/contract/:id
+router.put('/:id', updateContract);
 
 module.exports = router;

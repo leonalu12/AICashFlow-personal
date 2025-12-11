@@ -143,10 +143,96 @@ const createContract = async (req, res) => {
   }
 };
 
+// ✅ PUT /api/contract/:id → 更新合同（只改传进来的字段，部分更新）
+const updateContract = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const {
+      contractNumber,
+      title,
+      direction,
+      cashflowType,
+      totalAmount,
+      customerId,
+      projectId,
+      signedDate,
+      expirationDate,
+      contractUrl,
+      paymentPolicyId,
+      organizationId,
+      status,
+    } = req.body;
+
+    // 如果 direction 有传，就校验
+    if (direction !== undefined && !VALID_DIRECTIONS.includes(direction)) {
+      return res.status(400).json({ message: 'direction must be RECEIVABLE or PAYABLE' });
+    }
+
+    // 如果 cashflowType 有传，就校验
+    if (cashflowType !== undefined && !VALID_CASHFLOW_TYPES.includes(cashflowType)) {
+      return res.status(400).json({ message: 'cashflowType must be FIXED or VARIABLE' });
+    }
+
+    // 构造要更新的字段（只把前端传来的、非 undefined 的字段写进去）
+    const updatePayload = {};
+
+    if (contractNumber !== undefined) updatePayload.contract_number = contractNumber;
+    if (title !== undefined) updatePayload.title = title;
+    if (direction !== undefined) updatePayload.direction = direction;
+    if (cashflowType !== undefined) updatePayload.cashflow_type = cashflowType;
+    if (totalAmount !== undefined) updatePayload.total_amount = totalAmount;
+    if (customerId !== undefined) updatePayload.customer_id = customerId || null;
+    if (projectId !== undefined) updatePayload.project_id = projectId || null;
+    if (signedDate !== undefined) updatePayload.signed_date = signedDate || null;
+    if (expirationDate !== undefined) updatePayload.expiration_date = expirationDate || null;
+    if (contractUrl !== undefined) updatePayload.contract_url = contractUrl || null;
+    if (paymentPolicyId !== undefined) updatePayload.payment_policy_id = paymentPolicyId || null;
+    if (organizationId !== undefined) updatePayload.organization_id = organizationId || null;
+    if (status !== undefined) updatePayload.status = status;
+
+    // 更新更新时间
+    updatePayload.update_time = new Date().toISOString();
+
+    // 如果什么都没传，其实没东西更新
+    if (Object.keys(updatePayload).length === 1 && updatePayload.update_time) {
+      return res.status(400).json({ message: 'No fields provided to update' });
+    }
+
+    const { data, error } = await supabase
+      .from('contracts')
+      .update(updatePayload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) {
+      console.error('Supabase error updating contract:', error);
+      // Supabase 如果找不到记录，有时会返回特定 error；这里简单一点，统一 404/500 处理也可以
+      if (error.code === 'PGRST116') {
+        // 没匹配到记录（PostgREST no rows）
+        return res.status(404).json({ message: 'Contract not found' });
+      }
+      return res.status(500).json({ message: 'Failed to update contract' });
+    }
+
+    if (!data) {
+      return res.status(404).json({ message: 'Contract not found' });
+    }
+
+    // 返回更新后的合同数据
+    return res.json(data);
+  } catch (err) {
+    console.error('Unexpected error updating contract:', err);
+    return res.status(500).json({ message: 'Failed to update contract' });
+  }
+};
+
 
 // 3. 导出函数，给 routes 用
 module.exports = {
   getAllContracts,
   getContractById,
   createContract,
+  updateContract, 
 };
