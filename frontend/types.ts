@@ -40,6 +40,41 @@ export interface Customer {
   trend?: 'improving' | 'worsening' | 'stable';
 }
 
+export enum PaymentStatus {
+  PENDING = 'PENDING',
+  PAID = 'PAID',
+  PARTIAL = 'PARTIAL',
+  OVERDUE = 'OVERDUE',
+}
+
+export interface PaymentPolicy {
+  id: string;
+  name: string;
+  policy_type: 'FIXED_DATE' | 'DAYS_AFTER_INVOICE' | 'DAYS_AFTER_SIGNING' | 'NET_DAYS' | 'CUSTOM';
+  days_value?: number;
+  description?: string;
+}
+
+export interface PaymentTerm {
+  id?: string;
+  contract_id?: string;
+  sort_order?: number;
+  stage_name?: string; // Payment name (e.g., "1st Payment", "Final Payment")
+  amount: number;
+  invoice_date?: string;
+  invoice_url?: string; // Invoice file upload URL
+  payment_policy_id?: string; // Foreign key to payment_policies
+  payment_policy_name?: string; // Display name for policy
+  custom_days_offset?: number;
+  due_date?: string; // Payment due date (auto-calculated or manual)
+  dueDate?: string; // Legacy support
+  paid_date?: string;
+  paidDate?: string; // Legacy support
+  paid_amount?: number;
+  status?: PaymentStatus;
+  direction?: 'IN' | 'OUT';
+}
+
 export interface Contract {
   id: string;
   customerId: string;
@@ -54,7 +89,9 @@ export interface Contract {
   items?: string[]; // Description of items
   archived?: boolean;
   type: 'payable' | 'receivable'; // New field to distinguish money in vs out
-  payments?: { amount: number; dueDate: string; paidDate?: string }[]; // Multiple payments with due and paid dates
+  payments?: PaymentTerm[]; // Full payment terms with all fields
+  // Legacy support for old format
+  payment_terms?: PaymentTerm[];
 }
 
 export interface Project {
