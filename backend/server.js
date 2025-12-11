@@ -9,13 +9,15 @@ const compression = require('compression');
 // Import Supabase configuration
 const { supabase } = require('./config/supabase.js');
 
+const mockAuthMiddleware = require('./middleware/auth.middleware.js'); // 引入中间件
+
 // Import routes
 const homeRoutes = require('./routes/home.routes');
 const contractRoutes = require('./routes/contract.routes');
 const cashflowRoutes = require('./routes/analytics/cashflow');
 const customersRoutes = require('./routes/customers.routes');
 const projectsRoutes = require('./routes/projects.routes');
-// const authRoutes = require('./routes/auth.routes'); // TODO: Implement auth routes
+
 
 // Import error middleware
 const { notFound, errorHandler } = require('./middleware/error.middleware');
@@ -33,6 +35,9 @@ app.use(express.json()); // Parse JSON bodies
 app.use(express.urlencoded({ extended: true })); // Parse URL-encoded bodies
 app.use(morgan('dev')); // Request logging
 app.use(compression()); // Response compression
+
+// 全局注册 Mock 中间件，必须放在你的业务路由之前
+app.use(mockAuthMiddleware);
 
 // Health check route
 app.get('/', (req, res) => {

@@ -1,15 +1,19 @@
-// Import Supabase client
 
-// @desc    Protect routes - verify JWT token
-// - Extract token from Authorization header (Bearer token)
-// - Verify token with Supabase
-// - Get user from token
-// - Attach user to request object (req.user)
-// - Call next() if authenticated
-// - Return 401 error if not authenticated
 
-// @desc    Optional auth - attach user if token exists but don't require it
-// - Similar to protect but don't throw error if no token
-// - Useful for routes that work both authenticated and unauthenticated
+/**
+ * Mock 认证中间件
+ * 用于开发阶段模拟已登录用户的身份和组织
+ */
+const mockAuthMiddleware = (req, res, next) => {
+  // 注入 Mock 数据
+  req.auth = {
+    userId: "1fb82ab2-11a1-4b09-86f1-4bd3e6a2246d",
+    orgId: "33922f31-6875-47cb-a1c6-dc30cd2a60e0"
+  };
 
-// Export middleware functions
+  console.log(`[MockAuth] 身份已注入 - Org: ${req.auth.orgId} | User: ${req.auth.userId}`);
+
+  next();
+};
+
+module.exports = mockAuthMiddleware;
