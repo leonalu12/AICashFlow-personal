@@ -1,68 +1,129 @@
-
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, ReferenceLine
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import { Sparkles, TrendingUp, TrendingDown, DollarSign, Calendar } from 'lucide-react';
+import { Sparkles, TrendingUp } from 'lucide-react';
+import dayjs from 'dayjs';
 import { HomeChatWidget } from '../components/HomeChatWidget';
 
-// Mock Data Generation
-const generateData = (type: 'week' | 'month' | 'year', category: 'variable' | 'fixed') => {
-  const baseValue = category === 'fixed' ? 5000 : 2000;
-  const variance = category === 'fixed' ? 200 : 1500;
-  
-  if (type === 'week') {
-    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => ({
-      name: day,
-      value: baseValue + Math.random() * variance,
-      predicted: null
-    }));
-  }
-  
-  if (type === 'month') {
-    const days = Array.from({length: 30}, (_, i) => i + 1);
-    return days.map(day => {
-      const isFuture = day > 20; // Simulate future prediction
-      return {
-        name: day === 1 ? 'Day 1' : `${day}`,
-        value: isFuture ? null : baseValue + Math.random() * variance,
-        predicted: isFuture ? baseValue + Math.random() * variance : null
-      };
-    });
-  }
-  
-  if (type === 'year') {
-    return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((month, idx) => {
-        const isFuture = idx > 9;
-        return {
-          name: month,
-          value: isFuture ? null : baseValue * 4 + Math.random() * variance * 4,
-          predicted: isFuture ? baseValue * 4 + Math.random() * variance * 4 : null
-        };
-    });
-  }
-  return [];
-};
+// 引入 Service
+import { 
+  getCashflowStats, 
+  ChartDataPoint, 
+  PeriodSummary, 
+  AnalysisTimeframe 
+} from '../services/analysisChartService';
+
+// 扩展类型：我们需要两个分开的字段来画两段线
+interface ProcessedChartDataPoint extends ChartDataPoint {
+  netActual: number | null; // 实线部分（过去 + 今天）
+  netFuture: number | null; // 虚线部分（今天 + 未来）
+}
 
 export const AnalysisPage: React.FC = () => {
-  const [timeframe, setTimeframe] = useState<'week' | 'month' | 'year'>('month');
+  // --- State Management ---
+  const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
   const [isFullScreen, setIsFullScreen] = useState(false);
+  
+  const [rawData, setRawData] = useState<ChartDataPoint[]>([]);
+  const [summary, setSummary] = useState<PeriodSummary>({ inflow: 0, outflow: 0, net: 0 });
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Use useMemo to prevent data regeneration on re-renders unless params change
-  const data = useMemo(() => generateData(timeframe, 'variable'), [timeframe]);
+  // --- Data Fetching ---
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const response = await getCashflowStats(timeframe);
+        
+        if (!response) throw new Error("Empty response");
 
-  // Get timeframe label
+        // 兼容处理：确保拿到的是数组
+        setRawData(Array.isArray(response.chartData) ? response.chartData : []);
+        
+        if (response.periodSummary) {
+          setSummary(response.periodSummary);
+        }
+
+      } catch (error: any) {
+        console.error("Failed to fetch analysis data", error);
+        setErrorMsg(error.message || "Failed to load data");
+        setRawData([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [timeframe]);
+
+  // --- Data Processing (修改重点：实线虚线分离) ---
+  const chartData = useMemo(() => {
+    if (!rawData || !Array.isArray(rawData) || rawData.length === 0) {
+        return [];
+    }
+
+    const today = dayjs();
+    
+    return rawData.map(item => {
+      if (!item) return null;
+      
+      const itemDate = dayjs(item.date);
+      
+      // 逻辑：
+      // 1. 过去的时间：只有 Actual 有值
+      // 2. 未来的时间：只有 Future 有值
+      // 3. 今天：Actual 和 Future 都有值 (为了让两条线在"今天"这个点连接起来)
+      const isPast = itemDate.isBefore(today, 'day');
+      const isFuture = itemDate.isAfter(today, 'day');
+      const isToday = itemDate.isSame(today, 'day');
+
+      return {
+        ...item,
+        // 实线：过去 或 今天
+        netActual: (isPast || isToday) ? item.net : null,
+        // 虚线：未来 或 今天
+        netFuture: (isFuture || isToday) ? item.net : null
+      } as ProcessedChartDataPoint;
+    }).filter(Boolean);
+  }, [rawData]);
+
+  // --- Helpers ---
+  const formatCurrency = (val: number) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'NZD',
+      maximumFractionDigits: 0,
+    }).format(val || 0);
+  };
+
+  // 修改需求1：根据 timeframe 返回 Weekly/Monthly/Yearly
   const getTimeframeLabel = () => {
     switch (timeframe) {
       case 'week': return 'Weekly';
       case 'month': return 'Monthly';
       case 'year': return 'Yearly';
+      default: return '';
     }
   };
 
-  // Dynamic AI Insight Text
+  // 修改需求4：AI Insight 文案通用化，与标签无关
   const getInsightText = () => {
-    return "AI Analysis: Cash flow analysis shows a 15% volatility this period. Based on historical data, we predict improved liquidity in the coming weeks. Current net flow of $12,450 indicates healthy financial performance.\n\nDetailed Breakdown:\n• Total inflows are steady at $45,230 with consistent payment collections\n• Outflows of $32,780 are within expected ranges\n• Net positive flow demonstrates good cash management\n• Seasonal trends suggest stable performance ahead\n\nRisk Factors:\n• Monitor upcoming payment due dates to maintain positive flow\n• Watch for seasonal variations in revenue streams\n• Keep reserve buffer for unexpected expenses\n\nActionable Recommendations:\n1. Continue monitoring weekly cash flow patterns\n2. Maintain current expense management strategies\n3. Build additional reserves during high-flow periods\n4. Set up alerts for significant flow changes";
+    if (loading) return "Analyzing financial data...";
+    if (errorMsg) return "Unable to generate insights due to data error.";
+    
+    // 不再使用 "Current Monthly analysis" 这种特定词汇，改用通用描述
+    const trend = summary.net >= 0 ? "positive" : "negative";
+    return `AI Performance Analysis: 
+    
+    The latest financial data indicates a ${trend} cash flow trend.
+    • Total Inflows: ${formatCurrency(summary.inflow)}
+    • Total Outflows: ${formatCurrency(summary.outflow)}
+    • Net Cash Position: ${formatCurrency(summary.net)}
+    
+    Recommendation: Continue to monitor the gap between inflows and outflows to ensure liquidity.`;
   };
 
   return (
@@ -77,18 +138,22 @@ export const AnalysisPage: React.FC = () => {
                 : 'flex-1 rounded-xl shadow-sm border border-slate-200'
             }`}>
           
-          {/* Chart Header with Integrated Controls */}
+          {/* Header */}
           <div className="p-6 border-b border-slate-100">
              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900">Financial Performance</h2>
-                  <div className="flex items-center gap-3 mt-1">
-                      <span className="text-2xl font-bold text-slate-900">$12,450</span>
-                      <span className="flex items-center text-sm font-medium text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-100">
-                        <TrendingDown className="w-3 h-3 mr-1" />
-                        -2.4% vs last {timeframe}
+                  {/* <div className="flex items-center gap-3 mt-1">
+                      <span className={`text-2xl font-bold ${summary.net >= 0 ? 'text-slate-900' : 'text-red-600'}`}>
+                        {loading ? '...' : formatCurrency(summary.net)}
                       </span>
-                  </div>
+                      {!loading && !errorMsg && (
+                        <span className={`flex items-center text-sm font-medium px-2 py-0.5 rounded-full border ${summary.net >= 0 ? 'text-green-600 bg-green-50 border-green-100' : 'text-red-600 bg-red-50 border-red-100'}`}>
+                          <TrendingUp className={`w-3 h-3 mr-1 ${summary.net < 0 ? 'rotate-180' : ''}`} />
+                          Net Flow
+                        </span>
+                      )}
+                  </div> */}
                 </div>
 
                 <div className="flex bg-slate-100 p-1 rounded-lg">
@@ -96,6 +161,7 @@ export const AnalysisPage: React.FC = () => {
                       <button
                         key={t}
                         onClick={() => setTimeframe(t)}
+                        disabled={loading}
                         className={`px-4 py-1.5 rounded-md text-sm font-medium capitalize transition-all ${timeframe === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                       >
                         {t}
@@ -105,7 +171,7 @@ export const AnalysisPage: React.FC = () => {
              </div>
           </div>
 
-          {/* AI Insight Section */}
+          {/* AI Insight (Generic Text) */}
           <div className="bg-slate-50 p-6 border-b border-slate-100 flex-[2] overflow-y-auto">
              <div className="flex items-start gap-4">
                 <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center shrink-0">
@@ -120,83 +186,123 @@ export const AnalysisPage: React.FC = () => {
              </div>
           </div>
 
-          {/* Chart Container - Split into boxes (left) and plot (right) */}
-          <div className="flex-[3] flex min-h-[200px]">
-
-            {/* Left side - 3 Metric Boxes (7 units = 23.33%) */}
-            <div className="w-[23.33%] flex flex-col gap-2 p-2">
-              {/* Total Inflows Box */}
-              <div className="flex-1 bg-white rounded-xl flex flex-col items-center justify-center p-3 border border-slate-200 shadow-sm">
-                <div className="text-xs font-semibold text-slate-700 mb-2">{getTimeframeLabel()} Total Inflows</div>
-                <div className="text-2xl font-bold text-green-600">$45,230</div>
+          {/* Chart Container */}
+          <div className="flex-[3] flex min-h-[300px] relative"> 
+            
+            {loading && (
+              <div className="absolute inset-0 bg-white/80 z-20 flex items-center justify-center backdrop-blur-sm">
+                <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
               </div>
+            )}
+            
+            {errorMsg && (
+               <div className="absolute inset-0 bg-white z-20 flex items-center justify-center text-red-500 text-sm">
+                 {errorMsg}
+               </div>
+            )}
 
-              {/* Total Outflows Box */}
+            {/* Left Metrics (修改需求1：动态标签) */}
+            <div className="w-[25%] flex flex-col gap-2 p-2 border-r border-slate-100 bg-slate-50/50">
               <div className="flex-1 bg-white rounded-xl flex flex-col items-center justify-center p-3 border border-slate-200 shadow-sm">
-                <div className="text-xs font-semibold text-slate-700 mb-2">{getTimeframeLabel()} Total Outflows</div>
-                <div className="text-2xl font-bold text-red-600">$32,780</div>
+                <div className="text-xs font-semibold text-slate-500 mb-1 text-center">
+                   {getTimeframeLabel()} Total Inflows
+                </div>
+                <div className="text-lg font-bold text-emerald-600 text-center break-all">
+                   {formatCurrency(summary.inflow)}
+                </div>
               </div>
-
-              {/* Net Flow Box */}
               <div className="flex-1 bg-white rounded-xl flex flex-col items-center justify-center p-3 border border-slate-200 shadow-sm">
-                <div className="text-xs font-semibold text-slate-700 mb-2">{getTimeframeLabel()} Net Flow</div>
-                <div className="text-2xl font-bold text-blue-600">$12,450</div>
+                <div className="text-xs font-semibold text-slate-500 mb-1 text-center">
+                   {getTimeframeLabel()} Total Outflows
+                </div>
+                <div className="text-lg font-bold text-rose-600 text-center break-all">
+                   {formatCurrency(summary.outflow)}
+                </div>
+              </div>
+              <div className="flex-1 bg-white rounded-xl flex flex-col items-center justify-center p-3 border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500 mb-1 text-center">
+                   {getTimeframeLabel()} Net Flow
+                </div>
+                <div className={`text-lg font-bold text-center break-all ${summary.net >= 0 ? 'text-blue-600' : 'text-amber-600'}`}>
+                  {formatCurrency(summary.net)}
+                </div>
               </div>
             </div>
 
-            {/* Right side - Plot (23 units = 76.67%) */}
-            <div className="w-[76.67%] p-6">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.1}/>
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-                    </linearGradient>
-                    <linearGradient id="colorPred" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.1}/>
-                      <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
-                  <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} tickFormatter={(val) => `$${val}`} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                    formatter={(value: number) => [`$${value.toFixed(0)}`, '']}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="value"
-                    stroke="#3b82f6"
-                    strokeWidth={3}
-                    fillOpacity={1}
-                    fill="url(#colorValue)"
-                    name="Historical"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="predicted"
-                    stroke="#8b5cf6"
-                    strokeWidth={3}
-                    strokeDasharray="5 5"
-                    fillOpacity={1}
-                    fill="url(#colorPred)"
-                    name="AI Prediction"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+            {/* Right Chart Area */}
+            <div className="w-[75%] p-4 h-full"> 
+              {chartData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="colorNetActual" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2}/>
+                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                      </linearGradient>
+                      <linearGradient id="colorNetFuture" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.1}/>
+                        <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                    
+                    {/* 修改需求3：interval={0} 强制显示所有标签 */}
+                    <XAxis 
+                        dataKey="label" 
+                        axisLine={false} 
+                        tickLine={false} 
+                        tick={{fill: '#64748b', fontSize: 10}} // 字体稍微调小一点防止拥挤
+                        interval={0} 
+                    />
+                    
+                    <YAxis 
+                        axisLine={false} 
+                        tickLine={false} 
+                        tick={{fill: '#64748b', fontSize: 11}} 
+                        tickFormatter={(val) => `$${val}`} 
+                    />
+                    
+                    <Tooltip 
+                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                        formatter={(value: any, name: any) => [formatCurrency(value), name === 'netActual' ? 'Actual Net Flow' : 'Projected Net Flow']}
+                    />
+                    
+                    {/* 修改需求2：分开画，不重叠 */}
+                    {/* 1. 画虚线部分 (Future) */}
+                    <Area 
+                        type="monotone" 
+                        dataKey="netFuture" 
+                        stroke="#8b5cf6" 
+                        strokeWidth={2} 
+                        strokeDasharray="5 5" // 虚线
+                        fill="url(#colorNetFuture)" 
+                        animationDuration={1000}
+                    />
+                    
+                    {/* 2. 画实线部分 (Actual) */}
+                    <Area 
+                        type="monotone" 
+                        dataKey="netActual" 
+                        stroke="#3b82f6" 
+                        strokeWidth={3} 
+                        fill="url(#colorNetActual)" 
+                        animationDuration={1000}
+                    />
+                    
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-full flex items-center justify-center text-slate-400 text-sm">
+                  {loading ? "" : "No data available"}
+                </div>
+              )}
             </div>
 
           </div>
         </div>
 
-        {/* AI Chat Widget Column */}
-        <div className={`flex flex-col transition-all duration-300 
-            ${isFullScreen 
-                ? 'w-[70%]' 
-                : 'w-full lg:w-[320px] shrink-0 h-[600px] lg:h-auto'
-            }`}>
+        {/* Chat Widget */}
+        <div className={`flex flex-col transition-all duration-300 ${isFullScreen ? 'w-[70%]' : 'w-full lg:w-[320px] shrink-0 h-[600px] lg:h-auto'}`}>
            <HomeChatWidget isFullScreen={isFullScreen} onToggleFullScreen={() => setIsFullScreen(!isFullScreen)} />
         </div>
 
