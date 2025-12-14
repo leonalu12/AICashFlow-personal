@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { ChatBot } from './components/ChatBot';
@@ -15,15 +14,65 @@ import { initializeGemini } from './services/geminiService';
 import { getCustomers, createCustomer } from './services/customerService';
 import { getProjects, createProject } from './services/projectService';
 import { MOCK_CONTRACTS, MOCK_CUSTOMERS, MOCK_PROJECTS } from './constants';
-import { Contract, Project, Customer } from './types';
+import { Contract, Project, Customer, ContractStatus } from './types';
+
+// ===== 后端 /api/contract 返回结构 + 映射函数 =====
+
+// 后端 /api/contract 一条记录的结构（按你 Supabase contracts 表）
+interface ApiContract {
+  id: string;
+  contract_number: string;
+  title: string;
+  direction: 'RECEIVABLE' | 'PAYABLE';
+  cashflow_type: 'FIXED' | 'VARIABLE';
+  total_amount: number;
+  signed_date: string | null;
+  expiration_date: string | null;
+  status: string | null;
+  // 如果后面要用别的字段可以再补
+}
+
+// 把后端字段映射成前端 UI 使用的 Contract 类型
+const mapApiContractToUi = (api: ApiContract): Contract => {
+  const amount = Number(api.total_amount ?? 0);
+
+  const type: Contract['type'] =
+    api.direction === 'RECEIVABLE' ? 'receivable' : 'payable';
+
+  // 先简化：到期日用 expiration_date，没有就用 signed_date
+  const dueDate = api.expiration_date || api.signed_date || '';
+
+  let uiStatus: ContractStatus = ContractStatus.PENDING;
+  if (api.status === 'PAID') uiStatus = ContractStatus.PAID;
+  if (api.status === 'OVERDUE') uiStatus = ContractStatus.OVERDUE;
+  // 如果 DB 里目前只有 NORMAL，就会走到默认 PENDING
+
+  return {
+    id: api.id,
+    contractNumber: api.contract_number,
+    clientName: api.title, // 先用 title 顶 clientName，将来有 customer name 再改
+    type,
+    amount,
+    dueDate,
+    status: uiStatus,
+    archived: false, // 你列表里会 filter(!c.archived)，这里默认 false
+
+    // 下面这些字段你现在 UI 里有用到的话可以慢慢对接真实字段；
+    // 暂时缺省也不会影响列表显示
+    issueDate: '',
+    paidDate: undefined,
+    items: [],
+    payments: [],
+  };
+};
 
 const App: React.FC = () => {
   // Routing State
   const [currentView, setCurrentView] = useState<string>('landing');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
-  // Global Data State (Simulating a database)
-  const [contracts, setContracts] = useState<Contract[]>(MOCK_CONTRACTS);
+  // Global Data State
+  const [contracts, setContracts] = useState<Contract[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
@@ -38,7 +87,7 @@ const App: React.FC = () => {
 
   // Fetch customers from API on mount
   useEffect(() => {
-    const fetchCustomers = async () => {
+    const fetchCustomersData = async () => {
       try {
         setIsLoadingCustomers(true);
         const data = await getCustomers();
@@ -46,23 +95,24 @@ const App: React.FC = () => {
         setCustomers(data);
       } catch (error) {
         console.error('❌ Failed to fetch customers from API:', error);
-        console.log('⚠️ Using mock data as fallback');
-        // Fallback to mock data on error
+        console.log('⚠️ Using mock customers as fallback');
         setCustomers(MOCK_CUSTOMERS);
-        alert('Warning: Could not connect to backend API. Using mock data. Please ensure backend server is running on http://localhost:3001');
+        alert(
+          'Warning: Could not connect to backend API (customers). Using mock customers. Please ensure backend server is running on http://localhost:3001'
+        );
       } finally {
         setIsLoadingCustomers(false);
       }
     };
 
     if (isLoggedIn) {
-      fetchCustomers();
+      fetchCustomersData();
     }
   }, [isLoggedIn]);
 
   // Fetch projects from API on mount
   useEffect(() => {
-    const fetchProjects = async () => {
+    const fetchProjectsData = async () => {
       try {
         setIsLoadingProjects(true);
         const data = await getProjects();
@@ -70,8 +120,7 @@ const App: React.FC = () => {
         setProjects(data);
       } catch (error) {
         console.error('❌ Failed to fetch projects from API:', error);
-        console.log('⚠️ Using mock data as fallback');
-        // Fallback to mock data on error
+        console.log('⚠️ Using mock projects as fallback');
         setProjects(MOCK_PROJECTS);
       } finally {
         setIsLoadingProjects(false);
@@ -79,13 +128,44 @@ const App: React.FC = () => {
     };
 
     if (isLoggedIn) {
-      fetchProjects();
+      fetchProjectsData();
+    }
+  }, [isLoggedIn]);
+
+  // ✅ Fetch contracts from backend API on login
+  useEffect(() => {
+    const fetchContractsData = async () => {
+      try {
+        console.log('📡 Fetching contracts from /api/contract ...');
+        const res = await fetch('/api/contract');
+
+        if (!res.ok) {
+          throw new Error(`Failed to fetch contracts (${res.status})`);
+        }
+
+        const data: ApiContract[] = await res.json();
+        console.log('✅ Contracts fetched from API:', data);
+
+        const mapped = data.map(mapApiContractToUi);
+        setContracts(mapped);
+      } catch (error) {
+        console.error('❌ Failed to fetch contracts from API:', error);
+        console.log('⚠️ Using mock contracts as fallback');
+        setContracts(MOCK_CONTRACTS);
+        alert(
+          'Warning: Could not connect to backend API (contracts). Using mock contracts. Please ensure backend server is running on http://localhost:3001'
+        );
+      }
+    };
+
+    if (isLoggedIn) {
+      fetchContractsData();
     }
   }, [isLoggedIn]);
 
   const handleLogin = () => {
     setIsLoggedIn(true);
-    setCurrentView('home'); 
+    setCurrentView('home');
   };
 
   const handleLogout = () => {
@@ -94,33 +174,33 @@ const App: React.FC = () => {
   };
 
   const handleAddContract = (newContract: Contract) => {
+    // 目前还是前端直接往状态里插；之后你可以改成真正调 POST /api/contract
     setContracts(prev => [newContract, ...prev]);
     setCurrentView('contracts');
   };
 
   const handleAddProject = async (newProject: Project) => {
     try {
-      // Extract only the fields needed for the API
       const projectData = {
-        project_name: newProject.name, // Frontend uses 'name', backend uses 'project_name'
+        project_name: newProject.name,
         organization_id: newProject.organization_id,
       };
 
-      // Save to database via API
       const savedProject = await createProject(projectData);
-
-      // Update local state with the saved project from database
       setProjects(prev => [...prev, savedProject]);
       setCurrentView('projects');
     } catch (error) {
       console.error('Failed to create project:', error);
-      alert(`Failed to create project: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      alert(
+        `Failed to create project: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`
+      );
     }
   };
 
   const handleAddCustomer = async (newCustomer: Customer) => {
     try {
-      // Extract only the fields needed for the API
       const customerData = {
         customer_name: newCustomer.customer_name,
         identity_number: newCustomer.identity_number,
@@ -128,17 +208,18 @@ const App: React.FC = () => {
         contact_person: newCustomer.contact_person,
       };
 
-      // Save to database via API
       const savedCustomer = await createCustomer(customerData);
-
-      // Update local state with the saved customer from database
       setCustomers(prev => [savedCustomer, ...prev]);
       setCurrentView('customers');
     } catch (error) {
       console.error('Failed to create customer:', error);
-      alert(`Failed to create customer: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      alert(
+        `Failed to create customer: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`
+      );
     }
-  }
+  };
 
   const handleOpenContract = (id: string) => {
     setSelectedContractId(id);
@@ -146,7 +227,9 @@ const App: React.FC = () => {
   };
 
   const handleUpdateContract = (updatedContract: Contract) => {
-    setContracts(prev => prev.map(c => c.id === updatedContract.id ? updatedContract : c));
+    setContracts(prev =>
+      prev.map(c => (c.id === updatedContract.id ? updatedContract : c))
+    );
   };
 
   const handleDeleteContract = (id: string) => {
@@ -176,14 +259,12 @@ const App: React.FC = () => {
           />
         )}
 
-        {currentView === 'cashflow' && (
-          <AnalysisPage />
-        )}
-        
+        {currentView === 'cashflow' && <AnalysisPage />}
+
         {currentView === 'contracts' && (
-          <ContractListPage 
-            contracts={contracts} 
-            setContracts={setContracts} 
+          <ContractListPage
+            contracts={contracts}
+            setContracts={setContracts}
             onNavigate={setCurrentView}
             initialSelectedId={selectedContractId}
             onClearSelectedId={() => setSelectedContractId(null)}
@@ -199,16 +280,16 @@ const App: React.FC = () => {
         )}
 
         {currentView === 'customers' && (
-          <CustomerInsightsPage 
-            customers={customers} 
-            contracts={contracts} 
+          <CustomerInsightsPage
+            customers={customers}
+            contracts={contracts}
             setContracts={setContracts}
             onNavigate={setCurrentView}
           />
         )}
 
         {currentView === 'customers-new' && (
-          <NewCustomerPage 
+          <NewCustomerPage
             onSave={handleAddCustomer}
             onCancel={() => setCurrentView('customers')}
           />
@@ -216,14 +297,14 @@ const App: React.FC = () => {
 
         {currentView === 'projects' && (
           <ProjectAnalyticsPage
-             projects={projects}
-             contracts={contracts}
-             onNavigate={setCurrentView}
+            projects={projects}
+            contracts={contracts}
+            onNavigate={setCurrentView}
           />
         )}
 
         {currentView === 'projects-new' && (
-          <NewProjectPage 
+          <NewProjectPage
             onSave={handleAddProject}
             onCancel={() => setCurrentView('projects')}
           />
