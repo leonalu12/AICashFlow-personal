@@ -14,6 +14,8 @@ import {
   AnalysisTimeframe 
 } from '../services/analysisChartService';
 
+import { getCashflowInsight } from '../services/cashflowInsightService';
+
 // 扩展类型：我们需要两个分开的字段来画两段线
 interface ProcessedChartDataPoint extends ChartDataPoint {
   netActual: number | null; // 实线部分（过去 + 今天）
@@ -29,6 +31,10 @@ export const AnalysisPage: React.FC = () => {
   const [summary, setSummary] = useState<PeriodSummary>({ inflow: 0, outflow: 0, net: 0 });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [insightText, setInsightText] = useState<string>('');
+  const [insightLoading, setInsightLoading] = useState(false);
+  const [insightError, setInsightError] = useState<string | null>(null);
 
   // --- Data Fetching ---
   useEffect(() => {
@@ -57,6 +63,25 @@ export const AnalysisPage: React.FC = () => {
     };
 
     fetchData();
+  }, [timeframe]);
+
+  // --- AI Insight Fetching (Backend + Bedrock) ---
+  useEffect(() => {
+    const fetchInsight = async () => {
+      setInsightLoading(true);
+      setInsightError(null);
+      try {
+        const result = await getCashflowInsight(timeframe);
+        setInsightText(result?.text || '');
+      } catch (error: any) {
+        console.error("Failed to fetch cashflow insight", error);
+        setInsightError(error?.message || 'Failed to load AI insight');
+        setInsightText('');
+      } finally {
+        setInsightLoading(false);
+      }
+    };
+    fetchInsight();
   }, [timeframe]);
 
   // --- Data Processing (修改重点：实线虚线分离) ---
@@ -111,8 +136,9 @@ export const AnalysisPage: React.FC = () => {
 
   // 修改需求4：AI Insight 文案通用化，与标签无关
   const getInsightText = () => {
-    if (loading) return "Analyzing financial data...";
-    if (errorMsg) return "Unable to generate insights due to data error.";
+    if (insightLoading) return "Analyzing financial data...";
+    if (insightError) return "Unable to generate insights due to data error.";
+    if (insightText) return insightText;
     
     // 不再使用 "Current Monthly analysis" 这种特定词汇，改用通用描述
     const trend = summary.net >= 0 ? "positive" : "negative";
