@@ -26,6 +26,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     paid_amount: 0,
     status: PaymentStatus.PENDING,
   });
+  const [showPayments, setShowPayments] = useState<boolean>(true);
 
   // ✅ 新增：从后端拿回来的 payment_terms
   const [dbPayments, setDbPayments] = useState<PaymentTerm[] | null>(null);
@@ -292,432 +293,449 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
           {/* Payment Details */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">Payment Details</h3>
-              <button
+                <div className="flex items-center gap-3">
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
+                    Payment Details
+                </h3>
+                <button
+                    type="button"
+                    onClick={() => setShowPayments(prev => !prev)}
+                    className="text-xs font-medium text-blue-600 hover:text-blue-700 underline-offset-2 hover:underline"
+                >
+                    {showPayments ? 'Hide' : 'Show'}
+                </button>
+                </div>
+
+                <button
                 onClick={handleAddPayment}
                 className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
-              >
+                >
                 <Plus className="w-4 h-4" />
                 Add Payment
-              </button>
+                </button>
             </div>
+            
+            {showPayments && (
+            <>
 
-            {/* 加个简单的 loading / error 提示（可选，不影响逻辑） */}
-            {isLoadingPayments && (
-              <p className="text-xs text-slate-500 mb-2">Loading payment details...</p>
-            )}
-            {loadError && (
-              <p className="text-xs text-red-500 mb-2">{loadError}</p>
-            )}
+                {/* 加个简单的 loading / error 提示（可选，不影响逻辑） */}
+                {isLoadingPayments && (
+                <p className="text-xs text-slate-500 mb-2">Loading payment details...</p>
+                )}
+                {loadError && (
+                <p className="text-xs text-red-500 mb-2">{loadError}</p>
+                )}
 
-            <div className="space-y-4">
-              {paymentsToShow.map((payment, index) => {
-                const isPaymentEditing = editingPaymentIndex === index;
-                const currentPayment = isPaymentEditing && editedPayment ? editedPayment : payment;
+                <div className="space-y-4">
+                {paymentsToShow.map((payment, index) => {
+                    const isPaymentEditing = editingPaymentIndex === index;
+                    const currentPayment = isPaymentEditing && editedPayment ? editedPayment : payment;
 
-                return (
-                  <div key={index} className="bg-white border border-slate-200 rounded-lg p-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      {/* Payment Name */}
-                      <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Payment Name
-                        </label>
+                    return (
+                    <div key={index} className="bg-white border border-slate-200 rounded-lg p-4">
+                        <div className="grid grid-cols-2 gap-4">
+                        {/* Payment Name */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Payment Name
+                            </label>
+                            {isPaymentEditing ? (
+                            <input
+                                type="text"
+                                value={currentPayment.stage_name || ''}
+                                onChange={(e) => setEditedPayment({ ...currentPayment, stage_name: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                                placeholder="e.g., 1st Payment"
+                            />
+                            ) : (
+                            <span className="text-sm font-medium text-slate-900">{payment.stage_name || `Payment ${index + 1}`}</span>
+                            )}
+                        </div>
+
+                        {/* Amount */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Amount
+                            </label>
+                            {isPaymentEditing ? (
+                            <input
+                                type="number"
+                                value={currentPayment.amount}
+                                onChange={(e) => setEditedPayment({ ...currentPayment, amount: Number(e.target.value) })}
+                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                            ) : (
+                            <span className="text-sm font-medium text-slate-900">
+                                {contract.type === 'receivable' ? '+' : '-'}${payment.amount.toLocaleString()}
+                            </span>
+                            )}
+                        </div>
+
+                        {/* Invoice Date */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Invoice Date
+                            </label>
+                            {isPaymentEditing ? (
+                            <input
+                                type="date"
+                                value={currentPayment.invoice_date || ''}
+                                onChange={(e) => setEditedPayment({ ...currentPayment, invoice_date: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                            ) : (
+                            <span className="text-sm text-slate-700">{payment.invoice_date || '-'}</span>
+                            )}
+                        </div>
+
+                        {/* Invoice Upload */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Invoice
+                            </label>
+                            <div className="flex items-center gap-2">
+                            {payment.invoice_url && (
+                                <a href={payment.invoice_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">
+                                View Invoice
+                                </a>
+                            )}
+                            {isPaymentEditing && (
+                                <label className="flex items-center gap-1 px-2 py-1 border border-slate-300 rounded text-xs cursor-pointer hover:bg-slate-50">
+                                <Upload className="w-3 h-3" />
+                                Upload
+                                <input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png"
+                                    onChange={(e) => handleInvoiceUpload(e, false, index)}
+                                    className="hidden"
+                                />
+                                </label>
+                            )}
+                            </div>
+                        </div>
+
+                        {/* Payment Policy */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Payment Policy
+                            </label>
+                            {isPaymentEditing ? (
+                            <select
+                                value={currentPayment.payment_policy_id || ''}
+                                onChange={(e) => {
+                                const policyId = e.target.value;
+                                const policy = paymentPolicies.find(p => p.id === policyId);
+                                setEditedPayment({
+                                    ...currentPayment,
+                                    payment_policy_id: policyId,
+                                    payment_policy_name: policy?.name,
+                                });
+                                }}
+                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            >
+                                <option value="">Not Applicable</option>
+                                {paymentPolicies.map(policy => (
+                                <option key={policy.id} value={policy.id}>{policy.name}</option>
+                                ))}
+                            </select>
+                            ) : (
+                            <span className="text-sm text-slate-700">{payment.payment_policy_name || 'Not Applicable'}</span>
+                            )}
+                        </div>
+
+                        {/* Payment Due Date */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Payment Due Date
+                            </label>
+                            {isPaymentEditing ? (
+                            <input
+                                type="date"
+                                value={currentPayment.due_date || (currentPayment as any).dueDate || ''}
+                                onChange={(e) => setEditedPayment({ ...currentPayment, due_date: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                            ) : (
+                            <span className="text-sm text-slate-700">{payment.due_date || (payment as any).dueDate || '-'}</span>
+                            )}
+                        </div>
+
+                        {/* Paid Amount */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Paid Amount
+                            </label>
+                            {isPaymentEditing ? (
+                            <input
+                                type="number"
+                                value={currentPayment.paid_amount || 0}
+                                onChange={(e) => setEditedPayment({ ...currentPayment, paid_amount: Number(e.target.value) })}
+                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                            ) : (
+                            <span className="text-sm text-slate-700">${payment.paid_amount?.toLocaleString() || '0'}</span>
+                            )}
+                        </div>
+
+                        {/* Paid Date */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Paid Date
+                            </label>
+                            {isPaymentEditing ? (
+                            <input
+                                type="date"
+                                value={currentPayment.paid_date || (currentPayment as any).paidDate || ''}
+                                onChange={(e) => setEditedPayment({ ...currentPayment, paid_date: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                            ) : (
+                            <span className="text-sm text-slate-700">{payment.paid_date || (payment as any).paidDate || '-'}</span>
+                            )}
+                        </div>
+
+                        {/* Payment Status */}
+                        <div>
+                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Status
+                            </label>
+                            {isPaymentEditing ? (
+                            <select
+                                value={currentPayment.status || PaymentStatus.PENDING}
+                                onChange={(e) => setEditedPayment({ ...currentPayment, status: e.target.value as PaymentStatus })}
+                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            >
+                                <option value={PaymentStatus.PENDING}>Pending</option>
+                                <option value={PaymentStatus.PAID}>Paid</option>
+                                <option value={PaymentStatus.PARTIAL}>Partial</option>
+                                <option value={PaymentStatus.OVERDUE}>Overdue</option>
+                            </select>
+                            ) : (
+                            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${getPaymentStatusColor(payment.status)}`}>
+                                {payment.status || PaymentStatus.PENDING}
+                            </span>
+                            )}
+                        </div>
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="flex gap-2 mt-3 pt-3 border-t border-slate-200">
                         {isPaymentEditing ? (
-                          <input
+                            <>
+                            <button
+                                onClick={() => handleSavePaymentEdit(index)}
+                                className="flex items-center gap-1 px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700"
+                            >
+                                <Save className="w-3 h-3" />
+                                Save
+                            </button>
+                            <button
+                                onClick={() => {
+                                setEditingPaymentIndex(null);
+                                setEditedPayment(null);
+                                }}
+                                className="px-3 py-1 border border-slate-300 text-slate-700 rounded text-xs hover:bg-slate-50"
+                            >
+                                Cancel
+                            </button>
+                            </>
+                        ) : (
+                            <>
+                            <button
+                                onClick={() => handleEditPayment(index)}
+                                className="flex items-center gap-1 px-3 py-1 border border-slate-300 text-slate-700 rounded text-xs hover:bg-slate-50"
+                            >
+                                <Edit2 className="w-3 h-3" />
+                                Edit
+                            </button>
+                            <button
+                                onClick={() => handleDeletePayment(index)}
+                                className="flex items-center gap-1 px-3 py-1 border border-red-300 text-red-600 rounded text-xs hover:bg-red-50"
+                            >
+                                <Trash2 className="w-3 h-3" />
+                                Delete
+                            </button>
+                            </>
+                        )}
+                        </div>
+                    </div>
+                    );
+                })}
+
+                {/* New Payment Form */}
+                {isAddingPayment && (
+                    <div className="bg-white border-2 border-blue-300 rounded-lg p-4">
+                    <h4 className="text-sm font-bold text-slate-900 mb-3">Add New Payment</h4>
+                    <div className="grid grid-cols-2 gap-4">
+                        {/* Payment Name */}
+                        <div>
+                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Payment Name
+                        </label>
+                        <input
                             type="text"
-                            value={currentPayment.stage_name || ''}
-                            onChange={(e) => setEditedPayment({ ...currentPayment, stage_name: e.target.value })}
+                            value={newPayment.stage_name || ''}
+                            onChange={(e) => setNewPayment({ ...newPayment, stage_name: e.target.value })}
                             className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
                             placeholder="e.g., 1st Payment"
-                          />
-                        ) : (
-                          <span className="text-sm font-medium text-slate-900">{payment.stage_name || `Payment ${index + 1}`}</span>
-                        )}
-                      </div>
-
-                      {/* Amount */}
-                      <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Amount
-                        </label>
-                        {isPaymentEditing ? (
-                          <input
-                            type="number"
-                            value={currentPayment.amount}
-                            onChange={(e) => setEditedPayment({ ...currentPayment, amount: Number(e.target.value) })}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                          />
-                        ) : (
-                          <span className="text-sm font-medium text-slate-900">
-                            {contract.type === 'receivable' ? '+' : '-'}${payment.amount.toLocaleString()}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Invoice Date */}
-                      <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Invoice Date
-                        </label>
-                        {isPaymentEditing ? (
-                          <input
-                            type="date"
-                            value={currentPayment.invoice_date || ''}
-                            onChange={(e) => setEditedPayment({ ...currentPayment, invoice_date: e.target.value })}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                          />
-                        ) : (
-                          <span className="text-sm text-slate-700">{payment.invoice_date || '-'}</span>
-                        )}
-                      </div>
-
-                      {/* Invoice Upload */}
-                      <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Invoice
-                        </label>
-                        <div className="flex items-center gap-2">
-                          {payment.invoice_url && (
-                            <a href={payment.invoice_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">
-                              View Invoice
-                            </a>
-                          )}
-                          {isPaymentEditing && (
-                            <label className="flex items-center gap-1 px-2 py-1 border border-slate-300 rounded text-xs cursor-pointer hover:bg-slate-50">
-                              <Upload className="w-3 h-3" />
-                              Upload
-                              <input
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => handleInvoiceUpload(e, false, index)}
-                                className="hidden"
-                              />
-                            </label>
-                          )}
+                        />
                         </div>
-                      </div>
 
-                      {/* Payment Policy */}
-                      <div>
+                        {/* Amount */}
+                        <div>
                         <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Payment Policy
+                            Amount
                         </label>
-                        {isPaymentEditing ? (
-                          <select
-                            value={currentPayment.payment_policy_id || ''}
+                        <input
+                            type="number"
+                            value={newPayment.amount}
+                            onChange={(e) => setNewPayment({ ...newPayment, amount: Number(e.target.value) })}
+                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                        />
+                        </div>
+
+                        {/* Invoice Date */}
+                        <div>
+                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Invoice Date
+                        </label>
+                        <input
+                            type="date"
+                            value={newPayment.invoice_date || ''}
                             onChange={(e) => {
-                              const policyId = e.target.value;
-                              const policy = paymentPolicies.find(p => p.id === policyId);
-                              setEditedPayment({
-                                ...currentPayment,
-                                payment_policy_id: policyId,
-                                payment_policy_name: policy?.name,
-                              });
+                            const invoiceDate = e.target.value;
+                            const dueDate = newPayment.payment_policy_id
+                                ? calculateDueDate(invoiceDate, newPayment.payment_policy_id)
+                                : newPayment.due_date;
+                            setNewPayment({ ...newPayment, invoice_date: invoiceDate, due_date: dueDate || newPayment.due_date });
                             }}
                             className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                          >
+                        />
+                        </div>
+
+                        {/* Invoice Upload */}
+                        <div>
+                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Invoice
+                        </label>
+                        <label className="flex items-center gap-1 px-2 py-1.5 border border-slate-300 rounded text-sm cursor-pointer hover:bg-slate-50 w-full">
+                            <Upload className="w-4 h-4" />
+                            {newPayment.invoice_url ? 'Change Invoice' : 'Upload Invoice'}
+                            <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            onChange={(e) => handleInvoiceUpload(e, true)}
+                            className="hidden"
+                            />
+                        </label>
+                        </div>
+
+                        {/* Payment Policy */}
+                        <div>
+                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
+                            Payment Policy
+                        </label>
+                        <select
+                            value={newPayment.payment_policy_id || ''}
+                            onChange={(e) => handlePolicyChange(e.target.value, true)}
+                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                        >
                             <option value="">Not Applicable</option>
                             {paymentPolicies.map(policy => (
-                              <option key={policy.id} value={policy.id}>{policy.name}</option>
+                            <option key={policy.id} value={policy.id}>{policy.name}</option>
                             ))}
-                          </select>
-                        ) : (
-                          <span className="text-sm text-slate-700">{payment.payment_policy_name || 'Not Applicable'}</span>
-                        )}
-                      </div>
+                        </select>
+                        </div>
 
-                      {/* Payment Due Date */}
-                      <div>
+                        {/* Payment Due Date */}
+                        <div>
                         <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Payment Due Date
+                            Payment Due Date
                         </label>
-                        {isPaymentEditing ? (
-                          <input
+                        <input
                             type="date"
-                            value={currentPayment.due_date || (currentPayment as any).dueDate || ''}
-                            onChange={(e) => setEditedPayment({ ...currentPayment, due_date: e.target.value })}
+                            value={newPayment.due_date || ''}
+                            onChange={(e) => setNewPayment({ ...newPayment, due_date: e.target.value })}
                             className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                          />
-                        ) : (
-                          <span className="text-sm text-slate-700">{payment.due_date || (payment as any).dueDate || '-'}</span>
-                        )}
-                      </div>
+                        />
+                        </div>
 
-                      {/* Paid Amount */}
-                      <div>
+                        {/* Paid Amount */}
+                        <div>
                         <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Paid Amount
+                            Paid Amount
                         </label>
-                        {isPaymentEditing ? (
-                          <input
+                        <input
                             type="number"
-                            value={currentPayment.paid_amount || 0}
-                            onChange={(e) => setEditedPayment({ ...currentPayment, paid_amount: Number(e.target.value) })}
+                            value={newPayment.paid_amount || 0}
+                            onChange={(e) => setNewPayment({ ...newPayment, paid_amount: Number(e.target.value) })}
                             className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                          />
-                        ) : (
-                          <span className="text-sm text-slate-700">${payment.paid_amount?.toLocaleString() || '0'}</span>
-                        )}
-                      </div>
+                        />
+                        </div>
 
-                      {/* Paid Date */}
-                      <div>
+                        {/* Paid Date */}
+                        <div>
                         <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Paid Date
+                            Paid Date
                         </label>
-                        {isPaymentEditing ? (
-                          <input
+                        <input
                             type="date"
-                            value={currentPayment.paid_date || (currentPayment as any).paidDate || ''}
-                            onChange={(e) => setEditedPayment({ ...currentPayment, paid_date: e.target.value })}
+                            value={newPayment.paid_date || ''}
+                            onChange={(e) => setNewPayment({ ...newPayment, paid_date: e.target.value })}
                             className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                          />
-                        ) : (
-                          <span className="text-sm text-slate-700">{payment.paid_date || (payment as any).paidDate || '-'}</span>
-                        )}
-                      </div>
+                        />
+                        </div>
 
-                      {/* Payment Status */}
-                      <div>
+                        {/* Payment Status */}
+                        <div>
                         <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                          Status
+                            Status
                         </label>
-                        {isPaymentEditing ? (
-                          <select
-                            value={currentPayment.status || PaymentStatus.PENDING}
-                            onChange={(e) => setEditedPayment({ ...currentPayment, status: e.target.value as PaymentStatus })}
+                        <select
+                            value={newPayment.status || PaymentStatus.PENDING}
+                            onChange={(e) => setNewPayment({ ...newPayment, status: e.target.value as PaymentStatus })}
                             className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                          >
+                        >
                             <option value={PaymentStatus.PENDING}>Pending</option>
                             <option value={PaymentStatus.PAID}>Paid</option>
                             <option value={PaymentStatus.PARTIAL}>Partial</option>
                             <option value={PaymentStatus.OVERDUE}>Overdue</option>
-                          </select>
-                        ) : (
-                          <span className={`px-2 py-0.5 rounded text-xs font-semibold ${getPaymentStatusColor(payment.status)}`}>
-                            {payment.status || PaymentStatus.PENDING}
-                          </span>
-                        )}
-                      </div>
+                        </select>
+                        </div>
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="flex gap-2 mt-3 pt-3 border-t border-slate-200">
-                      {isPaymentEditing ? (
-                        <>
-                          <button
-                            onClick={() => handleSavePaymentEdit(index)}
-                            className="flex items-center gap-1 px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700"
-                          >
-                            <Save className="w-3 h-3" />
-                            Save
-                          </button>
-                          <button
-                            onClick={() => {
-                              setEditingPaymentIndex(null);
-                              setEditedPayment(null);
-                            }}
-                            className="px-3 py-1 border border-slate-300 text-slate-700 rounded text-xs hover:bg-slate-50"
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            onClick={() => handleEditPayment(index)}
-                            className="flex items-center gap-1 px-3 py-1 border border-slate-300 text-slate-700 rounded text-xs hover:bg-slate-50"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => handleDeletePayment(index)}
-                            className="flex items-center gap-1 px-3 py-1 border border-red-300 text-red-600 rounded text-xs hover:bg-red-50"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Delete
-                          </button>
-                        </>
-                      )}
+                    <div className="flex gap-2 mt-4">
+                        <button
+                        onClick={handleSaveNewPayment}
+                        className="flex items-center gap-1 px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700"
+                        >
+                        <Save className="w-4 h-4" />
+                        Save Payment
+                        </button>
+                        <button
+                        onClick={handleCancelNewPayment}
+                        className="px-4 py-2 border border-slate-300 text-slate-700 rounded text-sm hover:bg-slate-50"
+                        >
+                        Cancel
+                        </button>
                     </div>
-                  </div>
-                );
-              })}
-
-              {/* New Payment Form */}
-              {isAddingPayment && (
-                <div className="bg-white border-2 border-blue-300 rounded-lg p-4">
-                  <h4 className="text-sm font-bold text-slate-900 mb-3">Add New Payment</h4>
-                  <div className="grid grid-cols-2 gap-4">
-                    {/* Payment Name */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Payment Name
-                      </label>
-                      <input
-                        type="text"
-                        value={newPayment.stage_name || ''}
-                        onChange={(e) => setNewPayment({ ...newPayment, stage_name: e.target.value })}
-                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        placeholder="e.g., 1st Payment"
-                      />
                     </div>
+                )}
 
-                    {/* Amount */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Amount
-                      </label>
-                      <input
-                        type="number"
-                        value={newPayment.amount}
-                        onChange={(e) => setNewPayment({ ...newPayment, amount: Number(e.target.value) })}
-                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                      />
+                {/* Total Paid */}
+                {paymentsToShow.length > 0 && (
+                    <div className="flex justify-between items-center pt-3 border-t-2 border-slate-300">
+                    <span className="text-sm font-bold text-slate-900">Total Paid</span>
+                    <span className="text-lg font-bold text-slate-900">
+                        {contract.type === 'receivable' ? '+' : '-'}$
+                        {paymentsToShow.reduce((sum, p) => sum + (p.paid_amount || 0), 0).toLocaleString()}
+                    </span>
                     </div>
-
-                    {/* Invoice Date */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Invoice Date
-                      </label>
-                      <input
-                        type="date"
-                        value={newPayment.invoice_date || ''}
-                        onChange={(e) => {
-                          const invoiceDate = e.target.value;
-                          const dueDate = newPayment.payment_policy_id
-                            ? calculateDueDate(invoiceDate, newPayment.payment_policy_id)
-                            : newPayment.due_date;
-                          setNewPayment({ ...newPayment, invoice_date: invoiceDate, due_date: dueDate || newPayment.due_date });
-                        }}
-                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                      />
-                    </div>
-
-                    {/* Invoice Upload */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Invoice
-                      </label>
-                      <label className="flex items-center gap-1 px-2 py-1.5 border border-slate-300 rounded text-sm cursor-pointer hover:bg-slate-50 w-full">
-                        <Upload className="w-4 h-4" />
-                        {newPayment.invoice_url ? 'Change Invoice' : 'Upload Invoice'}
-                        <input
-                          type="file"
-                          accept=".pdf,.jpg,.jpeg,.png"
-                          onChange={(e) => handleInvoiceUpload(e, true)}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-
-                    {/* Payment Policy */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Payment Policy
-                      </label>
-                      <select
-                        value={newPayment.payment_policy_id || ''}
-                        onChange={(e) => handlePolicyChange(e.target.value, true)}
-                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                      >
-                        <option value="">Not Applicable</option>
-                        {paymentPolicies.map(policy => (
-                          <option key={policy.id} value={policy.id}>{policy.name}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Payment Due Date */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Payment Due Date
-                      </label>
-                      <input
-                        type="date"
-                        value={newPayment.due_date || ''}
-                        onChange={(e) => setNewPayment({ ...newPayment, due_date: e.target.value })}
-                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                      />
-                    </div>
-
-                    {/* Paid Amount */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Paid Amount
-                      </label>
-                      <input
-                        type="number"
-                        value={newPayment.paid_amount || 0}
-                        onChange={(e) => setNewPayment({ ...newPayment, paid_amount: Number(e.target.value) })}
-                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                      />
-                    </div>
-
-                    {/* Paid Date */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Paid Date
-                      </label>
-                      <input
-                        type="date"
-                        value={newPayment.paid_date || ''}
-                        onChange={(e) => setNewPayment({ ...newPayment, paid_date: e.target.value })}
-                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                      />
-                    </div>
-
-                    {/* Payment Status */}
-                    <div>
-                      <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                        Status
-                      </label>
-                      <select
-                        value={newPayment.status || PaymentStatus.PENDING}
-                        onChange={(e) => setNewPayment({ ...newPayment, status: e.target.value as PaymentStatus })}
-                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                      >
-                        <option value={PaymentStatus.PENDING}>Pending</option>
-                        <option value={PaymentStatus.PAID}>Paid</option>
-                        <option value={PaymentStatus.PARTIAL}>Partial</option>
-                        <option value={PaymentStatus.OVERDUE}>Overdue</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex gap-2 mt-4">
-                    <button
-                      onClick={handleSaveNewPayment}
-                      className="flex items-center gap-1 px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700"
-                    >
-                      <Save className="w-4 h-4" />
-                      Save Payment
-                    </button>
-                    <button
-                      onClick={handleCancelNewPayment}
-                      className="px-4 py-2 border border-slate-300 text-slate-700 rounded text-sm hover:bg-slate-50"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                )}
                 </div>
-              )}
-
-              {/* Total Paid */}
-              {paymentsToShow.length > 0 && (
-                <div className="flex justify-between items-center pt-3 border-t-2 border-slate-300">
-                  <span className="text-sm font-bold text-slate-900">Total Paid</span>
-                  <span className="text-lg font-bold text-slate-900">
-                    {contract.type === 'receivable' ? '+' : '-'}$
-                    {paymentsToShow.reduce((sum, p) => sum + (p.paid_amount || 0), 0).toLocaleString()}
-                  </span>
-                </div>
-              )}
-            </div>
+            </>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-8">
