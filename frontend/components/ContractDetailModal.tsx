@@ -10,6 +10,13 @@ interface ContractDetailModalProps {
   theme?: Theme;
 }
 
+const normalizePaymentStatusForApi = (status?: PaymentStatus) => {
+  if (status === PaymentStatus.PAID || status === PaymentStatus.OVERDUE) {
+    return status;
+  }
+  return PaymentStatus.PENDING;
+};
+
 export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contract, onClose, onUpdate, onDelete, theme = 'light' }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editedContract, setEditedContract] = useState<Contract>(contract);
@@ -89,10 +96,51 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     setIsEditing(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+  try {
+    // 1. 组装要发给后端的 payload（只发你现在在 UI 里能改的字段）
+    const payload = {
+      contractNumber: editedContract.contractNumber,
+      title: editedContract.clientName,      // 用前端的 clientName 当后端 title
+      totalAmount: editedContract.amount,
+      signedDate: editedContract.issueDate || null,
+      expirationDate: editedContract.dueDate || null,
+      // 暂时不动 direction / cashflowType / status / customerId 等
+    };
+
+    const res = await fetch(`/api/contract/${contract.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      // 尝试把后端返回的 message 拿出来给你看
+      let msg = 'Failed to save contract changes';
+      try {
+        const text = await res.text();
+        if (text) {
+          const json = JSON.parse(text);
+          if (json.message) msg = json.message;
+        }
+      } catch {
+        // ignore parse error
+      }
+      alert(msg);
+      return;
+    }
+
+    // 如果你现在懒得做从 DB → UI 的映射，可以直接用本地的 editedContract
+    // 如果以后想更严谨，可以在这里 await res.json() 再做 mapping。
     onUpdate(editedContract);
     setIsEditing(false);
-  };
+  } catch (error) {
+    console.error('❌ Failed to update contract:', error);
+    alert('Failed to update contract, please try it later.');
+  }
+};
 
   const handleCancel = () => {
     setEditedContract(contract);
@@ -111,9 +159,21 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   };
 
   const handleAddPayment = () => {
+    // 点 “Add Payment” 时，强制展开 Payment Details
+    setShowPayments(true);
+
+    // 如果正编辑某一条 payment，先退出编辑状态
+    setEditingPaymentIndex(null);
+    setEditedPayment(null);
+
+    // 打开新增模式
     setIsAddingPayment(true);
+
+    // 用当前展示的 payment 数量来算序号
+    const nextIndex = (paymentsToShow.length || 0) + 1;
+
     setNewPayment({
-      stage_name: `Payment ${(contract.payments?.length || 0) + 1}`,
+      stage_name: `Payment ${nextIndex}`,
       amount: 0,
       invoice_date: '',
       invoice_url: '',
@@ -125,36 +185,135 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     });
   };
 
-  const handleSaveNewPayment = () => {
-    const updatedPayments = [...(contract.payments || []), newPayment];
-    onUpdate({ ...contract, payments: updatedPayments });
-    setIsAddingPayment(false);
+
+  const handleSaveNewPayment = async () => {
+    try {
+      // 组装后端 createPaymentTerm 需要的 body（注意是驼峰命名）
+      const payload = {
+        sortOrder: paymentsToShow.length + 1,
+        stageName: newPayment.stage_name,
+        amount: newPayment.amount,
+        invoiceDate: newPayment.invoice_date || null,
+        invoiceUrl: newPayment.invoice_url || null,
+        //paymentPolicyId: newPayment.payment_policy_id || null,
+        // 现在 UI 没有 customDaysOffset，就先不传
+        dueDate: newPayment.due_date || null,
+        paidDate: newPayment.paid_date || null,
+        status: normalizePaymentStatusForApi(newPayment.status),
+        paidAmount: newPayment.paid_amount ?? 0,
+        // direction / organizationId 后端会自己默认，用合同和 token
+      };
+
+      const res = await fetch(`/api/contract/${contract.id}/payment-terms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const msg = await res.text();
+        console.error('❌ Failed to create payment term:', msg);
+        alert('Failed to add payment term');
+        return;
+      }
+
+      const created: PaymentTerm = await res.json();
+
+      // 更新本地 dbPayments & 通知父组件（让 contract 上也带上最新 payments）
+      setDbPayments(prev => {
+        const updated = prev ? [...prev, created] : [created];
+        onUpdate({ ...contract, payments: updated });
+        return updated;
+      });
+
+      setIsAddingPayment(false);
+    } catch (err) {
+      console.error('❌ Failed to create payment term:', err);
+      alert('Failed to add payment term');
+    }
   };
 
   const handleCancelNewPayment = () => {
     setIsAddingPayment(false);
   };
 
+
   const handleEditPayment = (index: number) => {
+    const current = paymentsToShow[index];
     setEditingPaymentIndex(index);
-    setEditedPayment(contract.payments?.[index] || null);
+    setEditedPayment(current || null);
   };
 
-  const handleSavePaymentEdit = (index: number) => {
+  const handleSavePaymentEdit = async (index: number) => {
     if (!editedPayment) return;
-    const updatedPayments = [...(contract.payments || [])];
-    updatedPayments[index] = editedPayment;
-    onUpdate({ ...contract, payments: updatedPayments });
-    setEditingPaymentIndex(null);
-    setEditedPayment(null);
+
+    try {
+      if (!editedPayment.id) {
+        console.error('Payment term has no id, cannot update');
+        alert('This payment term cannot be updated because it has no id.');
+        return;
+      }
+
+      const payload = {
+        // 部分更新，哪些字段在 UI 里可改就带哪些
+        sortOrder: editedPayment.sort_order,
+        stageName: editedPayment.stage_name,
+        amount: editedPayment.amount,
+        invoiceDate: editedPayment.invoice_date || null,
+        invoiceUrl: editedPayment.invoice_url || null,
+        //paymentPolicyId: editedPayment.payment_policy_id || null,
+        // customDaysOffset 先不管
+        dueDate: editedPayment.due_date || null,
+        paidDate: editedPayment.paid_date || null,
+        status: normalizePaymentStatusForApi(editedPayment.status),
+        paidAmount: editedPayment.paid_amount ?? 0,
+        // direction / organizationId 不传就用原来的
+      };
+
+      const res = await fetch(
+        `/api/contract/${contract.id}/payment-terms/${editedPayment.id}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      if (!res.ok) {
+        const msg = await res.text();
+        console.error('❌ Failed to update payment term:', msg);
+        alert('Failed to save payment changes');
+        return;
+      }
+
+      const updated: PaymentTerm = await res.json();
+
+      // 更新本地 dbPayments & 父组件的 contract.payments
+      setDbPayments(prev => {
+        const base = prev ?? paymentsToShow;
+        const updatedList = base.map((p, i) => (i === index ? updated : p));
+        onUpdate({ ...contract, payments: updatedList });
+        return updatedList;
+      });
+
+      setEditingPaymentIndex(null);
+      setEditedPayment(null);
+    } catch (err) {
+      console.error('❌ Failed to update payment term:', err);
+      alert('Failed to save payment changes');
+    }
   };
 
+  // ⚠️ 删除现在还是只改前端，不改数据库（后端目前没写 delete API）
   const handleDeletePayment = (index: number) => {
     if (confirm('Are you sure you want to delete this payment?')) {
-      const updatedPayments = contract.payments?.filter((_, i) => i !== index) || [];
+      const base = dbPayments ?? contract.payments ?? [];
+      const updatedPayments = base.filter((_, i) => i !== index);
+      setDbPayments(updatedPayments);
       onUpdate({ ...contract, payments: updatedPayments });
     }
   };
+
 
   const handleInvoiceUpload = (e: React.ChangeEvent<HTMLInputElement>, isNew: boolean, index?: number) => {
     const file = e.target.files?.[0];
