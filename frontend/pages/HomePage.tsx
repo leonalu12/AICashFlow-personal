@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, Calendar as CalendarIcon, FileText, PieChart, Users, Briefcase, ChevronRight, ArrowUpRight, ArrowDownLeft, ChevronLeft } from 'lucide-react';
-import { Contract, ContractStatus } from '../types';
+import { Contract, ContractStatus, Theme } from '../types';
 import { ContractDetailModal } from '../components/ContractDetailModal';
 import { getNotifications, getCalendar, NotificationData, CalendarData } from '../services/homeService';
-import { Theme } from '../App';
 
 interface HomePageProps {
     onNavigate: (view: string) => void;
     contracts: Contract[];
     onOpenContract: (id: string) => void;
     onUpdateContract: (contract: Contract) => void;
+    onDeleteContract: (id: string) => void;
     theme: Theme;
 }
 
-export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpenContract, onUpdateContract, theme }) => {
+export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpenContract, onUpdateContract, onDeleteContract, theme }) => {
     const [selectedDate, setSelectedDate] = useState<number | null>(null);
     const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
 
@@ -331,6 +331,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                         onUpdateContract(updatedContract);
                         setSelectedContract(updatedContract);
                     }}
+                    onDelete={onDeleteContract}
+                    theme={theme}
                 />
             )}
         </div>

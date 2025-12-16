@@ -1,8 +1,7 @@
 
 import React, { useState } from 'react';
-import { Project } from '../types';
+import { Project, Theme } from '../types';
 import { ChevronLeft, Briefcase } from 'lucide-react';
-import { Theme } from '../App';
 
 interface NewProjectPageProps {
   onSave: (project: Project) => void;

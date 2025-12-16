@@ -129,3 +129,5 @@ export interface ReminderLog {
   type: 'Pre-due' | 'Overdue' | 'Final Notice';
   status: 'Sent' | 'Opened' | 'Failed';
 }
+
+export type Theme = 'light' | 'dark';

@@ -13,7 +13,7 @@ import { initializeGemini } from './services/geminiService';
 import { getCustomers, createCustomer } from './services/customerService';
 import { getProjects, createProject } from './services/projectService';
 import { MOCK_CONTRACTS, MOCK_CUSTOMERS, MOCK_PROJECTS } from './constants';
-import { Contract, Project, Customer, ContractStatus } from './types';
+import { Contract, Project, Customer, ContractStatus, Theme } from './types';
 
 // ===== 后端 /api/contract 返回结构 + 映射函数 =====
 
@@ -28,6 +28,8 @@ interface ApiContract {
   signed_date: string | null;
   expiration_date: string | null;
   status: string | null;
+  customer_id?: string;
+  project_id?: string;
   // 如果后面要用别的字段可以再补
 }
 
@@ -48,6 +50,8 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
 
   return {
     id: api.id,
+    customerId: api.customer_id || '', // customer_id from backend, default empty if not provided
+    projectId: api.project_id,
     contractNumber: api.contract_number,
     clientName: api.title, // 先用 title 顶 clientName，将来有 customer name 再改
     type,
@@ -70,6 +74,9 @@ const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<string>('landing');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
+  // Theme State
+  const [theme, setTheme] = useState<Theme>('light');
+
   // Global Data State
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -79,6 +86,10 @@ const App: React.FC = () => {
 
   // Shared state for navigating to a specific contract
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
+
+  const toggleTheme = () => {
+    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+  };
 
   useEffect(() => {
     initializeGemini();
@@ -245,6 +256,8 @@ const App: React.FC = () => {
         currentView={currentView}
         setCurrentView={setCurrentView}
         onLogout={handleLogout}
+        theme={theme}
+        toggleTheme={toggleTheme}
       />
 
       <main>
@@ -255,10 +268,11 @@ const App: React.FC = () => {
             onOpenContract={handleOpenContract}
             onUpdateContract={handleUpdateContract}
             onDeleteContract={handleDeleteContract}
+            theme={theme}
           />
         )}
 
-        {currentView === 'cashflow' && <AnalysisPage />}
+        {currentView === 'cashflow' && <AnalysisPage theme={theme} />}
 
         {currentView === 'contracts' && (
           <ContractListPage
@@ -267,6 +281,7 @@ const App: React.FC = () => {
             onNavigate={setCurrentView}
             initialSelectedId={selectedContractId}
             onClearSelectedId={() => setSelectedContractId(null)}
+            theme={theme}
           />
         )}
 
@@ -275,6 +290,7 @@ const App: React.FC = () => {
             onSave={handleAddContract}
             onCancel={() => setCurrentView('contracts')}
             projects={projects}
+            theme={theme}
           />
         )}
 
@@ -284,6 +300,7 @@ const App: React.FC = () => {
             contracts={contracts}
             setContracts={setContracts}
             onNavigate={setCurrentView}
+            theme={theme}
           />
         )}
 
@@ -291,6 +308,7 @@ const App: React.FC = () => {
           <NewCustomerPage
             onSave={handleAddCustomer}
             onCancel={() => setCurrentView('customers')}
+            theme={theme}
           />
         )}
 
@@ -299,6 +317,7 @@ const App: React.FC = () => {
             projects={projects}
             contracts={contracts}
             onNavigate={setCurrentView}
+            theme={theme}
           />
         )}
 
@@ -306,6 +325,7 @@ const App: React.FC = () => {
           <NewProjectPage
             onSave={handleAddProject}
             onCancel={() => setCurrentView('projects')}
+            theme={theme}
           />
         )}
       </main>

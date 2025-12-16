@@ -1,9 +1,8 @@
 
 import React, { useState } from 'react';
-import { Project, Contract } from '../types';
+import { Project, Contract, Theme } from '../types';
 import { Plus, Search, FileText, ChevronRight, Building } from 'lucide-react';
 import { ContractDetailModal } from '../components/ContractDetailModal';
-import { Theme } from '../App';
 
 interface ProjectAnalyticsPageProps {
   projects: Project[];
