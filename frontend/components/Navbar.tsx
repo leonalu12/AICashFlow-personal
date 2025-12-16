@@ -1,14 +1,18 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Users, LogOut, Wallet, FileText, Briefcase, LayoutDashboard, Home, Lock, Building } from 'lucide-react';
+import { Users, LogOut, FileText, Briefcase, LayoutDashboard, Home, Lock } from 'lucide-react';
+
+export type Theme = 'light' | 'dark';
 
 interface NavbarProps {
   currentView: string;
   setCurrentView: (view: string) => void;
   onLogout: () => void;
+  theme: Theme;
+  toggleTheme: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onLogout }) => {
+export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onLogout, theme }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
@@ -23,125 +27,113 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onL
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const isDark = theme === 'dark';
+  const navItems = [
+    { id: 'home', icon: Home, label: 'Home' },
+    { id: 'cashflow', icon: LayoutDashboard, label: 'Cash Flow' },
+    { id: 'contracts', icon: FileText, label: 'Contracts' },
+    { id: 'customers', icon: Users, label: 'Customers' },
+    { id: 'projects', icon: Briefcase, label: 'Projects' },
+  ];
+
   return (
-    <nav className="bg-white border-b border-slate-200 sticky top-0 z-50 h-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
-        <div className="flex justify-between h-full">
-          {/* Logo / Brand */}
-          <div className="flex items-center cursor-pointer" onClick={() => setCurrentView('home')}>
-            <div className="bg-blue-600 p-2 rounded-lg mr-3">
-                <Wallet className="h-6 w-6 text-white" />
-            </div>
-            <span className="font-bold text-xl text-slate-800 tracking-tight hidden sm:block">CashFlowAI</span>
+    <nav className={`sticky top-0 z-50 h-20 transition-all duration-300 ${isDark ? 'bg-[#0a0a0a] border-b border-[#333]' : 'bg-white border-b-4 border-black'}`}>
+      <div className="w-full h-full px-8">
+        <div className="flex items-center justify-between h-full">
+
+          {/* Brand - Far Left */}
+          <div className="flex-shrink-0 flex items-center cursor-pointer group select-none pr-8" onClick={() => setCurrentView('home')}>
+            <span className="text-4xl font-black text-[#ccff00] mr-1 transition-transform group-hover:-rotate-12 inline-block">¥</span>
+            <span className={`text-2xl lg:text-3xl font-black tracking-tighter uppercase italic ${isDark ? 'text-white' : 'text-black'}`}>
+              AI.CASHFLOW
+            </span>
           </div>
 
-          {/* Main Navigation Tabs */}
-          <div className="hidden md:flex items-center space-x-1">
-            <button
-              onClick={() => setCurrentView('home')}
-              className={`flex items-center px-3 py-2 text-sm font-medium transition-colors rounded-md ${
-                currentView === 'home' ? 'text-blue-600 bg-blue-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-              }`}
-            >
-              <Home className="w-4 h-4 mr-2" />
-              Home
-            </button>
-
-            <button
-              onClick={() => setCurrentView('cashflow')}
-              className={`flex items-center px-3 py-2 text-sm font-medium transition-colors rounded-md ${
-                currentView === 'cashflow' ? 'text-blue-600 bg-blue-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4 mr-2" />
-              Cash Flow
-            </button>
-
-            <button
-              onClick={() => setCurrentView('contracts')}
-              className={`flex items-center px-3 py-2 text-sm font-medium transition-colors rounded-md ${
-                currentView.startsWith('contracts') ? 'text-blue-600 bg-blue-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-              }`}
-            >
-              <FileText className="w-4 h-4 mr-2" />
-              Contracts
-            </button>
-
-            <button
-              onClick={() => setCurrentView('customers')}
-              className={`flex items-center px-3 py-2 text-sm font-medium transition-colors rounded-md ${
-                currentView === 'customers' ? 'text-blue-600 bg-blue-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-              }`}
-            >
-              <Users className="w-4 h-4 mr-2" />
-              Customers
-            </button>
-
-            <button
-              onClick={() => setCurrentView('projects')}
-              className={`flex items-center px-3 py-2 text-sm font-medium transition-colors rounded-md ${
-                currentView.startsWith('projects') ? 'text-blue-600 bg-blue-50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-              }`}
-            >
-              <Briefcase className="w-4 h-4 mr-2" />
-              Projects
-            </button>
+          {/* Navigation - Evenly Occupy Middle Space */}
+          <div className="hidden md:flex flex-1 items-center justify-evenly h-full px-4">
+            {navItems.map((item) => {
+              const isActive = currentView.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setCurrentView(item.id)}
+                  className={`
+                                px-4 py-1 text-lg lg:text-xl font-black uppercase tracking-tighter italic transition-all duration-200 transform whitespace-nowrap
+                                ${isActive
+                      ? 'bg-[#ccff00] text-black -skew-x-6'
+                      : (isDark ? 'text-white hover:text-[#ccff00]' : 'text-black hover:bg-black hover:text-[#ccff00] hover:-skew-x-6')
+                    }
+                            `}
+                >
+                  <span className={isActive ? 'skew-x-6 inline-block' : 'inline-block transition-transform group-hover:skew-x-6'}>
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Right Side Utilities */}
-          <div className="flex items-center space-x-3 relative" ref={profileRef}>
-            <div 
-                onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="flex items-center cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors"
-            >
-                <div className="flex flex-col items-end mr-2 hidden sm:flex">
-                    <span className="text-base text-slate-500 font-bold uppercase tracking-wide">Finance Manager</span>
-                </div>
-                
-                <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 flex items-center justify-center text-white font-semibold text-xs shadow-sm border-2 border-white ring-1 ring-slate-100">
-                  AL
-                </div>
+          {/* Right Side Utilities - Far Right */}
+          <div className="flex-shrink-0 flex items-center gap-6 pl-8" ref={profileRef}>
+
+            {/* User Role Display */}
+            <div className={`hidden xl:block text-l font-black font-mono tracking-widest uppercase ${isDark ? 'text-[#666]' : 'text-slate-500'}`}>
+              FINANCE MANAGER
             </div>
 
-            {/* Logout Button */}
-            <button onClick={onLogout} className="text-slate-400 hover:text-red-500 ml-1 p-2 hover:bg-slate-100 rounded-full transition-colors" title="Sign Out">
-                <LogOut className="w-5 h-5" />
-            </button>
+            {/* Profile Trigger */}
+            <div
+              onClick={() => setIsProfileOpen(!isProfileOpen)}
+              className={`flex items-center cursor-pointer transition-all hover:scale-105 active:scale-95`}
+            >
+              <div className={`h-10 w-10 flex items-center justify-center font-black text-lg border-2 ${isDark ? 'bg-[#222] text-[#ccff00] border-[#333]' : 'bg-black text-white border-black hover:bg-[#ccff00] hover:text-black transition-colors'}`}>
+                AL
+              </div>
+            </div>
 
-            {/* User Profile Popover */}
+            {/* Brutalist Profile Dropdown */}
             {isProfileOpen && (
-                <div className="absolute top-full right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200 z-50">
-                    <div className="p-5 border-b border-slate-100 bg-slate-50/50">
-                        <div className="flex items-center mb-3">
-                            <div className="h-12 w-12 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 flex items-center justify-center text-white font-bold text-lg shadow-md">
-                                AL
-                            </div>
-                            <div className="ml-3">
-                                <h3 className="font-bold text-slate-900">Alice L.</h3>
-                                <p className="text-xs text-slate-500 font-medium">alice@acmecorp.com</p>
-                            </div>
-                        </div>
-                        <div className="bg-white p-2 rounded-lg border border-slate-200 flex items-center gap-2">
-                            <div className="p-1.5 bg-blue-50 rounded-md">
-                                <Building className="w-4 h-4 text-blue-600" />
-                            </div>
-                            <div>
-                                <p className="text-[10px] text-slate-400 uppercase font-bold">Organization</p>
-                                <p className="text-sm font-semibold text-slate-800">Acme Corp</p>
-                            </div>
-                        </div>
+              <div className={`absolute top-full right-4 mt-0 w-80 border-x-2 border-b-2 border-black z-50 animate-in fade-in slide-in-from-top-2 duration-200 ${isDark ? 'bg-[#111] border-[#333] shadow-none' : 'bg-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]'}`}>
+
+                {/* Header */}
+                <div className={`p-6 border-b-2 ${isDark ? 'border-[#333] bg-[#0a0a0a]' : 'border-black bg-[#f0f0f0]'}`}>
+                  <div className="flex items-center gap-4">
+                    <div className={`h-12 w-12 flex items-center justify-center font-black text-xl border-2 ${isDark ? 'bg-[#ccff00] text-black border-transparent' : 'bg-black text-[#ccff00] border-black'}`}>
+                      AL
                     </div>
-                    <div className="p-2">
-                        <button className="w-full flex items-center px-4 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors">
-                            <Briefcase className="w-4 h-4 mr-3 text-slate-400" />
-                            Role: Finance Manager
-                        </button>
-                        <button className="w-full flex items-center px-4 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors">
-                            <Lock className="w-4 h-4 mr-3 text-slate-400" />
-                            Change Password
-                        </button>
+                    <div>
+                      <h3 className={`font-black uppercase italic tracking-tighter text-lg ${isDark ? 'text-white' : 'text-black'}`}>Alice L.</h3>
+                      <p className={`text-xs font-mono font-bold ${isDark ? 'text-[#666]' : 'text-slate-500'}`}>alice@acmecorp.com</p>
                     </div>
+                  </div>
                 </div>
+
+                {/* Menu Items */}
+                <div className="p-0">
+                  <div className={`px-6 py-4 border-b-2 ${isDark ? 'border-[#333] bg-[#1a1a1a]' : 'border-black bg-slate-50'} flex items-center justify-between group cursor-default`}>
+                    <div className="flex items-center gap-3">
+                      <Briefcase className={`w-5 h-5 ${isDark ? 'text-[#ccff00]' : 'text-black'}`} />
+                      <span className={`text-sm font-black uppercase tracking-wider ${isDark ? 'text-white' : 'text-black'}`}>Role</span>
+                    </div>
+                    <span className={`text-xs font-mono font-bold px-2 py-1 ${isDark ? 'bg-[#ccff00] text-black' : 'bg-black text-white'}`}>FINANCE_MGR</span>
+                  </div>
+
+                  <button className={`w-full flex items-center px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all hover:pl-8 ${isDark ? 'text-white hover:bg-[#222]' : 'text-black hover:bg-[#ccff00] hover:text-black'}`}>
+                    <Lock className="w-5 h-5 mr-3" />
+                    Change Password
+                  </button>
+
+                  <div className={`border-t-2 ${isDark ? 'border-[#333]' : 'border-black'}`}></div>
+
+                  <button
+                    onClick={onLogout}
+                    className={`w-full flex items-center px-6 py-5 text-sm font-black uppercase tracking-wider transition-all hover:pl-8 ${isDark ? 'text-red-400 hover:bg-red-900/20' : 'text-red-600 hover:bg-red-50'}`}
+                  >
+                    <LogOut className="w-5 h-5 mr-3" />
+                    Sign Out
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </div>

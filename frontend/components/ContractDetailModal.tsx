@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { X, FileText, Download, AlertCircle, Edit2, Trash2, Save, Upload, Calendar, Plus } from 'lucide-react';
-import { Contract, ContractStatus, PaymentTerm, PaymentStatus, PaymentPolicy } from '../types';
+import { X, FileText, Download, AlertCircle, Edit2, Trash2, Save, Upload, Plus } from 'lucide-react';
+import { Contract, ContractStatus, PaymentTerm, PaymentStatus, PaymentPolicy, Theme } from '../types';
 
 interface ContractDetailModalProps {
   contract: Contract;
   onClose: () => void;
   onUpdate: (c: Contract) => void;
   onDelete?: (id: string) => void;
+  theme?: Theme;
 }
 
-export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contract, onClose, onUpdate, onDelete }) => {
+export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contract, onClose, onUpdate, onDelete, theme = 'light' }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editedContract, setEditedContract] = useState<Contract>(contract);
   const [editingPaymentIndex, setEditingPaymentIndex] = useState<number | null>(null);
@@ -28,12 +29,19 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   });
   const [showPayments, setShowPayments] = useState<boolean>(true);
 
-  // ✅ 新增：从后端拿回来的 payment_terms
   const [dbPayments, setDbPayments] = useState<PaymentTerm[] | null>(null);
   const [isLoadingPayments, setIsLoadingPayments] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // ✅ 一打开 / 切换合同时，从后端拉该合同的详情（主要是 paymentTerms）
+  // Theme Helpers
+  const isDark = theme === 'dark';
+  const bgPanel = isDark ? 'bg-[#111]' : 'bg-white';
+  const bgSub = isDark ? 'bg-[#1a1a1a]' : 'bg-[#f0f0f0]';
+  const borderMain = isDark ? 'border-[#333]' : 'border-black';
+  const textPrimary = isDark ? 'text-white' : 'text-black';
+  const textSecondary = isDark ? 'text-[#888]' : 'text-slate-600';
+  const inputClass = `w-full bg-transparent border-2 ${borderMain} px-3 py-2 text-sm font-bold font-mono uppercase focus:outline-none focus:bg-[rgba(255,255,255,0.05)] focus:border-[#ccff00] transition-colors rounded-none`;
+
   useEffect(() => {
     const fetchContractDetail = async () => {
       try {
@@ -47,8 +55,6 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         }
 
         const data = await res.json();
-
-        // 后端在 controller 里：contract.paymentTerms = paymentTerms || [];
         setDbPayments(data.paymentTerms || []);
       } catch (err) {
         console.error('❌ Failed to fetch contract detail:', err);
@@ -61,10 +67,8 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     fetchContractDetail();
   }, [contract.id]);
 
-  // ✅ 展示用的付款条款：优先用数据库里的，其次用 props 上原来的
   const paymentsToShow: PaymentTerm[] = dbPayments ?? contract.payments ?? [];
 
-  // Mock payment policies - in real app, fetch from API
   const paymentPolicies: PaymentPolicy[] = [
     { id: '1', name: 'Net 30', policy_type: 'NET_DAYS', days_value: 30 },
     { id: '2', name: 'Net 60', policy_type: 'NET_DAYS', days_value: 60 },
@@ -97,12 +101,12 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
   const getStatusColor = (status: ContractStatus) => {
     switch (status) {
-      case ContractStatus.PAID: return 'bg-green-100 text-green-800 border-green-200';
-      case ContractStatus.OVERDUE: return 'bg-red-100 text-red-800 border-red-200';
-      case ContractStatus.PENDING: return 'bg-blue-100 text-blue-800 border-blue-200';
-      case ContractStatus.PARTIAL: return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-      case ContractStatus.DISPUTE: return 'bg-orange-100 text-orange-800 border-orange-200';
-      default: return 'bg-slate-100 text-slate-800';
+      case ContractStatus.PAID: return `bg-green-400 text-black border-black`;
+      case ContractStatus.OVERDUE: return `bg-red-500 text-white border-black`;
+      case ContractStatus.PENDING: return `bg-blue-400 text-black border-black`;
+      case ContractStatus.PARTIAL: return `bg-yellow-400 text-black border-black`;
+      case ContractStatus.DISPUTE: return `bg-orange-500 text-black border-black`;
+      default: return `bg-gray-200 text-black border-black`;
     }
   };
 
@@ -155,7 +159,6 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   const handleInvoiceUpload = (e: React.ChangeEvent<HTMLInputElement>, isNew: boolean, index?: number) => {
     const file = e.target.files?.[0];
     if (file) {
-      // In real implementation, upload to server and get URL
       const mockUrl = URL.createObjectURL(file);
       if (isNew) {
         setNewPayment({ ...newPayment, invoice_url: mockUrl });
@@ -191,36 +194,37 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
   const getPaymentStatusColor = (status?: PaymentStatus) => {
     switch (status) {
-      case PaymentStatus.PAID: return 'bg-green-100 text-green-800';
-      case PaymentStatus.OVERDUE: return 'bg-red-100 text-red-800';
-      case PaymentStatus.PENDING: return 'bg-blue-100 text-blue-800';
-      case PaymentStatus.PARTIAL: return 'bg-yellow-100 text-yellow-800';
-      default: return 'bg-slate-100 text-slate-800';
+      case PaymentStatus.PAID: return 'bg-green-400 text-black';
+      case PaymentStatus.OVERDUE: return 'bg-red-500 text-white';
+      case PaymentStatus.PENDING: return 'bg-blue-400 text-black';
+      case PaymentStatus.PARTIAL: return 'bg-yellow-400 text-black';
+      default: return 'bg-gray-300 text-black';
     }
   };
 
   return (
-    <div className="fixed left-0 right-0 top-16 bottom-0 bg-slate-900/50 z-40 flex justify-end transition-opacity">
-      <div className="w-full max-w-2xl bg-white h-full shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300 flex flex-col">
+    <div className="fixed left-0 right-0 top-20 bottom-0 bg-black/50 backdrop-blur-sm z-50 flex justify-end">
+      <div className={`w-full max-w-2xl h-full shadow-[-10px_0px_0px_0px_rgba(0,0,0,1)] border-l-4 ${borderMain} ${bgPanel} flex flex-col animate-in slide-in-from-right duration-300`}>
+
         {/* Header */}
-        <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 sticky top-0 z-10">
+        <div className={`p-6 border-b-2 ${borderMain} flex justify-between items-center ${bgSub} sticky top-0 z-10`}>
           <div className="flex-1">
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-3 mb-2">
               {isEditing ? (
                 <input
                   type="text"
                   value={editedContract.contractNumber}
                   onChange={e => setEditedContract({ ...editedContract, contractNumber: e.target.value })}
-                  className="text-xl font-bold text-slate-900 border border-slate-300 rounded px-2 py-1 focus:ring-2 focus:ring-blue-500 outline-none"
+                  className={`${inputClass} text-xl w-auto`}
                 />
               ) : (
-                <h2 className="text-xl font-bold text-slate-900">{contract.contractNumber}</h2>
+                <h2 className={`text-xl font-black uppercase tracking-tight ${textPrimary}`}>{contract.contractNumber}</h2>
               )}
               {isEditing ? (
                 <select
                   value={editedContract.status}
                   onChange={e => setEditedContract({ ...editedContract, status: e.target.value as ContractStatus })}
-                  className={`px-2 py-0.5 rounded text-xs font-semibold uppercase ${getStatusColor(editedContract.status)} border focus:ring-2 focus:ring-blue-500 outline-none`}
+                  className={`px-3 py-1 text-xs font-black uppercase border-2 ${getStatusColor(editedContract.status)} focus:outline-none`}
                 >
                   <option value={ContractStatus.PENDING}>PENDING</option>
                   <option value={ContractStatus.PAID}>PAID</option>
@@ -229,7 +233,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                   <option value={ContractStatus.DISPUTE}>DISPUTE</option>
                 </select>
               ) : (
-                <span className={`px-2 py-0.5 rounded text-xs font-semibold uppercase ${getStatusColor(contract.status)} border`}>
+                <span className={`px-3 py-1 text-xs font-black uppercase border-2 border-black ${getStatusColor(contract.status)}`}>
                   {contract.status}
                 </span>
               )}
@@ -239,575 +243,510 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                 type="text"
                 value={editedContract.clientName}
                 onChange={e => setEditedContract({ ...editedContract, clientName: e.target.value })}
-                className="text-slate-900 text-sm border border-slate-300 rounded px-2 py-1 mt-1 w-full focus:ring-2 focus:ring-blue-500 outline-none"
+                className={inputClass}
               />
             ) : (
-              <p className="text-slate-500 text-sm">{contract.clientName}</p>
+              <p className={`font-mono text-sm font-bold uppercase ${textSecondary}`}>{contract.clientName}</p>
             )}
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full text-slate-500 transition-colors">
+          <button onClick={onClose} className={`p-2 border-2 border-transparent hover:border-current hover:bg-red-500 hover:text-white transition-all ${textSecondary}`}>
             <X className="w-6 h-6" />
           </button>
         </div>
 
-        <div className="p-8 flex-1 overflow-y-auto space-y-8">
+        <div className="p-8 flex-1 overflow-y-auto space-y-8 scrollbar-thin scrollbar-thumb-current">
 
-          {/* Key Details */}
+          {/* Key Details Cards */}
           <div className="grid grid-cols-2 gap-6">
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Total Amount</label>
+            <div className={`p-4 ${bgSub} border-2 ${borderMain} shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`}>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-2`}>Total Amount</label>
               {isEditing ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-2xl font-bold text-slate-900">{editedContract.type === 'receivable' ? '+' : '-'}$</span>
+                  <span className={`text-2xl font-black ${textPrimary}`}>{editedContract.type === 'receivable' ? '+' : '-'}$</span>
                   <input
                     type="number"
                     value={editedContract.amount}
                     onChange={e => setEditedContract({ ...editedContract, amount: Number(e.target.value) })}
-                    className="text-2xl font-bold text-slate-900 border border-slate-300 rounded px-2 py-1 focus:ring-2 focus:ring-blue-500 outline-none w-full"
+                    className={inputClass}
                   />
                 </div>
               ) : (
-                <span className="text-2xl font-bold text-slate-900">
+                <span className={`text-2xl font-black ${textPrimary}`}>
                   {contract.type === 'receivable' ? '+' : '-'}${contract.amount.toLocaleString()}
                 </span>
               )}
             </div>
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Due Date</label>
+            <div className={`p-4 ${bgSub} border-2 ${borderMain} shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`}>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-2`}>Due Date</label>
               {isEditing ? (
                 <input
                   type="date"
                   value={editedContract.dueDate}
                   onChange={e => setEditedContract({ ...editedContract, dueDate: e.target.value })}
-                  className="text-lg font-bold text-slate-900 border border-slate-300 rounded px-2 py-1 focus:ring-2 focus:ring-blue-500 outline-none w-full"
+                  className={inputClass}
                 />
               ) : (
-                <span className={`text-lg font-bold flex items-center ${contract.status === ContractStatus.OVERDUE ? 'text-red-600' : 'text-slate-900'}`}>
+                <span className={`text-2xl font-black flex items-center ${contract.status === ContractStatus.OVERDUE ? 'text-red-500' : textPrimary}`}>
                   {contract.dueDate}
-                  {contract.status === ContractStatus.OVERDUE && <AlertCircle className="w-4 h-4 ml-2" />}
+                  {contract.status === ContractStatus.OVERDUE && <AlertCircle className="w-5 h-5 ml-2" />}
                 </span>
               )}
             </div>
           </div>
 
           {/* Payment Details */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-            <div className="flex justify-between items-center mb-4">
-                <div className="flex items-center gap-3">
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                    Payment Details
+          <div className={`${bgPanel} border-2 ${borderMain} p-6`}>
+            <div className="flex justify-between items-center mb-6">
+              <div className="flex items-center gap-3">
+                <h3 className={`text-sm font-black uppercase ${textPrimary} tracking-wide`}>
+                  Payment Details
                 </h3>
                 <button
-                    type="button"
-                    onClick={() => setShowPayments(prev => !prev)}
-                    className="text-xs font-medium text-blue-600 hover:text-blue-700 underline-offset-2 hover:underline"
+                  type="button"
+                  onClick={() => setShowPayments(prev => !prev)}
+                  className={`text-[10px] font-bold uppercase underline decoration-2 underline-offset-4 hover:text-[#ccff00] ${textSecondary}`}
                 >
-                    {showPayments ? 'Hide' : 'Show'}
+                  {showPayments ? 'HIDE' : 'SHOW'}
                 </button>
-                </div>
+              </div>
 
-                <button
+              <button
                 onClick={handleAddPayment}
-                className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
-                >
+                className={`flex items-center gap-2 px-4 py-2 bg-[#ccff00] text-black border-2 border-black font-black uppercase text-xs hover:bg-white transition-colors shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none`}
+              >
                 <Plus className="w-4 h-4" />
                 Add Payment
-                </button>
+              </button>
             </div>
-            
-            {showPayments && (
-            <>
 
-                {/* 加个简单的 loading / error 提示（可选，不影响逻辑） */}
+            {showPayments && (
+              <>
                 {isLoadingPayments && (
-                <p className="text-xs text-slate-500 mb-2">Loading payment details...</p>
+                  <p className="text-xs font-mono uppercase animate-pulse">Loading payment details...</p>
                 )}
                 {loadError && (
-                <p className="text-xs text-red-500 mb-2">{loadError}</p>
+                  <p className="text-xs font-mono uppercase text-red-500">{loadError}</p>
                 )}
 
                 <div className="space-y-4">
-                {paymentsToShow.map((payment, index) => {
+                  {paymentsToShow.map((payment, index) => {
                     const isPaymentEditing = editingPaymentIndex === index;
                     const currentPayment = isPaymentEditing && editedPayment ? editedPayment : payment;
 
                     return (
-                    <div key={index} className="bg-white border border-slate-200 rounded-lg p-4">
-                        <div className="grid grid-cols-2 gap-4">
-                        {/* Payment Name */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Payment Name
+                      <div key={index} className={`${bgSub} border-2 ${borderMain} p-4`}>
+                        <div className="grid grid-cols-2 gap-6">
+                          {/* Payment Name */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Payment Name
                             </label>
                             {isPaymentEditing ? (
-                            <input
+                              <input
                                 type="text"
                                 value={currentPayment.stage_name || ''}
                                 onChange={(e) => setEditedPayment({ ...currentPayment, stage_name: e.target.value })}
-                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                                placeholder="e.g., 1st Payment"
-                            />
+                                className={inputClass}
+                                placeholder="E.G. 1ST PAYMENT"
+                              />
                             ) : (
-                            <span className="text-sm font-medium text-slate-900">{payment.stage_name || `Payment ${index + 1}`}</span>
+                              <span className={`text-sm font-bold font-mono uppercase ${textPrimary}`}>{payment.stage_name || `PAYMENT ${index + 1}`}</span>
                             )}
-                        </div>
+                          </div>
 
-                        {/* Amount */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Amount
+                          {/* Amount */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Amount
                             </label>
                             {isPaymentEditing ? (
-                            <input
+                              <input
                                 type="number"
                                 value={currentPayment.amount}
                                 onChange={(e) => setEditedPayment({ ...currentPayment, amount: Number(e.target.value) })}
-                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
+                                className={inputClass}
+                              />
                             ) : (
-                            <span className="text-sm font-medium text-slate-900">
+                              <span className={`text-sm font-bold font-mono ${textPrimary}`}>
                                 {contract.type === 'receivable' ? '+' : '-'}${payment.amount.toLocaleString()}
-                            </span>
+                              </span>
                             )}
-                        </div>
+                          </div>
 
-                        {/* Invoice Date */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Invoice Date
+                          {/* Invoice Date */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Invoice Date
                             </label>
                             {isPaymentEditing ? (
-                            <input
+                              <input
                                 type="date"
                                 value={currentPayment.invoice_date || ''}
                                 onChange={(e) => setEditedPayment({ ...currentPayment, invoice_date: e.target.value })}
-                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
+                                className={inputClass}
+                              />
                             ) : (
-                            <span className="text-sm text-slate-700">{payment.invoice_date || '-'}</span>
+                              <span className={`text-sm font-mono font-bold ${textPrimary}`}>{payment.invoice_date || '-'}</span>
                             )}
-                        </div>
+                          </div>
 
-                        {/* Invoice Upload */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Invoice
+                          {/* Invoice Upload */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Invoice
                             </label>
                             <div className="flex items-center gap-2">
-                            {payment.invoice_url && (
-                                <a href={payment.invoice_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">
-                                View Invoice
+                              {payment.invoice_url && (
+                                <a href={payment.invoice_url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold uppercase underline decoration-2 hover:text-[#ccff00]">
+                                  VIEW FILE
                                 </a>
-                            )}
-                            {isPaymentEditing && (
-                                <label className="flex items-center gap-1 px-2 py-1 border border-slate-300 rounded text-xs cursor-pointer hover:bg-slate-50">
-                                <Upload className="w-3 h-3" />
-                                Upload
-                                <input
+                              )}
+                              {isPaymentEditing && (
+                                <label className={`flex items-center gap-1 px-2 py-1 border-2 ${borderMain} cursor-pointer hover:bg-[#ccff00] hover:text-black text-xs font-bold uppercase transition-colors`}>
+                                  <Upload className="w-3 h-3" />
+                                  UPLOAD
+                                  <input
                                     type="file"
                                     accept=".pdf,.jpg,.jpeg,.png"
                                     onChange={(e) => handleInvoiceUpload(e, false, index)}
                                     className="hidden"
-                                />
+                                  />
                                 </label>
-                            )}
+                              )}
                             </div>
-                        </div>
+                          </div>
 
-                        {/* Payment Policy */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Payment Policy
+                          {/* Payment Policy */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Payment Policy
                             </label>
                             {isPaymentEditing ? (
-                            <select
+                              <select
                                 value={currentPayment.payment_policy_id || ''}
                                 onChange={(e) => {
-                                const policyId = e.target.value;
-                                const policy = paymentPolicies.find(p => p.id === policyId);
-                                setEditedPayment({
+                                  const policyId = e.target.value;
+                                  const policy = paymentPolicies.find(p => p.id === policyId);
+                                  setEditedPayment({
                                     ...currentPayment,
                                     payment_policy_id: policyId,
                                     payment_policy_name: policy?.name,
-                                });
+                                  });
                                 }}
-                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                            >
-                                <option value="">Not Applicable</option>
+                                className={inputClass}
+                              >
+                                <option value="">N/A</option>
                                 {paymentPolicies.map(policy => (
-                                <option key={policy.id} value={policy.id}>{policy.name}</option>
+                                  <option key={policy.id} value={policy.id}>{policy.name}</option>
                                 ))}
-                            </select>
+                              </select>
                             ) : (
-                            <span className="text-sm text-slate-700">{payment.payment_policy_name || 'Not Applicable'}</span>
+                              <span className={`text-sm font-mono font-bold ${textPrimary}`}>{payment.payment_policy_name || 'N/A'}</span>
                             )}
-                        </div>
+                          </div>
 
-                        {/* Payment Due Date */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Payment Due Date
+                          {/* Payment Due Date */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Due Date
                             </label>
                             {isPaymentEditing ? (
-                            <input
+                              <input
                                 type="date"
                                 value={currentPayment.due_date || (currentPayment as any).dueDate || ''}
                                 onChange={(e) => setEditedPayment({ ...currentPayment, due_date: e.target.value })}
-                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
+                                className={inputClass}
+                              />
                             ) : (
-                            <span className="text-sm text-slate-700">{payment.due_date || (payment as any).dueDate || '-'}</span>
+                              <span className={`text-sm font-mono font-bold ${textPrimary}`}>{payment.due_date || (payment as any).dueDate || '-'}</span>
                             )}
-                        </div>
+                          </div>
 
-                        {/* Paid Amount */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Paid Amount
+                          {/* Paid Amount */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Paid Amount
                             </label>
                             {isPaymentEditing ? (
-                            <input
+                              <input
                                 type="number"
                                 value={currentPayment.paid_amount || 0}
                                 onChange={(e) => setEditedPayment({ ...currentPayment, paid_amount: Number(e.target.value) })}
-                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
+                                className={inputClass}
+                              />
                             ) : (
-                            <span className="text-sm text-slate-700">${payment.paid_amount?.toLocaleString() || '0'}</span>
+                              <span className={`text-sm font-mono font-bold ${textPrimary}`}>${payment.paid_amount?.toLocaleString() || '0'}</span>
                             )}
-                        </div>
+                          </div>
 
-                        {/* Paid Date */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Paid Date
+                          {/* Paid Date */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Paid Date
                             </label>
                             {isPaymentEditing ? (
-                            <input
+                              <input
                                 type="date"
                                 value={currentPayment.paid_date || (currentPayment as any).paidDate || ''}
                                 onChange={(e) => setEditedPayment({ ...currentPayment, paid_date: e.target.value })}
-                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
+                                className={inputClass}
+                              />
                             ) : (
-                            <span className="text-sm text-slate-700">{payment.paid_date || (payment as any).paidDate || '-'}</span>
+                              <span className={`text-sm font-mono font-bold ${textPrimary}`}>{payment.paid_date || (payment as any).paidDate || '-'}</span>
                             )}
-                        </div>
+                          </div>
 
-                        {/* Payment Status */}
-                        <div>
-                            <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Status
+                          {/* Payment Status */}
+                          <div>
+                            <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
+                              Status
                             </label>
                             {isPaymentEditing ? (
-                            <select
+                              <select
                                 value={currentPayment.status || PaymentStatus.PENDING}
                                 onChange={(e) => setEditedPayment({ ...currentPayment, status: e.target.value as PaymentStatus })}
-                                className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                            >
+                                className={inputClass}
+                              >
                                 <option value={PaymentStatus.PENDING}>Pending</option>
                                 <option value={PaymentStatus.PAID}>Paid</option>
                                 <option value={PaymentStatus.PARTIAL}>Partial</option>
                                 <option value={PaymentStatus.OVERDUE}>Overdue</option>
-                            </select>
+                              </select>
                             ) : (
-                            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${getPaymentStatusColor(payment.status)}`}>
+                              <span className={`px-2 py-0.5 text-xs font-black uppercase border-2 border-black ${getPaymentStatusColor(payment.status)}`}>
                                 {payment.status || PaymentStatus.PENDING}
-                            </span>
+                              </span>
                             )}
-                        </div>
+                          </div>
                         </div>
 
                         {/* Action Buttons */}
-                        <div className="flex gap-2 mt-3 pt-3 border-t border-slate-200">
-                        {isPaymentEditing ? (
+                        <div className={`flex gap-2 mt-4 pt-4 border-t-2 ${isDark ? 'border-[#333]' : 'border-slate-300'} border-dashed`}>
+                          {isPaymentEditing ? (
                             <>
-                            <button
+                              <button
                                 onClick={() => handleSavePaymentEdit(index)}
-                                className="flex items-center gap-1 px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700"
-                            >
+                                className="flex items-center gap-1 px-3 py-1 bg-black text-white border-2 border-black rounded-none text-xs font-black uppercase hover:bg-[#ccff00] hover:text-black"
+                              >
                                 <Save className="w-3 h-3" />
                                 Save
-                            </button>
-                            <button
+                              </button>
+                              <button
                                 onClick={() => {
-                                setEditingPaymentIndex(null);
-                                setEditedPayment(null);
+                                  setEditingPaymentIndex(null);
+                                  setEditedPayment(null);
                                 }}
-                                className="px-3 py-1 border border-slate-300 text-slate-700 rounded text-xs hover:bg-slate-50"
-                            >
+                                className={`px-3 py-1 border-2 ${borderMain} ${textSecondary} hover:${textPrimary} rounded-none text-xs font-black uppercase`}
+                              >
                                 Cancel
-                            </button>
+                              </button>
                             </>
-                        ) : (
+                          ) : (
                             <>
-                            <button
+                              <button
                                 onClick={() => handleEditPayment(index)}
-                                className="flex items-center gap-1 px-3 py-1 border border-slate-300 text-slate-700 rounded text-xs hover:bg-slate-50"
-                            >
+                                className={`flex items-center gap-1 px-3 py-1 border-2 ${borderMain} ${textPrimary} hover:bg-[#ccff00] hover:text-black rounded-none text-xs font-black uppercase transition-colors`}
+                              >
                                 <Edit2 className="w-3 h-3" />
                                 Edit
-                            </button>
-                            <button
+                              </button>
+                              <button
                                 onClick={() => handleDeletePayment(index)}
-                                className="flex items-center gap-1 px-3 py-1 border border-red-300 text-red-600 rounded text-xs hover:bg-red-50"
-                            >
+                                className="flex items-center gap-1 px-3 py-1 border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white rounded-none text-xs font-black uppercase transition-colors"
+                              >
                                 <Trash2 className="w-3 h-3" />
                                 Delete
-                            </button>
+                              </button>
                             </>
-                        )}
+                          )}
                         </div>
-                    </div>
+                      </div>
                     );
-                })}
+                  })}
 
-                {/* New Payment Form */}
-                {isAddingPayment && (
-                    <div className="bg-white border-2 border-blue-300 rounded-lg p-4">
-                    <h4 className="text-sm font-bold text-slate-900 mb-3">Add New Payment</h4>
-                    <div className="grid grid-cols-2 gap-4">
-                        {/* Payment Name */}
+                  {/* New Payment Form */}
+                  {isAddingPayment && (
+                    <div className={`${bgPanel} border-2 border-blue-500 p-4 shadow-[4px_4px_0px_0px_rgba(59,130,246,1)]`}>
+                      <h4 className="text-sm font-black uppercase mb-4 text-blue-500">Add New Payment</h4>
+                      <div className="grid grid-cols-2 gap-4">
+                        {/* Fields */}
                         <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Payment Name
-                        </label>
-                        <input
+                          <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>Name</label>
+                          <input
                             type="text"
                             value={newPayment.stage_name || ''}
                             onChange={(e) => setNewPayment({ ...newPayment, stage_name: e.target.value })}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                            placeholder="e.g., 1st Payment"
-                        />
+                            className={inputClass}
+                            placeholder="NAME"
+                          />
                         </div>
 
-                        {/* Amount */}
                         <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Amount
-                        </label>
-                        <input
+                          <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>Amount</label>
+                          <input
                             type="number"
                             value={newPayment.amount}
                             onChange={(e) => setNewPayment({ ...newPayment, amount: Number(e.target.value) })}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        />
+                            className={inputClass}
+                          />
                         </div>
 
-                        {/* Invoice Date */}
                         <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Invoice Date
-                        </label>
-                        <input
+                          <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>Invoice Date</label>
+                          <input
                             type="date"
                             value={newPayment.invoice_date || ''}
                             onChange={(e) => {
-                            const invoiceDate = e.target.value;
-                            const dueDate = newPayment.payment_policy_id
+                              const invoiceDate = e.target.value;
+                              const dueDate = newPayment.payment_policy_id
                                 ? calculateDueDate(invoiceDate, newPayment.payment_policy_id)
                                 : newPayment.due_date;
-                            setNewPayment({ ...newPayment, invoice_date: invoiceDate, due_date: dueDate || newPayment.due_date });
+                              setNewPayment({ ...newPayment, invoice_date: invoiceDate, due_date: dueDate || newPayment.due_date });
                             }}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        />
+                            className={inputClass}
+                          />
                         </div>
 
-                        {/* Invoice Upload */}
                         <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Invoice
-                        </label>
-                        <label className="flex items-center gap-1 px-2 py-1.5 border border-slate-300 rounded text-sm cursor-pointer hover:bg-slate-50 w-full">
+                          <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>Invoice File</label>
+                          <label className={`flex items-center justify-center gap-2 px-3 py-2 border-2 ${borderMain} cursor-pointer hover:bg-[#ccff00] hover:text-black text-xs font-bold uppercase`}>
                             <Upload className="w-4 h-4" />
-                            {newPayment.invoice_url ? 'Change Invoice' : 'Upload Invoice'}
+                            {newPayment.invoice_url ? 'REPLACE' : 'UPLOAD'}
                             <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            onChange={(e) => handleInvoiceUpload(e, true)}
-                            className="hidden"
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,.png"
+                              onChange={(e) => handleInvoiceUpload(e, true)}
+                              className="hidden"
                             />
-                        </label>
+                          </label>
                         </div>
 
-                        {/* Payment Policy */}
                         <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Payment Policy
-                        </label>
-                        <select
+                          <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>Policy</label>
+                          <select
                             value={newPayment.payment_policy_id || ''}
                             onChange={(e) => handlePolicyChange(e.target.value, true)}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        >
-                            <option value="">Not Applicable</option>
+                            className={inputClass}
+                          >
+                            <option value="">N/A</option>
                             {paymentPolicies.map(policy => (
-                            <option key={policy.id} value={policy.id}>{policy.name}</option>
+                              <option key={policy.id} value={policy.id}>{policy.name}</option>
                             ))}
-                        </select>
+                          </select>
                         </div>
 
-                        {/* Payment Due Date */}
                         <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Payment Due Date
-                        </label>
-                        <input
+                          <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>Due Date</label>
+                          <input
                             type="date"
                             value={newPayment.due_date || ''}
                             onChange={(e) => setNewPayment({ ...newPayment, due_date: e.target.value })}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        />
+                            className={inputClass}
+                          />
                         </div>
+                      </div>
 
-                        {/* Paid Amount */}
-                        <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Paid Amount
-                        </label>
-                        <input
-                            type="number"
-                            value={newPayment.paid_amount || 0}
-                            onChange={(e) => setNewPayment({ ...newPayment, paid_amount: Number(e.target.value) })}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        />
-                        </div>
-
-                        {/* Paid Date */}
-                        <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Paid Date
-                        </label>
-                        <input
-                            type="date"
-                            value={newPayment.paid_date || ''}
-                            onChange={(e) => setNewPayment({ ...newPayment, paid_date: e.target.value })}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        />
-                        </div>
-
-                        {/* Payment Status */}
-                        <div>
-                        <label className="text-xs font-semibold text-slate-500 uppercase block mb-1">
-                            Status
-                        </label>
-                        <select
-                            value={newPayment.status || PaymentStatus.PENDING}
-                            onChange={(e) => setNewPayment({ ...newPayment, status: e.target.value as PaymentStatus })}
-                            className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        >
-                            <option value={PaymentStatus.PENDING}>Pending</option>
-                            <option value={PaymentStatus.PAID}>Paid</option>
-                            <option value={PaymentStatus.PARTIAL}>Partial</option>
-                            <option value={PaymentStatus.OVERDUE}>Overdue</option>
-                        </select>
-                        </div>
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="flex gap-2 mt-4">
+                      <div className="flex gap-4 mt-6">
                         <button
-                        onClick={handleSaveNewPayment}
-                        className="flex items-center gap-1 px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700"
+                          onClick={handleSaveNewPayment}
+                          className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 text-white border-2 border-black font-black uppercase text-xs hover:bg-blue-700 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-[2px] active:shadow-none"
                         >
-                        <Save className="w-4 h-4" />
-                        Save Payment
+                          <Save className="w-4 h-4" />
+                          Save Payment
                         </button>
                         <button
-                        onClick={handleCancelNewPayment}
-                        className="px-4 py-2 border border-slate-300 text-slate-700 rounded text-sm hover:bg-slate-50"
+                          onClick={handleCancelNewPayment}
+                          className={`flex-1 px-4 py-3 border-2 ${borderMain} ${textSecondary} font-black uppercase text-xs hover:${textPrimary} hover:bg-slate-100`}
                         >
-                        Cancel
+                          Cancel
                         </button>
+                      </div>
                     </div>
-                    </div>
-                )}
+                  )}
 
-                {/* Total Paid */}
-                {paymentsToShow.length > 0 && (
-                    <div className="flex justify-between items-center pt-3 border-t-2 border-slate-300">
-                    <span className="text-sm font-bold text-slate-900">Total Paid</span>
-                    <span className="text-lg font-bold text-slate-900">
-                        {contract.type === 'receivable' ? '+' : '-'}$
-                        {paymentsToShow.reduce((sum, p) => sum + (p.paid_amount || 0), 0).toLocaleString()}
-                    </span>
+                  {/* Total Paid */}
+                  {paymentsToShow.length > 0 && (
+                    <div className={`flex justify-between items-center pt-4 border-t-2 ${borderMain} mt-4`}>
+                      <span className={`text-sm font-black uppercase ${textPrimary}`}>Total Paid</span>
+                      <span className={`text-xl font-black font-mono ${textPrimary}`}>
+                        {contract.type === 'receivable' ? '+' : '-'}${paymentsToShow.reduce((sum, p) => sum + (p.paid_amount || 0), 0).toLocaleString()}
+                      </span>
                     </div>
-                )}
+                  )}
                 </div>
-            </>
+              </>
             )}
           </div>
 
           <div className="grid grid-cols-2 gap-8">
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Issue Date</label>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} mb-1 block`}>Issue Date</label>
               {isEditing ? (
                 <input
                   type="date"
                   value={editedContract.issueDate}
                   onChange={e => setEditedContract({ ...editedContract, issueDate: e.target.value })}
-                  className="text-slate-900 font-medium mt-1 border border-slate-300 rounded px-2 py-1 focus:ring-2 focus:ring-blue-500 outline-none w-full"
+                  className={inputClass}
                 />
               ) : (
-                <div className="text-slate-900 font-medium mt-1">{contract.issueDate}</div>
+                <div className={`text-lg font-bold font-mono ${textPrimary}`}>{contract.issueDate}</div>
               )}
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Complete Date</label>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} mb-1 block`}>Complete Date</label>
               {isEditing ? (
                 <input
                   type="date"
                   value={editedContract.paidDate || ''}
                   onChange={e => setEditedContract({ ...editedContract, paidDate: e.target.value })}
-                  className="text-slate-900 font-medium mt-1 border border-slate-300 rounded px-2 py-1 focus:ring-2 focus:ring-blue-500 outline-none w-full"
+                  className={inputClass}
                 />
               ) : (
-                <div className="text-slate-900 font-medium mt-1">{contract.paidDate || '-'}</div>
+                <div className={`text-lg font-bold font-mono ${textPrimary}`}>{contract.paidDate || '-'}</div>
               )}
             </div>
           </div>
 
           {/* Line Items */}
           <div>
-            <h3 className="text-sm font-bold text-slate-900 mb-3 uppercase tracking-wide">Line Items</h3>
-            <div className="bg-slate-50 rounded-lg p-4 border border-slate-100 space-y-2">
+            <h3 className={`text-sm font-black uppercase ${textPrimary} mb-3 tracking-wide`}>Line Items</h3>
+            <div className={`${bgSub} border-2 ${borderMain} p-4 space-y-2`}>
               {contract.items?.map((item, idx) => (
-                <div key={idx} className="flex justify-between text-sm">
-                  <span className="text-slate-700">{item}</span>
-                  <span className="text-slate-900 font-medium">-</span>
+                <div key={idx} className="flex justify-between items-center text-sm font-bold font-mono uppercase">
+                  <span className={textSecondary}>• {item}</span>
                 </div>
-              )) || <p className="text-slate-400 italic">No specific items listed.</p>}
+              )) || <p className={`text-xs font-mono font-bold ${textSecondary} opacity-50`}>// No specific items listed.</p>}
             </div>
           </div>
 
           {/* Preview / File */}
-          <div className="border border-slate-200 rounded-xl p-4 flex items-center justify-between hover:bg-slate-50 cursor-pointer transition-colors group">
+          <div className={`${bgPanel} border-2 ${borderMain} p-4 flex items-center justify-between hover:bg-[#ccff00] hover:text-black cursor-pointer transition-colors group`}>
             <div className="flex items-center">
-              <div className="w-10 h-10 bg-red-100 text-red-600 rounded-lg flex items-center justify-center mr-4">
-                <FileText className="w-5 h-5" />
+              <div className={`w-12 h-12 border-2 ${borderMain} bg-white text-black flex items-center justify-center mr-4 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] group-hover:shadow-none group-hover:translate-x-[2px] group-hover:translate-y-[2px] transition-all`}>
+                <FileText className="w-6 h-6" />
               </div>
               <div>
-                <div className="font-medium text-slate-900 group-hover:text-blue-600">Original_Contract.pdf</div>
-                <div className="text-xs text-slate-500">Preview Available • 2.4 MB</div>
+                <div className={`font-black uppercase text-sm ${textPrimary} group-hover:text-black`}>Original_Contract.pdf</div>
+                <div className={`text-[10px] font-mono font-bold ${textSecondary} group-hover:text-black`}>PREVIEW AVAILABLE • 2.4 MB</div>
               </div>
             </div>
-            <Download className="w-5 h-5 text-slate-400 group-hover:text-blue-600" />
+            <Download className={`w-6 h-6 ${textSecondary} group-hover:text-black`} />
           </div>
         </div>
 
         {/* Footer Actions */}
-        <div className="p-6 border-t border-slate-100 bg-white flex gap-3 sticky bottom-0">
+        <div className={`p-6 border-t-2 ${borderMain} ${bgSub} flex gap-4 sticky bottom-0 z-20`}>
           {isEditing ? (
             <>
               <button
                 onClick={handleCancel}
-                className="flex items-center gap-2 px-6 py-3 border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl font-medium transition-colors"
+                className={`flex-1 px-6 py-4 border-2 ${borderMain} ${textSecondary} hover:${textPrimary} hover:bg-white font-black uppercase tracking-wider text-sm transition-colors`}
               >
                 Cancel
               </button>
               <button
                 onClick={handleSave}
-                className="flex-1 flex items-center justify-center gap-2 py-3 bg-slate-900 text-white rounded-xl font-medium hover:bg-slate-800 transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 py-4 bg-black text-white border-2 border-black font-black uppercase tracking-wider text-sm hover:bg-[#ccff00] hover:text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
               >
                 <Save className="w-4 h-4" />
                 Save Changes
@@ -817,23 +756,21 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
             <>
               <button
                 onClick={handleEdit}
-                className="flex items-center gap-2 px-6 py-3 border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl font-medium transition-colors"
-                title="Edit Contract"
+                className={`flex items-center justify-center gap-2 px-6 py-4 border-2 ${borderMain} ${textPrimary} hover:bg-white font-black uppercase tracking-wider text-sm transition-colors shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] active:bg-[#ccff00]`}
               >
                 <Edit2 className="w-4 h-4" />
                 Edit
               </button>
               <button
                 onClick={handleDelete}
-                className="flex items-center gap-2 px-6 py-3 border border-red-200 text-red-600 hover:bg-red-50 rounded-xl font-medium transition-colors"
-                title="Delete Contract"
+                className="flex items-center justify-center gap-2 px-6 py-4 border-2 border-red-600 text-red-600 hover:bg-red-600 hover:text-white font-black uppercase tracking-wider text-sm transition-colors shadow-[4px_4px_0px_0px_rgba(220,38,38,1)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px]"
               >
                 <Trash2 className="w-4 h-4" />
                 Delete
               </button>
               <button
                 onClick={onClose}
-                className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-medium hover:bg-blue-700 transition-colors"
+                className="flex-1 py-4 bg-[#ccff00] text-black border-2 border-black font-black uppercase tracking-wider text-sm hover:bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
               >
                 Done
               </button>

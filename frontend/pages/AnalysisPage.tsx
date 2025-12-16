@@ -1,20 +1,20 @@
+
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import { Sparkles, TrendingUp } from 'lucide-react';
+import { Sparkles, TrendingUp, BarChart3, Activity } from 'lucide-react';
 import dayjs from 'dayjs';
 import { HomeChatWidget } from '../components/HomeChatWidget';
+import { Theme } from '../types';
 
 // 引入 Service
-import { 
-  getCashflowStats, 
-  ChartDataPoint, 
-  PeriodSummary, 
-  AnalysisTimeframe 
+import {
+  getCashflowStats,
+  ChartDataPoint,
+  PeriodSummary,
+  AnalysisTimeframe
 } from '../services/analysisChartService';
-
-import { getCashflowInsight } from '../services/cashflowInsightService';
 
 // 扩展类型：我们需要两个分开的字段来画两段线
 interface ProcessedChartDataPoint extends ChartDataPoint {
@@ -22,19 +22,28 @@ interface ProcessedChartDataPoint extends ChartDataPoint {
   netFuture: number | null; // 虚线部分（今天 + 未来）
 }
 
-export const AnalysisPage: React.FC = () => {
+interface AnalysisPageProps {
+  theme?: Theme;
+}
+
+export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) => {
   // --- State Management ---
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
   const [isFullScreen, setIsFullScreen] = useState(false);
-  
+
   const [rawData, setRawData] = useState<ChartDataPoint[]>([]);
   const [summary, setSummary] = useState<PeriodSummary>({ inflow: 0, outflow: 0, net: 0 });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [insightText, setInsightText] = useState<string>('');
-  const [insightLoading, setInsightLoading] = useState(false);
-  const [insightError, setInsightError] = useState<string | null>(null);
+  // Theme Helpers
+  const isDark = theme === 'dark';
+  const bgMain = isDark ? 'bg-[#0a0a0a]' : 'bg-[#f0f0f0]';
+  const bgPanel = isDark ? 'bg-[#111]' : 'bg-white';
+  const borderMain = isDark ? 'border-[#333]' : 'border-black';
+  const textPrimary = isDark ? 'text-white' : 'text-black';
+  const textSecondary = isDark ? 'text-[#888]' : 'text-slate-600';
+  const shadowStyle = isDark ? '' : 'shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]';
 
   // --- Data Fetching ---
   useEffect(() => {
@@ -43,12 +52,12 @@ export const AnalysisPage: React.FC = () => {
       setErrorMsg(null);
       try {
         const response = await getCashflowStats(timeframe);
-        
+
         if (!response) throw new Error("Empty response");
 
         // 兼容处理：确保拿到的是数组
         setRawData(Array.isArray(response.chartData) ? response.chartData : []);
-        
+
         if (response.periodSummary) {
           setSummary(response.periodSummary);
         }
@@ -65,38 +74,19 @@ export const AnalysisPage: React.FC = () => {
     fetchData();
   }, [timeframe]);
 
-  // --- AI Insight Fetching (Backend + Bedrock) ---
-  useEffect(() => {
-    const fetchInsight = async () => {
-      setInsightLoading(true);
-      setInsightError(null);
-      try {
-        const result = await getCashflowInsight(timeframe);
-        setInsightText(result?.text || '');
-      } catch (error: any) {
-        console.error("Failed to fetch cashflow insight", error);
-        setInsightError(error?.message || 'Failed to load AI insight');
-        setInsightText('');
-      } finally {
-        setInsightLoading(false);
-      }
-    };
-    fetchInsight();
-  }, [timeframe]);
-
   // --- Data Processing (修改重点：实线虚线分离) ---
   const chartData = useMemo(() => {
     if (!rawData || !Array.isArray(rawData) || rawData.length === 0) {
-        return [];
+      return [];
     }
 
     const today = dayjs();
-    
+
     return rawData.map(item => {
       if (!item) return null;
-      
+
       const itemDate = dayjs(item.date);
-      
+
       // 逻辑：
       // 1. 过去的时间：只有 Actual 有值
       // 2. 未来的时间：只有 Future 有值
@@ -127,209 +117,237 @@ export const AnalysisPage: React.FC = () => {
   // 修改需求1：根据 timeframe 返回 Weekly/Monthly/Yearly
   const getTimeframeLabel = () => {
     switch (timeframe) {
-      case 'week': return 'Weekly';
-      case 'month': return 'Monthly';
-      case 'year': return 'Yearly';
+      case 'week': return 'WEEKLY';
+      case 'month': return 'MONTHLY';
+      case 'year': return 'YEARLY';
       default: return '';
     }
   };
 
   // 修改需求4：AI Insight 文案通用化，与标签无关
   const getInsightText = () => {
-    if (insightLoading) return "Analyzing financial data...";
-    if (insightError) return "Unable to generate insights due to data error.";
-    if (insightText) return insightText;
-    
+    if (loading) return "ANALYZING FINANCIAL DATA...";
+    if (errorMsg) return "UNABLE TO GENERATE INSIGHTS DUE TO DATA ERROR.";
+
     // 不再使用 "Current Monthly analysis" 这种特定词汇，改用通用描述
-    const trend = summary.net >= 0 ? "positive" : "negative";
-    return `AI Performance Analysis: 
+    const trend = summary.net >= 0 ? "POSITIVE" : "NEGATIVE";
+    return `AI PERFORMANCE ANALYSIS: 
     
-    The latest financial data indicates a ${trend} cash flow trend.
-    • Total Inflows: ${formatCurrency(summary.inflow)}
-    • Total Outflows: ${formatCurrency(summary.outflow)}
-    • Net Cash Position: ${formatCurrency(summary.net)}
+    THE LATEST FINANCIAL DATA INDICATES A ${trend} CASH FLOW TREND.
+    • TOTAL INFLOWS: ${formatCurrency(summary.inflow)}
+    • TOTAL OUTFLOWS: ${formatCurrency(summary.outflow)}
+    • NET CASH POSITION: ${formatCurrency(summary.net)}
     
-    Recommendation: Continue to monitor the gap between inflows and outflows to ensure liquidity.`;
+    RECOMMENDATION: CONTINUE TO MONITOR THE GAP BETWEEN INFLOWS AND OUTFLOWS TO ENSURE LIQUIDITY.`;
   };
 
   return (
-    <div className={`transition-all duration-300 ${isFullScreen ? 'fixed inset-0 z-50 bg-slate-50 flex flex-col' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 h-[calc(100vh-64px)] flex flex-col'}`}>
-      
-      <div className={`flex flex-col lg:flex-row flex-1 min-h-0 ${isFullScreen ? 'h-full p-6 gap-0' : 'gap-6'}`}>
+    <div className={`transition-all duration-300 ${isFullScreen ? 'fixed inset-0 z-50 flex flex-col' : `h-[calc(100vh-80px)] flex flex-col p-4`} ${bgMain} ${textPrimary}`}>
+
+      <div className={`flex flex-col lg:flex-row flex-1 min-h-0 ${isFullScreen ? 'h-full p-6 gap-0 bg-[#0a0a0a]' : 'gap-4'}`}>
 
         {/* Main Chart Area */}
-        <div className={`bg-white flex flex-col overflow-hidden transition-all duration-300
+        <div className={`flex flex-col overflow-hidden transition-all duration-300
             ${isFullScreen
-                ? 'w-[30%] rounded-l-2xl border border-r border-slate-200 shadow-2xl z-10'
-                : 'flex-1 rounded-xl shadow-sm border border-slate-200'
-            }`}>
-          
+            ? `w-[30%] border-r-2 ${borderMain} z-10 ${bgPanel}`
+            : `flex-1 border-2 ${borderMain} ${shadowStyle} ${bgPanel}`
+          }`}>
+
           {/* Header */}
-          <div className="p-6 border-b border-slate-100">
-             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+          <div className={`p-4 border-b-2 ${borderMain}`}>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+              {!isFullScreen && (
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Financial Performance</h2>
-                  {/* <div className="flex items-center gap-3 mt-1">
-                      <span className={`text-2xl font-bold ${summary.net >= 0 ? 'text-slate-900' : 'text-red-600'}`}>
-                        {loading ? '...' : formatCurrency(summary.net)}
-                      </span>
-                      {!loading && !errorMsg && (
-                        <span className={`flex items-center text-sm font-medium px-2 py-0.5 rounded-full border ${summary.net >= 0 ? 'text-green-600 bg-green-50 border-green-100' : 'text-red-600 bg-red-50 border-red-100'}`}>
-                          <TrendingUp className={`w-3 h-3 mr-1 ${summary.net < 0 ? 'rotate-180' : ''}`} />
-                          Net Flow
-                        </span>
-                      )}
-                  </div> */}
+                  <h2 className="text-2xl font-black uppercase tracking-tighter flex items-center gap-2">
+                    <Activity className="w-6 h-6" />
+                    Financial Performance
+                  </h2>
                 </div>
+              )}
 
-                <div className="flex bg-slate-100 p-1 rounded-lg">
-                    {(['week', 'month', 'year'] as const).map((t) => (
-                      <button
-                        key={t}
-                        onClick={() => setTimeframe(t)}
-                        disabled={loading}
-                        className={`px-4 py-1.5 rounded-md text-sm font-medium capitalize transition-all ${timeframe === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                </div>
-             </div>
-          </div>
-
-          {/* AI Insight (Generic Text) */}
-          <div className="bg-slate-50 p-6 border-b border-slate-100 flex-[2] overflow-y-auto">
-             <div className="flex items-start gap-4">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center shrink-0">
-                   <Sparkles className="w-4 h-4 text-white" />
-                </div>
-                <div className="flex-1 min-w-0">
-                   <h4 className="font-semibold text-slate-900 mb-2">AI Performance Insight</h4>
-                   <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-line">
-                     {getInsightText()}
-                   </p>
-                </div>
-             </div>
+              <div className={`flex border-2 ${borderMain} p-1 gap-1 ${isDark ? 'bg-[#222]' : 'bg-slate-100'} ${isFullScreen ? 'w-full justify-center' : ''}`}>
+                {(['week', 'month', 'year'] as const).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setTimeframe(t)}
+                    disabled={loading}
+                    className={`
+                            px-4 py-1.5 text-sm font-black uppercase transition-all
+                            ${timeframe === t
+                        ? `${isDark ? 'bg-[#ccff00] text-black' : 'bg-black text-white'} border-2 border-transparent`
+                        : `text-[#888] hover:text-current border-2 border-transparent hover:border-current`
+                      }
+                        `}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Chart Container */}
-          <div className="flex-[3] flex min-h-[300px] relative"> 
-            
+          <div className="flex-[3.5] flex min-h-0 relative">
+
             {loading && (
-              <div className="absolute inset-0 bg-white/80 z-20 flex items-center justify-center backdrop-blur-sm">
-                <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+              <div className="absolute inset-0 bg-black/50 z-20 flex items-center justify-center backdrop-blur-sm">
+                <div className="w-8 h-8 border-4 border-[#ccff00] border-t-transparent animate-spin"></div>
               </div>
             )}
-            
+
             {errorMsg && (
-               <div className="absolute inset-0 bg-white z-20 flex items-center justify-center text-red-500 text-sm">
-                 {errorMsg}
-               </div>
+              <div className="absolute inset-0 bg-black z-20 flex items-center justify-center text-[#ff3366] font-black uppercase">
+                {errorMsg}
+              </div>
             )}
 
             {/* Left Metrics (修改需求1：动态标签) */}
-            <div className="w-[25%] flex flex-col gap-2 p-2 border-r border-slate-100 bg-slate-50/50">
-              <div className="flex-1 bg-white rounded-xl flex flex-col items-center justify-center p-3 border border-slate-200 shadow-sm">
-                <div className="text-xs font-semibold text-slate-500 mb-1 text-center">
-                   {getTimeframeLabel()} Total Inflows
+            <div className={`w-[25%] flex flex-col gap-0 border-r-2 ${borderMain}`}>
+              <div className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${isDark ? 'bg-[#111]' : 'bg-white'}`}>
+                <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
+                  {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Inflows
                 </div>
-                <div className="text-lg font-bold text-emerald-600 text-center break-all">
-                   {formatCurrency(summary.inflow)}
-                </div>
-              </div>
-              <div className="flex-1 bg-white rounded-xl flex flex-col items-center justify-center p-3 border border-slate-200 shadow-sm">
-                <div className="text-xs font-semibold text-slate-500 mb-1 text-center">
-                   {getTimeframeLabel()} Total Outflows
-                </div>
-                <div className="text-lg font-bold text-rose-600 text-center break-all">
-                   {formatCurrency(summary.outflow)}
+                <div className="text-xl md:text-2xl font-black text-[#10b981] text-center break-all">
+                  {formatCurrency(summary.inflow)}
                 </div>
               </div>
-              <div className="flex-1 bg-white rounded-xl flex flex-col items-center justify-center p-3 border border-slate-200 shadow-sm">
-                <div className="text-xs font-semibold text-slate-500 mb-1 text-center">
-                   {getTimeframeLabel()} Net Flow
+              <div className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${isDark ? 'bg-[#111]' : 'bg-white'}`}>
+                <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
+                  {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Outflows
                 </div>
-                <div className={`text-lg font-bold text-center break-all ${summary.net >= 0 ? 'text-blue-600' : 'text-amber-600'}`}>
+                <div className="text-xl md:text-2xl font-black text-[#ff3366] text-center break-all">
+                  {formatCurrency(summary.outflow)}
+                </div>
+              </div>
+              <div className={`flex-1 flex flex-col items-center justify-center p-3 ${isDark ? 'bg-[#111]' : 'bg-white'}`}>
+                <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
+                  {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Net Flow
+                </div>
+                <div className={`text-xl md:text-2xl font-black text-center break-all ${summary.net >= 0 ? 'text-[#3b82f6]' : 'text-orange-500'}`}>
                   {formatCurrency(summary.net)}
                 </div>
               </div>
             </div>
 
             {/* Right Chart Area */}
-            <div className="w-[75%] p-4 h-full"> 
+            <div className={`w-[75%] p-2 h-full ${bgPanel}`}>
               {chartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorNetActual" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2}/>
-                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                       </linearGradient>
                       <linearGradient id="colorNetFuture" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.1}/>
-                        <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#ccff00" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#ccff00" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? '#333' : '#e2e8f0'} />
+
                     {/* 修改需求3：interval={0} 强制显示所有标签 */}
-                    <XAxis 
-                        dataKey="label" 
-                        axisLine={false} 
-                        tickLine={false} 
-                        tick={{fill: '#64748b', fontSize: 10}} // 字体稍微调小一点防止拥挤
-                        interval={0} 
+                    <XAxis
+                      dataKey="label"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: isDark ? '#888' : '#64748b', fontSize: 10, fontFamily: 'monospace', fontWeight: 'bold' }}
+                      interval={0}
                     />
-                    
-                    <YAxis 
-                        axisLine={false} 
-                        tickLine={false} 
-                        tick={{fill: '#64748b', fontSize: 11}} 
-                        tickFormatter={(val) => `$${val}`} 
+
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: isDark ? '#888' : '#64748b', fontSize: 10, fontFamily: 'monospace', fontWeight: 'bold' }}
+                      tickFormatter={(val) => `$${val}`}
                     />
-                    
-                    <Tooltip 
-                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                        formatter={(value: any, name: any) => [formatCurrency(value), name === 'netActual' ? 'Actual Net Flow' : 'Projected Net Flow']}
+
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || !payload.length) return null;
+
+                        // Find which data is being shown
+                        const dataItem = payload.find(p => p.value !== null);
+                        if (!dataItem) return null;
+
+                        const isProjected = dataItem.dataKey === 'netFuture';
+                        const label = isProjected ? 'PROJECTED NET' : 'ACTUAL NET';
+                        const bgColor = isProjected ? '#000' : '#fff';
+                        const textColor = isProjected ? '#ccff00' : '#3b82f6';
+                        const borderColor = isProjected ? '#ccff00' : '#3b82f6';
+                        const labelColor = isProjected ? '#fff' : '#000';
+
+                        return (
+                          <div style={{
+                            backgroundColor: bgColor,
+                            border: `2px solid ${borderColor}`,
+                            boxShadow: '4px 4px 0px 0px rgba(0,0,0,1)',
+                            padding: '8px 12px',
+                            fontFamily: 'monospace'
+                          }}>
+                            <div style={{ color: labelColor, fontWeight: 'bold', marginBottom: '4px' }}>
+                              {dataItem.payload.label}
+                            </div>
+                            <div style={{ color: textColor, fontWeight: 'bold' }}>
+                              {label} : {formatCurrency(dataItem.value as number)}
+                            </div>
+                          </div>
+                        );
+                      }}
                     />
-                    
+
                     {/* 修改需求2：分开画，不重叠 */}
                     {/* 1. 画虚线部分 (Future) */}
-                    <Area 
-                        type="monotone" 
-                        dataKey="netFuture" 
-                        stroke="#8b5cf6" 
-                        strokeWidth={2} 
-                        strokeDasharray="5 5" // 虚线
-                        fill="url(#colorNetFuture)" 
-                        animationDuration={1000}
+                    <Area
+                      type="monotone"
+                      dataKey="netFuture"
+                      stroke="#ccff00"
+                      strokeWidth={3}
+                      strokeDasharray="5 5" // 虚线
+                      fill="url(#colorNetFuture)"
+                      animationDuration={1000}
                     />
-                    
+
                     {/* 2. 画实线部分 (Actual) */}
-                    <Area 
-                        type="monotone" 
-                        dataKey="netActual" 
-                        stroke="#3b82f6" 
-                        strokeWidth={3} 
-                        fill="url(#colorNetActual)" 
-                        animationDuration={1000}
+                    <Area
+                      type="monotone"
+                      dataKey="netActual"
+                      stroke="#3b82f6"
+                      strokeWidth={3}
+                      fill="url(#colorNetActual)"
+                      animationDuration={1000}
                     />
-                    
+
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-full flex items-center justify-center text-slate-400 text-sm">
+                <div className={`h-full flex items-center justify-center font-mono text-sm uppercase ${textSecondary}`}>
                   {loading ? "" : "No data available"}
                 </div>
               )}
             </div>
 
           </div>
+
+          {/* AI Insight (Generic Text) */}
+          <div className={`p-4 border-t-2 ${borderMain} flex-[1.5] overflow-hidden ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
+            <div className="flex items-start gap-3">
+              <div className={`w-8 h-8 border-2 ${borderMain} flex items-center justify-center shrink-0 ${isDark ? 'bg-[#222] text-[#ccff00]' : 'bg-black text-[#ccff00]'}`}>
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h4 className="font-black uppercase tracking-wider mb-1 text-sm">AI Performance Insight</h4>
+                <p className={`font-mono text-xs font-bold leading-snug whitespace-pre-line ${textSecondary}`}>
+                  {getInsightText()}
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Chat Widget */}
-        <div className={`flex flex-col transition-all duration-300 ${isFullScreen ? 'w-[70%]' : 'w-full lg:w-[320px] shrink-0 h-[600px] lg:h-auto'}`}>
-           <HomeChatWidget isFullScreen={isFullScreen} onToggleFullScreen={() => setIsFullScreen(!isFullScreen)} />
+        <div className={`flex flex-col transition-all duration-300 ${isFullScreen ? 'w-[70%]' : 'w-full lg:w-[350px] shrink-0'}`}>
+          <HomeChatWidget isFullScreen={isFullScreen} onToggleFullScreen={() => setIsFullScreen(!isFullScreen)} theme={theme} />
         </div>
 
       </div>

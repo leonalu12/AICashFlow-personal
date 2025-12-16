@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
-import { ChatBot } from './components/ChatBot';
 import { LandingPage } from './pages/LandingPage';
 import { HomePage } from './pages/HomePage';
 import { CustomerInsightsPage } from './pages/CustomerInsightsPage';
@@ -310,8 +309,6 @@ const App: React.FC = () => {
           />
         )}
       </main>
-
-      <ChatBot />
     </div>
   );
 };
