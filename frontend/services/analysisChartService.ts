@@ -21,6 +21,17 @@ export interface CashflowStatsResponse {
   periodSummary: PeriodSummary;
 }
 
+export interface CashflowInsightResponse {
+  text: string;
+  meta: {
+    orgId: string;
+    timeframe: string;
+    generatedAt: string;
+    mode: 'bedrock' | 'mock';
+    bedrock_error?: string;
+  };
+}
+
 // Service Methods
 export const getCashflowStats = async (
   timeframe: AnalysisTimeframe
@@ -57,6 +68,39 @@ export const getCashflowStats = async (
     return result;
   } catch (error) {
     console.error('Error fetching cashflow stats:', error);
+    throw error;
+  }
+};
+
+export const getCashflowInsight = async (
+  timeframe: AnalysisTimeframe
+): Promise<CashflowInsightResponse> => {
+  try {
+    let url = `${API_BASE_URL}/api/analytics/cashflow/insight`;
+
+    const params = new URLSearchParams();
+    params.append('period', timeframe);
+    url += `?${params.toString()}`;
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      credentials: 'include',
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const result = await response.json();
+    if (result.data) {
+      return result.data;
+    }
+    return result;
+  } catch (error) {
+    console.error('Error fetching cashflow insight:', error);
     throw error;
   }
 };

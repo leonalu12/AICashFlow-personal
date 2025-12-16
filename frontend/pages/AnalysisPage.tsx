@@ -11,9 +11,11 @@ import { Theme } from '../types';
 // 引入 Service
 import {
   getCashflowStats,
+  getCashflowInsight,
   ChartDataPoint,
   PeriodSummary,
-  AnalysisTimeframe
+  AnalysisTimeframe,
+  CashflowInsightResponse
 } from '../services/analysisChartService';
 
 // 扩展类型：我们需要两个分开的字段来画两段线
@@ -35,6 +37,8 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const [summary, setSummary] = useState<PeriodSummary>({ inflow: 0, outflow: 0, net: 0 });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [aiInsight, setAiInsight] = useState<string>('');
+  const [insightLoading, setInsightLoading] = useState(false);
 
   // Theme Helpers
   const isDark = theme === 'dark';
@@ -71,7 +75,23 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
       }
     };
 
+    const fetchInsight = async () => {
+      setInsightLoading(true);
+      try {
+        const response = await getCashflowInsight(timeframe);
+        if (response && response.text) {
+          setAiInsight(response.text);
+        }
+      } catch (error: any) {
+        console.error("Failed to fetch AI insight", error);
+        setAiInsight("Unable to generate AI insights at this time.");
+      } finally {
+        setInsightLoading(false);
+      }
+    };
+
     fetchData();
+    fetchInsight();
   }, [timeframe]);
 
   // --- Data Processing (修改重点：实线虚线分离) ---
@@ -124,21 +144,11 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     }
   };
 
-  // 修改需求4：AI Insight 文案通用化，与标签无关
+  // AI Insight 文案：使用真实 AI 生成的内容
   const getInsightText = () => {
-    if (loading) return "ANALYZING FINANCIAL DATA...";
-    if (errorMsg) return "UNABLE TO GENERATE INSIGHTS DUE TO DATA ERROR.";
-
-    // 不再使用 "Current Monthly analysis" 这种特定词汇，改用通用描述
-    const trend = summary.net >= 0 ? "POSITIVE" : "NEGATIVE";
-    return `AI PERFORMANCE ANALYSIS: 
-    
-    THE LATEST FINANCIAL DATA INDICATES A ${trend} CASH FLOW TREND.
-    • TOTAL INFLOWS: ${formatCurrency(summary.inflow)}
-    • TOTAL OUTFLOWS: ${formatCurrency(summary.outflow)}
-    • NET CASH POSITION: ${formatCurrency(summary.net)}
-    
-    RECOMMENDATION: CONTINUE TO MONITOR THE GAP BETWEEN INFLOWS AND OUTFLOWS TO ENSURE LIQUIDITY.`;
+    if (insightLoading) return "ANALYZING FINANCIAL DATA...";
+    if (aiInsight) return aiInsight;
+    return "No insights available.";
   };
 
   return (
@@ -330,7 +340,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
           </div>
 
           {/* AI Insight (Generic Text) */}
-          <div className={`p-4 border-t-2 ${borderMain} flex-[1.5] overflow-hidden ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
+          <div className={`p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
             <div className="flex items-start gap-3">
               <div className={`w-8 h-8 border-2 ${borderMain} flex items-center justify-center shrink-0 ${isDark ? 'bg-[#222] text-[#ccff00]' : 'bg-black text-[#ccff00]'}`}>
                 <Sparkles className="w-4 h-4" />
