@@ -36,40 +36,107 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
       };
    }, [fileUrl]);
 
-   const processFile = (uploadedFile: File) => {
+
+
+   // const processFile = (uploadedFile: File) => {
+   //    setFile(uploadedFile);
+   //    // Create preview URL
+   //    const url = URL.createObjectURL(uploadedFile);
+   //    setFileUrl(url);
+
+   //    setStep('processing');
+
+   //    // Simulate AI Extraction Delay
+   //    setTimeout(() => {
+   //       setExtractedData({
+   //          clientName: 'New Horizon Logistics',
+   //          contractNumber: `INV-${new Date().getFullYear()}-${Math.floor(Math.random() * 1000)}`,
+   //          amount: 12500,
+   //          dueDate: '2023-12-15',
+   //          issueDate: new Date().toISOString().split('T')[0],
+   //          status: ContractStatus.PENDING,
+   //          items: ['Logistics Consulting Q4', 'Fuel Surcharge Adjustment'],
+   //          type: 'receivable',
+   //          projectId: 'p1',
+   //          payments: [
+   //             { stage_name: '1st Payment', amount: 6250, dueDate: '2023-11-15', paidDate: undefined },
+   //             { stage_name: 'Final Payment', amount: 6250, dueDate: '2023-12-15', paidDate: undefined }
+   //          ]
+   //       });
+   //       setConfidence({
+   //          clientName: 0.95,
+   //          contractNumber: 0.98,
+   //          amount: 0.99,
+   //          dueDate: 0.75, // Low confidence example
+   //       });
+   //       setStep('review');
+   //    }, 2000);
+   // };
+
+   const processFile = async (uploadedFile: File) => {
       setFile(uploadedFile);
-      // Create preview URL
+
       const url = URL.createObjectURL(uploadedFile);
       setFileUrl(url);
 
       setStep('processing');
 
-      // Simulate AI Extraction Delay
-      setTimeout(() => {
-         setExtractedData({
-            clientName: 'New Horizon Logistics',
-            contractNumber: `INV-${new Date().getFullYear()}-${Math.floor(Math.random() * 1000)}`,
-            amount: 12500,
-            dueDate: '2023-12-15',
-            issueDate: new Date().toISOString().split('T')[0],
+      try {
+         const formData = new FormData();
+         // ✅ 必须是 'files'，后端 multer 是 upload.array('files')
+         formData.append('files', uploadedFile);
+
+         const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
+         const resp = await fetch(`${API_BASE}/api/extract`, {
+            method: 'POST',
+            body: formData,
+         });
+
+         if (!resp.ok) {
+            const errText = await resp.text();
+            throw new Error(`Extract failed: ${resp.status} ${errText}`);
+         }
+
+         const json = await resp.json();
+         const extracted = json?.data?.extracted;
+
+         const mapped: Partial<Contract> = {
+            clientName: extracted?.organization_name || extracted?.customer_name || '',
+            contractNumber: extracted?.contract?.contract_number || '',
+            amount: Number(extracted?.contract?.total_amount || 0),
+            issueDate: extracted?.contract?.signed_date || new Date().toISOString().slice(0, 10),
+            dueDate: extracted?.payment_terms?.[0]?.due_date || '',
             status: ContractStatus.PENDING,
-            items: ['Logistics Consulting Q4', 'Fuel Surcharge Adjustment'],
             type: 'receivable',
-            projectId: 'p1',
-            payments: [
-               { amount: 6250, dueDate: '2023-11-15', paidDate: undefined },
-               { amount: 6250, dueDate: '2023-12-15', paidDate: undefined }
-            ]
-         });
+            description: extracted?.description || '',
+            payments: (extracted?.payment_terms || []).map((p: any) => ({
+               stage_name: p.stage_name || '',
+               amount: Number(p.amount || 0),
+               dueDate: p.due_date || '',
+               paidDate: undefined,
+            })),
+         };
+
+         setExtractedData(mapped);
+
+         // 先固定置信度（后面再做真实）
          setConfidence({
-            clientName: 0.95,
-            contractNumber: 0.98,
-            amount: 0.99,
-            dueDate: 0.75, // Low confidence example
+            clientName: 0.9,
+            contractNumber: 0.9,
+            amount: 0.9,
+            dueDate: 0.9,
          });
+
          setStep('review');
-      }, 2000);
+      } catch (e: any) {
+         console.error(e);
+         alert(e?.message || 'Upload/extract failed');
+         setStep('upload');
+      }
    };
+
+
 
    const handleFileDrop = (e: React.DragEvent) => {
       e.preventDefault();
@@ -266,7 +333,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                         <div className={`border-2 ${borderMain} p-3 space-y-2 bg-[rgba(0,0,0,0.02)]`}>
                            {extractedData.payments?.map((payment, idx) => (
                               <div key={idx} className={`flex items-center gap-2 p-2 border-2 ${borderMain} ${bgPanel}`}>
-                                 <div className="flex-1 grid grid-cols-2 gap-2">
+                                 <div className="flex-1 grid grid-cols-3 gap-2">
+
+                                    {/* 
+
                                     <div className="relative">
                                        <div className={`absolute left-2 top-1/2 -translate-y-1/2 ${textSecondary} pointer-events-none text-xs`}>$</div>
                                        <input
@@ -290,7 +360,51 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                        }}
                                        className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain} font-mono font-bold text-xs focus:outline-none`}
                                     />
+                                 </div> */}
+
+                                    {/* stage_name（最左列） */}
+                                    <input
+                                       type="text"
+                                       value={payment.stage_name || ''}
+                                       placeholder="Stage Name"
+                                       onChange={(e) => {
+                                          const newPayments = [...(extractedData.payments || [])];
+                                          newPayments[idx] = { ...payment, stage_name: e.target.value };
+                                          setExtractedData({ ...extractedData, payments: newPayments });
+                                       }}
+                                       className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain} font-mono font-bold text-xs focus:outline-none`}
+                                    />
+
+                                    {/* amount */}
+                                    <div className="relative">
+                                       <div className={`absolute left-2 top-1/2 -translate-y-1/2 ${textSecondary} pointer-events-none text-xs`}>$</div>
+                                       <input
+                                          type="number"
+                                          value={payment.amount}
+                                          onChange={(e) => {
+                                             const newPayments = [...(extractedData.payments || [])];
+                                             newPayments[idx] = { ...payment, amount: Number(e.target.value) };
+                                             setExtractedData({ ...extractedData, payments: newPayments });
+                                          }}
+                                          className={`w-full pl-5 pr-2 py-1 bg-transparent border-b-2 ${borderMain} font-mono font-bold text-xs focus:outline-none`}
+                                       />
+                                    </div>
+
+                                    {/* dueDate */}
+                                    <input
+                                       type="date"
+                                       value={payment.dueDate}
+                                       onChange={(e) => {
+                                          const newPayments = [...(extractedData.payments || [])];
+                                          newPayments[idx] = { ...payment, dueDate: e.target.value };
+                                          setExtractedData({ ...extractedData, payments: newPayments });
+                                       }}
+                                       className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain} font-mono font-bold text-xs focus:outline-none`}
+                                    />
                                  </div>
+
+
+
                                  <button
                                     onClick={() => {
                                        const newPayments = extractedData.payments?.filter((_, i) => i !== idx);
@@ -304,7 +418,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                            ))}
                            <button
                               onClick={() => {
-                                 const newPayments = [...(extractedData.payments || []), { amount: 0, dueDate: '', paidDate: undefined }];
+                                 const newPayments = [
+                                    ...(extractedData.payments || []),
+                                    { stage_name: '', amount: 0, dueDate: '', paidDate: undefined }
+                                 ];
                                  setExtractedData({ ...extractedData, payments: newPayments });
                               }}
                               className={`text-xs font-black uppercase hover:text-[#ccff00] flex items-center mt-2 pl-1 ${textPrimary}`}
@@ -314,7 +431,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                         </div>
                      </div>
 
-                     <div className={`border-t-2 ${borderMain} pt-4 border-dashed`}>
+                     {/* <div className={`border-t-2 ${borderMain} pt-4 border-dashed`}>
                         <h4 className={`text-xs font-black ${textSecondary} uppercase tracking-widest mb-3`}>Line Items</h4>
                         <div className={`border-2 ${borderMain} p-3 space-y-2 bg-[rgba(0,0,0,0.02)]`}>
                            {extractedData.items?.map((item, idx) => (
@@ -336,7 +453,38 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                               <Plus className="w-3 h-3 mr-1" /> Add Item
                            </button>
                         </div>
+                     </div> */}
+
+                     {/* ================== Payment Description ================== */}
+                     <div className="mt-6">
+                        <div className="text-xs font-bold tracking-widest mb-2 text-gray-500">
+                           DESCRIPTION
+                        </div>
+
+                        <div className="border rounded-md p-4 bg-gray-50">
+                           <div className="flex items-start gap-2">
+                              {/* 绿色小方块 */}
+                              <div className="w-2 h-2 mt-2 bg-lime-400 flex-shrink-0" />
+
+                              {/* 文本框 */}
+                              <textarea
+                                 rows={4}
+                                 placeholder="Describe payment terms here..."
+                                 value={extractedData.description || ''}
+                                 onChange={(e) => {
+                                    setExtractedData({
+                                       ...extractedData,
+                                       description: e.target.value
+                                    });
+                                 }}
+                                 className="w-full bg-transparent text-xs leading-relaxed font-mono text-gray-700 focus:outline-none resize-none"
+                              />
+
+
+                           </div>
+                        </div>
                      </div>
+
                   </div>
                </div>
             </div>

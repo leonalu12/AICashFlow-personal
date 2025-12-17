@@ -92,6 +92,7 @@ export interface Contract {
   payments?: PaymentTerm[]; // Full payment terms with all fields
   // Legacy support for old format
   payment_terms?: PaymentTerm[];
+  description?: string; // ✅ 对应后端 extracted.description  cancancan
 }
 
 export interface Project {

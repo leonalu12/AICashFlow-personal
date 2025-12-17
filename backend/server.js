@@ -6,6 +6,8 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const compression = require('compression');
 
+
+
 // Import Supabase configuration
 const { supabase } = require('./config/supabase.js');
 
@@ -17,6 +19,7 @@ const contractRoutes = require('./routes/contract.routes');
 const cashflowRoutes = require('./routes/analytics/cashflow');
 const customersRoutes = require('./routes/customers.routes');
 const projectsRoutes = require('./routes/projects.routes');
+const extractRoutes = require('./routes/extract.routes');
 
 
 // Import error middleware
@@ -72,6 +75,7 @@ app.use('/api/contract', contractRoutes);
 app.use('/api/analytics/cashflow', cashflowRoutes);
 app.use('/api/customers', customersRoutes);
 app.use('/api/projects', projectsRoutes);
+app.use('/api/extract', extractRoutes);
 
 // 404 handler for unknown routes
 app.use(notFound);

@@ -23,10 +23,29 @@ async function runTest() {
     mimetype: 'application/pdf'
   };
 
+  //   try {
+  //     const result = await extractContract([fileObject]);
+
+  //     console.log('\n🎉 AI  has been sucessfully extracted！return JSON：\n');
+  //     console.dir(result, { depth: 10 });
+  //   } catch (err) {
+  //     console.error('failed test：', err);
+  //   }
+  // }
   try {
     const result = await extractContract([fileObject]);
 
-    console.log('\n🎉 AI  has been sucessfully extracted！return JSON：\n');
+    console.log('\n✅ Uploaded files:');
+    if (Array.isArray(result.uploaded_files)) {
+      for (const f of result.uploaded_files) {
+        console.log(`- s3_key: ${f.s3_key}`);
+        console.log(`  original_name: ${f.original_name}`);
+      }
+    } else {
+      console.log('(no uploaded_files returned)');
+    }
+
+    console.log('\n🎉 AI has been sucessfully extracted！return JSON：\n');
     console.dir(result, { depth: 10 });
   } catch (err) {
     console.error('failed test：', err);

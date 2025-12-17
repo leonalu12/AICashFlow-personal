@@ -1,13 +1,14 @@
+const { uploadBufferToS3 } = require('./s3service');
 // 引入 AWS SDK 和其他依赖
 const {
   BedrockRuntimeClient,
   ConverseCommand
 } = require('@aws-sdk/client-bedrock-runtime');
 
-const {
-  S3Client,
-  PutObjectCommand
-} = require('@aws-sdk/client-s3');
+// const {
+//   S3Client,
+//   PutObjectCommand
+// } = require('@aws-sdk/client-s3');
 
 const path = require('path');
 const fs = require('fs');
@@ -21,9 +22,9 @@ const bedrockClient = new BedrockRuntimeClient({
   region: process.env.AWS_REGION
 });
 
-const s3Client = new S3Client({
-  region: process.env.AWS_REGION
-});
+// const s3Client = new S3Client({
+//   region: process.env.AWS_REGION
+// });
 
 
 // main function：AI 合同提取
@@ -46,23 +47,35 @@ async function extractContract(files, options = {}) {
 
   // 2. 构造 Claude Vision content blocks
   const contentBlocks = [];
+  const uploaded_files = [];
 
   for (const file of files) {
     const { buffer, mimetype, originalname } = file;
 
     // 上传文件到 S3
-    const key = `contracts/${Date.now()}-${originalname}`;
+    // const key = `contracts/${Date.now()}-${originalname}`;
 
-    await s3Client.send(
-      new PutObjectCommand({
-        Bucket: process.env.S3_BUCKET_NAME,
-        Key: key,
-        Body: buffer,
-        ContentType: mimetype
-      })
-    );
+    // await s3Client.send(
+    //   new PutObjectCommand({
+    //     Bucket: process.env.S3_BUCKET_NAME,
+    //     Key: key,
+    //     Body: buffer,
+    //     ContentType: mimetype
+    //   })
+    // );
 
-    console.log(`⬆ 已上传 S3: ${key}`);
+    // console.log(`⬆ 已上传 S3: ${key}`);
+    const { s3_key, original_name } = await uploadBufferToS3({
+      buffer,
+      mimetype,
+      originalname,
+      keyPrefix: 'contracts'
+    });
+
+    console.log(`⬆ 已上传 S3: ${s3_key}`); //你要存 DB 的就是s3_key
+
+    uploaded_files.push({ s3_key, original_name });
+
 
     // 识别 pdf / 图片
 
@@ -125,7 +138,11 @@ async function extractContract(files, options = {}) {
   console.log('Claude return：', text);
 
   try {
-    return JSON.parse(text);
+    const extracted = JSON.parse(text);
+    return {
+      uploaded_files,     // ✅ 包含 s3_key & original_name
+      extracted           // ✅ Claude 的 JSON
+    };
   } catch (err) {
     console.error('❌ JSON.parse failed:', err);
     throw new Error('AI returned content is not legal JSON');
