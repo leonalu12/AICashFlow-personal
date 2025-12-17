@@ -11,12 +11,11 @@ import { Theme } from '../types';
 // 引入 Service
 import {
   getCashflowStats,
-  getCashflowInsight,
   ChartDataPoint,
   PeriodSummary,
   AnalysisTimeframe,
-  CashflowInsightResponse
 } from '../services/analysisChartService';
+import { getCashflowMonthlyInsight, CashflowInsightResponse } from '../services/cashflowInsightService';
 
 // 扩展类型：我们需要两个分开的字段来画两段线
 interface ProcessedChartDataPoint extends ChartDataPoint {
@@ -38,7 +37,24 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiInsight, setAiInsight] = useState<string>('');
+
+  // AI Insight（独立于图表接口，避免互相阻塞）
   const [insightLoading, setInsightLoading] = useState(false);
+  const [insightError, setInsightError] = useState<string | null>(null);
+  const insightStorageKey = useMemo(() => {
+    // 按“当月”缓存，避免切换 week/year 时覆盖；下个月会自然生成新 key
+    return `aicashflow:cashflowInsight:month:${dayjs().format('YYYY-MM')}`;
+  }, []);
+  const insightCooldownKey = `${insightStorageKey}:cooldownUntil`;
+
+  const [insight, setInsight] = useState<CashflowInsightResponse | null>(() => {
+    try {
+      const raw = localStorage.getItem(insightStorageKey);
+      return raw ? (JSON.parse(raw) as CashflowInsightResponse) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Theme Helpers
   const isDark = theme === 'dark';
@@ -75,24 +91,64 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
       }
     };
 
-    const fetchInsight = async () => {
-      setInsightLoading(true);
+    fetchData();
+  }, [timeframe]);
+
+  const fetchMonthlyInsight = async () => {
+    setInsightLoading(true);
+    setInsightError(null);
+    try {
       try {
-        const response = await getCashflowInsight(timeframe);
-        if (response && response.text) {
-          setAiInsight(response.text);
+        const cooldownUntilRaw = localStorage.getItem(insightCooldownKey);
+        const cooldownUntil = cooldownUntilRaw ? Number(cooldownUntilRaw) : 0;
+        if (cooldownUntil && Date.now() < cooldownUntil) {
+          throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
         }
-      } catch (error: any) {
-        console.error("Failed to fetch AI insight", error);
-        setAiInsight("Unable to generate AI insights at this time.");
-      } finally {
-        setInsightLoading(false);
+      } catch {
+        // ignore storage parse errors
+      }
+      const data = await getCashflowMonthlyInsight({ strict: true });
+      setInsight(data);
+      try {
+        localStorage.setItem(insightStorageKey, JSON.stringify(data));
+        localStorage.removeItem(insightCooldownKey);
+      } catch {
+        // ignore storage issues
+      }
+    } catch (error: any) {
+      console.error('Failed to fetch cashflow monthly insight', error);
+      // 不清空已有 insight，避免 UI 回退到“假分析”
+      const msg = error?.message || 'Failed to load AI insights';
+      setInsightError(msg);
+      try {
+        const status = Number(error?.status || 0);
+        if (status === 429) {
+          localStorage.setItem(insightCooldownKey, String(Date.now() + 2 * 60 * 1000));
+        }
+      } catch {
+        // ignore
+      }
+    } finally {
+      setInsightLoading(false);
+    }
+  };
+
+  // 只在页面首次加载时生成“月分析”，切换 week/month/year 不影响 AI Performance Insight
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      // 如果已经有缓存，就不阻塞 UI；后台也可以按需刷新（这里默认不刷新，保持稳定）
+      if (!insight) {
+        await fetchMonthlyInsight();
       }
     };
-
-    fetchData();
-    fetchInsight();
-  }, [timeframe]);
+    run();
+    return () => {
+      cancelled = true;
+      void cancelled;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // --- Data Processing (修改重点：实线虚线分离) ---
   const chartData = useMemo(() => {
@@ -144,11 +200,13 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     }
   };
 
-  // AI Insight 文案：使用真实 AI 生成的内容
+  // AI Insight：只展示“真实 AI 月分析”；失败时提示重试，但保留上次成功结果（不回退前端假分析）
   const getInsightText = () => {
-    if (insightLoading) return "ANALYZING FINANCIAL DATA...";
-    if (aiInsight) return aiInsight;
-    return "No insights available.";
+    if (insightLoading) return 'ANALYZING FINANCIAL DATA...';
+    if (insight?.text) return insight.text;
+
+    if (insightError) return 'UNABLE TO GENERATE AI INSIGHTS RIGHT NOW. PLEASE TRY AGAIN.';
+    return 'AI INSIGHTS NOT AVAILABLE YET.';
   };
 
   return (
@@ -347,6 +405,25 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
               </div>
               <div className="flex-1 min-w-0">
                 <h4 className="font-black uppercase tracking-wider mb-1 text-sm">AI Performance Insight</h4>
+                {insight?.meta && (
+                  <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>
+                    {insight.meta.mode === 'bedrock' ? 'MODEL: BEDROCK' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                  </div>
+                )}
+                {insightError && (
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className={`font-mono text-[10px] uppercase ${isDark ? 'text-[#ff3366]' : 'text-red-600'}`}>
+                      {insightError}
+                    </span>
+                    <button
+                      onClick={() => fetchMonthlyInsight()}
+                      disabled={insightLoading}
+                      className={`px-2 py-0.5 text-[10px] font-black uppercase border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors`}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
                 <p className={`font-mono text-xs font-bold leading-snug whitespace-pre-line ${textSecondary}`}>
                   {getInsightText()}
                 </p>

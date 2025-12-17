@@ -7,6 +7,11 @@ const { getCashflowStats } = require('../cashflowDashboard');
 const { bedrockConverseText } = require('./bedrockText');
 const { buildCashflowInsightPrompt } = require('./cashflowInsightPrompt');
 
+// month+strict 的结果缓存 & 并发去重（降低 Bedrock 频控概率，保证“生成后稳定”）
+const monthInsightCache = new Map(); // key -> { value, expiresAt }
+const monthInsightInflight = new Map(); // key -> Promise
+const monthPromptCache = new Map(); // key -> { value, expiresAt } 仅用于 dev/debug
+
 function toNumber(x) {
   if (x == null) return 0;
   const n = typeof x === 'number' ? x : parseFloat(String(x));
@@ -231,24 +236,7 @@ function pickTop(payments, n) {
     }));
 }
 
-function mockInsightText({ timeframeLabel, summary, org, overdueCount, overdueAmount, upcomingCount, upcomingAmount }) {
-  const trend = summary.net >= 0 ? 'positive' : 'negative';
-  const liquidity = org.baseCashBalance - org.minSafeBalance;
-  return [
-    `AI Performance Analysis (${timeframeLabel})`,
-    `- Net cash flow is ${trend}: inflow ${summary.inflow.toFixed(0)}, outflow ${summary.outflow.toFixed(0)}, net ${summary.net.toFixed(0)}.`,
-    `- Overdue items: ${overdueCount} (total ${overdueAmount.toFixed(0)}).`,
-    `- Upcoming due within period: ${upcomingCount} (total ${upcomingAmount.toFixed(0)}).`,
-    `- Cash buffer vs min safe balance: ${(liquidity).toFixed(0)}.`,
-    '',
-    'Action Plan:',
-    '- Chase top overdue receivables first; agree a payment date.',
-    '- Review upcoming payables and reschedule non-critical ones if needed.',
-    '- Track large payments (top 5) daily to avoid liquidity surprises.'
-  ].join('\n');
-}
-
-async function getCashflowInsight({ orgId, timeframe }) {
+async function computeInsightInputs({ orgId, timeframe }) {
   const { start, end, label: timeframeLabel } = getDateRange(timeframe);
   const startDate = start.format('YYYY-MM-DD');
   const endDate = end.format('YYYY-MM-DD');
@@ -312,31 +300,68 @@ async function getCashflowInsight({ orgId, timeframe }) {
     top_paid_in_period: pickTop(payments.paidInPeriod, 5)
   };
 
-  // 4) Mock / 无模型：返回规则化文案（保证功能可用）
-  // 注意：Insight 不依赖合同提取的 BEDROCK_MODEL_ID；这里仅在显式开启 MOCK 时走 mock
-  if (process.env.MOCK_INSIGHT === 'true') {
-    return {
-      text: mockInsightText({
-        timeframeLabel,
-        summary,
-        org,
-        overdueCount: metrics.open_overdue.count,
-        overdueAmount: metrics.open_overdue.total_outstanding_amount,
-        upcomingCount: metrics.upcoming_due.count,
-        upcomingAmount: metrics.upcoming_due.total_outstanding_amount
-      }),
-      meta: {
-        orgId,
-        timeframe,
-        generatedAt: new Date().toISOString(),
-        mode: 'mock'
-      }
-    };
+  return {
+    timeframeLabel,
+    dateRange: { startDate, endDate, today },
+    metrics,
+    lists,
+    // 有些地方还需要这些
+    summary,
+    org,
+    startDate,
+    endDate
+  };
+}
+
+async function getCashflowInsightPrompt({ orgId, timeframe }) {
+  const { timeframeLabel, dateRange, metrics, lists, startDate, endDate } = await computeInsightInputs({ orgId, timeframe });
+  const prompt = buildCashflowInsightPrompt({
+    timeframe: timeframeLabel,
+    dateRange,
+    metrics,
+    lists
+  });
+
+  // dev/debug：缓存到当月结束（避免频繁请求导致 DB 压力）
+  if (timeframe === 'month') {
+    const cacheKey = `${orgId}:month:${startDate}`;
+    monthPromptCache.set(cacheKey, { value: prompt, expiresAt: dayjs(endDate).endOf('day').valueOf() });
   }
+
+  return {
+    prompt,
+    meta: {
+      orgId,
+      timeframe,
+      generatedAt: new Date().toISOString()
+    }
+  };
+}
+
+function normalizeBedrockError(err) {
+  const msg = err?.message ? String(err.message) : String(err);
+  const e = new Error(msg);
+  if (/too many requests/i.test(msg)) {
+    e.code = 'BEDROCK_RATE_LIMIT';
+    e.statusCode = 429;
+  } else {
+    e.code = 'BEDROCK_FAILED';
+    e.statusCode = 503;
+  }
+  return e;
+}
+
+async function generateBedrockInsight({ orgId, timeframe }) {
+  const {
+    timeframeLabel,
+    metrics,
+    lists,
+    dateRange
+  } = await computeInsightInputs({ orgId, timeframe });
 
   const prompt = buildCashflowInsightPrompt({
     timeframe: timeframeLabel,
-    dateRange: { startDate, endDate, today },
+    dateRange,
     metrics,
     lists
   });
@@ -358,31 +383,48 @@ async function getCashflowInsight({ orgId, timeframe }) {
       }
     };
   } catch (err) {
-    // Bedrock 失败时降级到 mock 文案，避免前端崩
-    const fallback = mockInsightText({
-      timeframeLabel,
-      summary,
-      org,
-      overdueCount: metrics.open_overdue.count,
-      overdueAmount: metrics.open_overdue.total_outstanding_amount,
-      upcomingCount: metrics.upcoming_due.count,
-      upcomingAmount: metrics.upcoming_due.total_outstanding_amount
-    });
-
-    return {
-      text: fallback,
-      meta: {
-        orgId,
-        timeframe,
-        generatedAt: new Date().toISOString(),
-        mode: 'mock',
-        bedrock_error: err?.message ? String(err.message) : String(err)
-      }
-    };
+    throw normalizeBedrockError(err);
   }
 }
 
+async function getCashflowInsight({ orgId, timeframe }) {
+  const { start, end } = getDateRange(timeframe);
+  const startDate = start.format('YYYY-MM-DD');
+  const endDate = end.format('YYYY-MM-DD');
+
+  // month：优先返回缓存/复用并发请求，避免多次击穿模型
+  if (timeframe === 'month') {
+    const cacheKey = `${orgId}:month:${startDate}`;
+    const cached = monthInsightCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+    const inflight = monthInsightInflight.get(cacheKey);
+    if (inflight) {
+      return await inflight;
+    }
+
+    const promise = (async () => {
+      try {
+        const result = await generateBedrockInsight({ orgId, timeframe });
+        const expiresAt = dayjs(endDate).endOf('day').valueOf(); // 本月内稳定复用
+        monthInsightCache.set(cacheKey, { value: result, expiresAt });
+        return result;
+      } finally {
+        monthInsightInflight.delete(cacheKey);
+      }
+    })();
+
+    monthInsightInflight.set(cacheKey, promise);
+    return await promise;
+  }
+
+  // 其他 timeframe：不做缓存，但仍只走真实模型
+  return await generateBedrockInsight({ orgId, timeframe });
+}
+
 module.exports = {
-  getCashflowInsight
+  getCashflowInsight,
+  getCashflowInsightPrompt
 };
 

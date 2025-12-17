@@ -24,7 +24,7 @@ Rules:
 - Be specific, reference numbers from the input.
 - If data is insufficient, state assumptions clearly.
 - Keep it short: 6-10 bullet points max.
-- Include 1 short "Action Plan" section (3 bullets).
+- Include 1 short "Action Plan" section (4 bullets).
 
 Timeframe: ${timeframe}
 Date range: ${startDate} to ${endDate}

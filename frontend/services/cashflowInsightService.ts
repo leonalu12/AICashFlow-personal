@@ -1,6 +1,7 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
-export type AnalysisTimeframe = 'week' | 'month' | 'year';
+// 复用分析页的 timeframe 类型，避免出现两套定义导致类型不一致
+import type { AnalysisTimeframe } from './analysisChartService';
 
 export interface CashflowInsightResponse {
   text: string;
@@ -13,11 +14,13 @@ export interface CashflowInsightResponse {
 }
 
 export const getCashflowInsight = async (
-  timeframe: AnalysisTimeframe
+  timeframe: AnalysisTimeframe,
+  options?: { strict?: boolean }
 ): Promise<CashflowInsightResponse> => {
   let url = `${API_BASE_URL}/api/analytics/cashflow/insight`;
   const params = new URLSearchParams();
   params.append('period', timeframe);
+  if (options?.strict) params.append('strict', 'true');
   url += `?${params.toString()}`;
 
   const response = await fetch(url, {
@@ -29,10 +32,25 @@ export const getCashflowInsight = async (
   });
 
   if (!response.ok) {
-    throw new Error(`HTTP error! status: ${response.status}`);
+    let body: any = null;
+    try {
+      body = await response.json();
+    } catch {
+      // ignore
+    }
+    const err: any = new Error(body?.error || body?.message || `HTTP error! status: ${response.status}`);
+    err.status = response.status;
+    err.code = body?.code;
+    throw err;
   }
   const result = await response.json();
   if (result?.data) return result.data;
   return result;
+};
+
+export const getCashflowMonthlyInsight = async (
+  options?: { strict?: boolean }
+): Promise<CashflowInsightResponse> => {
+  return getCashflowInsight('month', options);
 };
 
