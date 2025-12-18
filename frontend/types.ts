@@ -79,20 +79,28 @@ export interface Contract {
   id: string;
   customerId: string;
   projectId?: string; // Link to Project
+
   clientName: string;
   contractNumber: string;
+
   amount: number;
   dueDate: string;
   issueDate: string;
   status: ContractStatus;
   paidDate?: string;
+
   items?: string[]; // Description of items
   archived?: boolean;
-  type: 'payable' | 'receivable'; // New field to distinguish money in vs out
+  type: 'payable' | 'receivable'; // money in vs out
+
   payments?: PaymentTerm[]; // Full payment terms with all fields
   // Legacy support for old format
   payment_terms?: PaymentTerm[];
-  description?: string; // ✅ 对应后端 extracted.description  cancancan
+
+  // ✅ 新增的三个字段（前端命名）
+  s3Key?: string | null;                // 对应后端 contracts.s3_key
+  paymentTermsSummary?: string | null;  // 对应后端 contracts.payment_terms_summary
+  purchaseOrderNumber?: string | null;  // 对应后端 contracts.purchase_order_number
 }
 
 export interface Project {

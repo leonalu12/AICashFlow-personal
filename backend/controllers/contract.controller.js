@@ -1,3 +1,36 @@
+function mapContractRow(row) {
+  return {
+    id: row.id,
+    contractNumber: row.contract_number,
+    title: row.title,
+
+    direction: row.direction,
+    cashflowType: row.cashflow_type,
+
+    totalAmount: row.total_amount,
+    totalPaid: row.total_paid,
+
+    customerId: row.customer_id,
+    projectId: row.project_id,
+
+    signedDate: row.signed_date,
+    expirationDate: row.expiration_date,
+
+    contractUrl: row.contract_url,
+
+    s3Key: row.s3_key,
+    paymentTermsSummary: row.payment_terms_summary,
+    purchaseOrderNumber: row.purchase_order_number,
+
+    paymentPolicyId: row.payment_policy_id,
+    organizationId: row.organization_id,
+
+    status: row.status,
+    createdAt: row.created_at,
+    updateTime: row.update_time,
+  };
+}
+
 // 1. 引入 supabase
 const { supabase } = require('../config/supabase');
 
@@ -87,9 +120,14 @@ const createContract = async (req, res) => {
       signedDate,
       expirationDate,
       contractUrl,
+      // 新增：
+      s3Key,
+      paymentTermsSummary,
+      purchaseOrderNumber,
       paymentPolicyId,
       organizationId,
     } = req.body;
+
 
     const { orgId } = req.auth;
 
@@ -130,6 +168,10 @@ const createContract = async (req, res) => {
           expiration_date: expirationDate || null,
           contract_url: contractUrl || null,
 
+          s3_key: s3Key || null,                         // ✅ 新增
+          payment_terms_summary: paymentTermsSummary || null, // ✅ 新增
+          purchase_order_number: purchaseOrderNumber || null, // ✅ 新增
+
           payment_policy_id: paymentPolicyId || null,
           organization_id: orgId, // 以后可以从 token 里解析
 
@@ -169,6 +211,9 @@ const updateContract = async (req, res) => {
       signedDate,
       expirationDate,
       contractUrl,
+      s3Key,
+      paymentTermsSummary,
+      purchaseOrderNumber,
       paymentPolicyId,
       organizationId,
       status,
@@ -199,6 +244,9 @@ const updateContract = async (req, res) => {
     if (signedDate !== undefined) updatePayload.signed_date = signedDate || null;
     if (expirationDate !== undefined) updatePayload.expiration_date = expirationDate || null;
     if (contractUrl !== undefined) updatePayload.contract_url = contractUrl || null;
+    if (s3Key !== undefined) updatePayload.s3_key = s3Key || null;                             // ✅ 新增
+    if (paymentTermsSummary !== undefined) updatePayload.payment_terms_summary = paymentTermsSummary || null; // ✅ 新增
+    if (purchaseOrderNumber !== undefined) updatePayload.purchase_order_number = purchaseOrderNumber || null; // ✅ 新增
     if (paymentPolicyId !== undefined) updatePayload.payment_policy_id = paymentPolicyId || null;
     if (status !== undefined) updatePayload.status = status;
 

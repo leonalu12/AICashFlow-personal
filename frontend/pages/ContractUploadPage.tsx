@@ -109,7 +109,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
             dueDate: extracted?.payment_terms?.[0]?.due_date || '',
             status: ContractStatus.PENDING,
             type: 'receivable',
-            description: extracted?.description || '',
+            // ✅ 新字段：付款条款摘要
+            paymentTermsSummary: extracted?.description || '',
+            // ✅ 如果后端的 extract 以后把 s3_key 回传给你，就可以在这里一起塞进去
+            // s3Key: extracted?.s3_key || undefined,
             payments: (extracted?.payment_terms || []).map((p: any) => ({
                stage_name: p.stage_name || '',
                amount: Number(p.amount || 0),
@@ -117,6 +120,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                paidDate: undefined,
             })),
          };
+
 
          setExtractedData(mapped);
 
@@ -455,10 +459,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                         </div>
                      </div> */}
 
-                     {/* ================== Payment Description ================== */}
+                     {/* ================== Payment Terms Summary ================== */}
                      <div className="mt-6">
                         <div className="text-xs font-bold tracking-widest mb-2 text-gray-500">
-                           DESCRIPTION
+                           PAYMENT TERMS SUMMARY
                         </div>
 
                         <div className="border rounded-md p-4 bg-gray-50">
@@ -468,21 +472,20 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
                               {/* 文本框 */}
                               <textarea
-                                 rows={4}
-                                 placeholder="Describe payment terms here..."
-                                 value={extractedData.description || ''}
-                                 onChange={(e) => {
-                                    setExtractedData({
-                                       ...extractedData,
-                                       description: e.target.value
-                                    });
-                                 }}
-                                 className="w-full bg-transparent text-xs leading-relaxed font-mono text-gray-700 focus:outline-none resize-none"
+                              rows={4}
+                              placeholder="Describe payment terms here."
+                              value={extractedData?.paymentTermsSummary || ''}
+                              onChange={(e) => {
+                                 setExtractedData({
+                                    ...(extractedData || {}),
+                                    paymentTermsSummary: e.target.value,
+                                 });
+                              }}
+                              className="w-full bg-transparent text-xs leading-relaxed font-mono text-gray-700 focus:outline-none resize-none"
                               />
-
-
                            </div>
                         </div>
+
                      </div>
 
                   </div>

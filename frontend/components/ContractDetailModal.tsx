@@ -106,6 +106,8 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
       signedDate: editedContract.issueDate || null,
       expirationDate: editedContract.dueDate || null,
       // 暂时不动 direction / cashflowType / status / customerId 等
+      paymentTermsSummary: editedContract.paymentTermsSummary || null,   // ✅ 新增
+      purchaseOrderNumber: editedContract.purchaseOrderNumber || null,   // ✅ 新增
     };
 
     const res = await fetch(`/api/contract/${contract.id}`, {
@@ -449,6 +451,59 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                   {contract.dueDate}
                   {contract.status === ContractStatus.OVERDUE && <AlertCircle className="w-5 h-5 ml-2" />}
                 </span>
+              )}
+            </div>
+          </div>
+
+          {/* Contract-level info: PO & Payment Terms Summary */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Purchase Order Number */}
+            <div className={`p-4 ${bgSub} border-2 ${borderMain} shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`}>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-2`}>
+                Purchase Order #
+              </label>
+              {isEditing ? (
+                <input
+                  type="text"
+                  value={editedContract.purchaseOrderNumber || ''}
+                  onChange={e =>
+                    setEditedContract({
+                      ...editedContract,
+                      purchaseOrderNumber: e.target.value,
+                    })
+                  }
+                  className={inputClass}
+                  placeholder="Optional – link to PO if any"
+                />
+              ) : (
+                <span className={`text-sm font-mono font-bold ${textPrimary}`}>
+                  {contract.purchaseOrderNumber || '—'}
+                </span>
+              )}
+            </div>
+
+            {/* Payment Terms Summary */}
+            <div className={`p-4 ${bgSub} border-2 ${borderMain} shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`}>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-2`}>
+                Payment Terms Summary
+              </label>
+              {isEditing ? (
+                <textarea
+                  rows={3}
+                  value={editedContract.paymentTermsSummary || ''}
+                  onChange={e =>
+                    setEditedContract({
+                      ...editedContract,
+                      paymentTermsSummary: e.target.value,
+                    })
+                  }
+                  className={`${inputClass} h-auto`}
+                  placeholder="Short note of how this contract is supposed to be paid."
+                />
+              ) : (
+                <p className={`text-xs font-mono font-bold whitespace-pre-line ${textPrimary}`}>
+                  {contract.paymentTermsSummary || '—'}
+                </p>
               )}
             </div>
           </div>
