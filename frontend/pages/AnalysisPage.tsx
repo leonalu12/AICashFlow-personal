@@ -16,6 +16,7 @@ import {
   AnalysisTimeframe,
 } from '../services/analysisChartService';
 import { getCashflowMonthlyInsight, CashflowInsightResponse } from '../services/cashflowInsightService';
+import { sendCashflowChat, ChatMessage } from '../services/chatService';
 
 // 扩展类型：我们需要两个分开的字段来画两段线
 interface ProcessedChartDataPoint extends ChartDataPoint {
@@ -55,6 +56,11 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
       return null;
     }
   });
+
+  // Chat Widget State
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
 
   // Theme Helpers
   const isDark = theme === 'dark';
@@ -163,10 +169,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
 
       const itemDate = dayjs(item.date);
 
-      // 逻辑：
-      // 1. 过去的时间：只有 Actual 有值
-      // 2. 未来的时间：只有 Future 有值
-      // 3. 今天：Actual 和 Future 都有值 (为了让两条线在"今天"这个点连接起来)
       const isPast = itemDate.isBefore(today, 'day');
       const isFuture = itemDate.isAfter(today, 'day');
       const isToday = itemDate.isSame(today, 'day');
@@ -190,7 +192,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     }).format(val || 0);
   };
 
-  // 修改需求1：根据 timeframe 返回 Weekly/Monthly/Yearly
+  // 根据 timeframe 返回 Weekly/Monthly/Yearly
   const getTimeframeLabel = () => {
     switch (timeframe) {
       case 'week': return 'WEEKLY';
@@ -208,6 +210,37 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     if (insightError) return 'UNABLE TO GENERATE AI INSIGHTS RIGHT NOW. PLEASE TRY AGAIN.';
     return 'AI INSIGHTS NOT AVAILABLE YET.';
   };
+
+  //Chat Widget: 发送消息处理
+  const handleSendMessage = async (text?: string) => {
+    // 优先使用传入的 text（来自快捷问题），如果没有则使用 state 里的 input
+    const messageToSend = text || input;
+    if (!messageToSend.trim() || chatLoading) return;
+
+    const userMsg: ChatMessage = { role: 'user', content: messageToSend };
+    const currentHistory = [...messages];
+
+    // 1. 立即更新 UI 显示用户消息
+    setMessages(prev => [...prev, userMsg]);
+    setInput('');
+    setChatLoading(true);
+
+    try {
+      // 2. 调用后端 chatController 接口
+      const data = await sendCashflowChat(messageToSend, currentHistory);
+      // 3. 将后端返回的消息添加到对话列表
+      setMessages(prev => [...prev, { role: 'assistant', content: data.text }]);
+      } catch (err: any) {
+    console.error("Chat Error:", err);
+    // 报错处理
+    setMessages(prev => [...prev, { 
+      role: 'assistant', 
+      content: "SORRY, I'M HAVING TROUBLE CONNECTING TO THE SERVER. PLEASE TRY AGAIN LATER." 
+    }]);
+  }finally {
+        setChatLoading(false);
+  }
+};
 
   return (
     <div className={`transition-all duration-300 ${isFullScreen ? 'fixed inset-0 z-50 flex flex-col' : `h-[calc(100vh-80px)] flex flex-col p-4`} ${bgMain} ${textPrimary}`}>
@@ -434,7 +467,13 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
 
         {/* Chat Widget */}
         <div className={`flex flex-col transition-all duration-300 ${isFullScreen ? 'w-[70%]' : 'w-full lg:w-[350px] shrink-0'}`}>
-          <HomeChatWidget isFullScreen={isFullScreen} onToggleFullScreen={() => setIsFullScreen(!isFullScreen)} theme={theme} />
+          <HomeChatWidget 
+          isFullScreen={isFullScreen} onToggleFullScreen={() => setIsFullScreen(!isFullScreen)} theme={theme} 
+          messages={messages.map(m => ({ 
+            role: m.role === 'assistant' ? 'ai' : 'user', 
+            text: m.content 
+            }))}
+          input={input} setInput={setInput} onSendMessage={handleSendMessage} isLoading={chatLoading} />
         </div>
 
       </div>

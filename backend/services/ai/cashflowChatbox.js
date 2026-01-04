@@ -43,14 +43,9 @@ async function handleFinancialChat(orgId, userMessage, history = []) {
     Current Date: ${new Date().toISOString().split('T')[0]}
     Answer the user's question based STRICTLY on the above data.
   `;
-// =========== 添加这段调试代码 ===========
-  console.log("---------------------------------------------------");
-  console.log("🔍 [DEBUG] 正在发送给 AI 的 System Prompt:");
-  console.log(systemPrompt); // <--- 这里会打印出包含真实数据的完整文本
-  console.log("---------------------------------------------------");
 
-  // 3. 【构建消息历史】
-  // 将新问题追加到历史记录末尾
+
+  // 3. 【构建消息历史】 将新问题追加到历史记录末尾
   const newMessages = [
     ...history, 
     { 

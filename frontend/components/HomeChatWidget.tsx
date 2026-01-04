@@ -1,7 +1,6 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Sparkles, Maximize2, Minimize2, MessageSquare } from 'lucide-react';
-import { sendMessageToGemini } from '../services/geminiService';
 import { Theme } from '../types';
 
 interface Message {
@@ -13,14 +12,18 @@ interface HomeChatWidgetProps {
   isFullScreen: boolean;
   onToggleFullScreen: () => void;
   theme?: Theme;
+  
+  messages: Message[];           
+  input: string;                 
+  setInput: (val: string) => void; 
+  onSendMessage: (text: string) => void; // -- handleSendMessage
+  isLoading: boolean;            // -- chatLoading
 }
 
-export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({ isFullScreen, onToggleFullScreen, theme = 'light' }) => {
-  const [messages, setMessages] = useState<Message[]>([
-    { role: 'ai', text: 'HELLO! I CAN ANALYZE THIS CHART DATA FOR YOU. WHAT WOULD YOU LIKE TO KNOW?' }
-  ]);
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({ 
+  isFullScreen, onToggleFullScreen, theme = 'light',
+  messages, input, setInput, onSendMessage, isLoading
+}) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const isDark = theme === 'dark';
@@ -38,24 +41,16 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({ isFullScreen, on
     scrollToBottom();
   }, [messages]);
 
-  const handleSend = async (text: string) => {
-    if (!text.trim()) return;
-
-    setMessages(prev => [...prev, { role: 'user', text }]);
-    setInput('');
-    setIsLoading(true);
-
-    const response = await sendMessageToGemini(text);
-
-    setIsLoading(false);
-    setMessages(prev => [...prev, { role: 'ai', text: response.toUpperCase() }]);
-  };
-
   const sampleQuestions = [
-    "EXPLAIN TREND",
-    "PREDICT NEXT MONTH",
-    "WHY THE DIP?"
+    "WHAT'S THE NET FLOW TREND?", 
+    "PREDICT NEXT 30 DAYS",      
+    "BIGGEST EXPENSE SOURCE?",    
+    "IS THIS MONTH HEALTHY?"    
   ];
+
+  const handleInternalSend = (text: string) => {
+    onSendMessage(text);
+  };
 
   return (
     <div className={`
@@ -119,7 +114,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({ isFullScreen, on
             {sampleQuestions.map((q, i) => (
               <button
                 key={i}
-                onClick={() => handleSend(q)}
+                onClick={() => handleInternalSend(q)}
                 className={`
                     text-[10px] font-bold uppercase px-2 py-1.5 border-2 ${borderMain}
                     hover:bg-blue-600 hover:text-white transition-colors
@@ -139,8 +134,8 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({ isFullScreen, on
           <input
             value={input}
             onChange={e => setInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleSend(input)}
-            placeholder="ASK ABOUT DATA..."
+            onKeyDown={e => e.key === 'Enter' && onSendMessage(input)}
+            placeholder="ASK MORE HERE..."
             className={`
                     w-full pl-3 pr-10 py-3 border-2 ${borderMain} 
                     font-mono text-xs font-bold uppercase focus:outline-none 
@@ -149,7 +144,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({ isFullScreen, on
                `}
           />
           <button
-            onClick={() => handleSend(input)}
+            onClick={() => onSendMessage(input)}
             disabled={!input.trim() || isLoading}
             className={`
                     absolute right-1.5 top-1.5 p-1.5 border-2 ${borderMain}

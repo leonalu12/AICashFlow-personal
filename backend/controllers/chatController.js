@@ -6,13 +6,10 @@ async function chatController(req, res) {
     const { orgId } = req.auth;
     const { message, history } = req.body;
     
-    // 简单的参数校验
     if (!message) return res.status(400).json({ error: 'Message is required' });
 
-    // 执行核心逻辑
     const result = await handleFinancialChat(orgId, message, history);
 
-    // 返回结果
     res.json({
       text: result.reply,
       role: 'assistant'
