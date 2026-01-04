@@ -36,7 +36,64 @@ const { supabase } = require('../config/supabase');
 
 const VALID_DIRECTIONS = ['RECEIVABLE', 'PAYABLE'];
 const VALID_CASHFLOW_TYPES = ['FIXED', 'VARIABLE'];
-const VALID_PAYMENT_STATUS = ['PENDING', 'PAID', 'OVERDUE'];
+const VALID_PAYMENT_STATUS = ['PENDING', 'PAID', 'PARTIAL', 'OVERDUE'];
+
+// Helper function to automatically determine payment status based on due_date and paid_amount
+const determinePaymentStatus = (dueDate, paidAmount, amount, currentStatus) => {
+  const today = new Date().toISOString().split('T')[0];
+  const paid = parseFloat(paidAmount) || 0;
+  const total = parseFloat(amount) || 0;
+
+  // If fully paid, status is PAID
+  if (paid >= total && total > 0) {
+    return 'PAID';
+  }
+
+  // Check if overdue first (takes priority over partial)
+  if (dueDate && dueDate < today) {
+    return 'OVERDUE';
+  }
+
+  // If partially paid and not overdue, status is PARTIAL
+  if (paid > 0 && paid < total) {
+    return 'PARTIAL';
+  }
+
+  // Default to PENDING
+  return 'PENDING';
+};
+
+// Helper function to update contract status based on payment terms
+const updateContractStatus = async (contractId, orgId) => {
+  try {
+    // Get all payment terms for this contract
+    const { data: paymentTerms, error } = await supabase
+      .from('payment_terms')
+      .select('status')
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId);
+
+    if (error) {
+      console.error('Error fetching payment terms for contract status:', error);
+      return;
+    }
+
+    // Check if any payment is overdue
+    const hasOverdue = paymentTerms?.some(pt => pt.status === 'OVERDUE');
+
+    // Update contract status
+    const contractStatus = hasOverdue ? 'OVERDUE' : 'NORMAL';
+
+    await supabase
+      .from('contracts')
+      .update({ status: contractStatus })
+      .eq('id', contractId)
+      .eq('organization_id', orgId);
+
+  } catch (err) {
+    console.error('Error updating contract status:', err);
+  }
+};
 
 // 2. 控制器函数：GET /api/contract
 const getAllContracts = async (req, res) => {
@@ -339,7 +396,7 @@ const createPaymentTerm = async (req, res) => {
 
     // status 如果传了就校验
     if (status !== undefined && !VALID_PAYMENT_STATUS.includes(status)) {
-      return res.status(400).json({ message: 'status must be PENDING, PAID, or OVERDUE' });
+      return res.status(400).json({ message: 'status must be PENDING, PAID, PARTIAL, or OVERDUE' });
     }
 
     // 3. 计算 sort_order：如果前端没传，就自动=当前最大+1
@@ -374,7 +431,11 @@ const createPaymentTerm = async (req, res) => {
       }
     }
 
-    // 5. 组织要插入的 payload（注意字段名 ↔ 数据库列名的映射）
+    // 5. Auto-determine status if not provided
+    const finalPaidAmount = paidAmount != null ? paidAmount : 0;
+    const finalStatus = status || determinePaymentStatus(finalDueDate, finalPaidAmount, amount, null);
+
+    // 6. 组织要插入的 payload（注意字段名 ↔ 数据库列名的映射）
     const payload = {
       contract_id: contractId,
       sort_order: finalSortOrder,
@@ -390,8 +451,8 @@ const createPaymentTerm = async (req, res) => {
       paid_date: paidDate || null,
 
       direction: direction || contract.direction,
-      status: status || 'PENDING',
-      paid_amount: paidAmount != null ? paidAmount : 0,
+      status: finalStatus,
+      paid_amount: finalPaidAmount,
 
       organization_id: orgId,
     };
@@ -406,6 +467,9 @@ const createPaymentTerm = async (req, res) => {
       console.error('Supabase error creating payment term:', error);
       return res.status(500).json({ message: 'Failed to create payment term' });
     }
+
+    // Update contract status based on payment terms
+    await updateContractStatus(contractId, orgId);
 
     return res.status(201).json(data);
   } catch (err) {
@@ -459,7 +523,7 @@ const updatePaymentTerm = async (req, res) => {
     }
 
     if (status !== undefined && !VALID_PAYMENT_STATUS.includes(status)) {
-      return res.status(400).json({ message: 'status must be PENDING, PAID, or OVERDUE' });
+      return res.status(400).json({ message: 'status must be PENDING, PAID, PARTIAL, or OVERDUE' });
     }
 
     // amount 显式传 null 会违反 not null 约束，直接拦掉
@@ -481,9 +545,20 @@ const updatePaymentTerm = async (req, res) => {
 
     if (paidDate !== undefined) updatePayload.paid_date = paidDate || null;
     if (direction !== undefined) updatePayload.direction = direction;
-    if (status !== undefined) updatePayload.status = status;
     if (paidAmount !== undefined) updatePayload.paid_amount = paidAmount;
     if (organizationId !== undefined) updatePayload.organization_id = orgId;
+
+    // Auto-determine status if not explicitly provided or if amount/date changed
+    const finalDueDate = updatePayload.due_date !== undefined ? updatePayload.due_date : term.due_date;
+    const finalPaidAmount = updatePayload.paid_amount !== undefined ? updatePayload.paid_amount : term.paid_amount;
+    const finalAmount = updatePayload.amount !== undefined ? updatePayload.amount : term.amount;
+
+    if (status !== undefined) {
+      updatePayload.status = status;
+    } else if (paidAmount !== undefined || amount !== undefined || dueDate !== undefined) {
+      // Auto-determine status if payment amount, total amount, or due date changed
+      updatePayload.status = determinePaymentStatus(finalDueDate, finalPaidAmount, finalAmount, term.status);
+    }
 
     // 4. 处理 due_date 逻辑
     //   规则：
@@ -537,6 +612,9 @@ const updatePaymentTerm = async (req, res) => {
       return res.status(404).json({ message: 'Payment term not found' });
     }
 
+    // Update contract status based on payment terms
+    await updateContractStatus(contractId, orgId);
+
     return res.json(data);
   } catch (err) {
     console.error('Unexpected error updating payment term:', err);
@@ -550,7 +628,7 @@ module.exports = {
   getAllContracts,
   getContractById,
   createContract,
-  updateContract, 
-  createPaymentTerm, 
+  updateContract,
+  createPaymentTerm,
   updatePaymentTerm,
 };
