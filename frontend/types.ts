@@ -73,6 +73,8 @@ export interface PaymentTerm {
   paid_amount?: number;
   status?: PaymentStatus;
   direction?: 'IN' | 'OUT';
+
+  paymentPolicy?: string; // ✅ 新增 cancancan
 }
 
 export interface Contract {
@@ -85,7 +87,7 @@ export interface Contract {
 
   amount: number;
   dueDate: string;
-  issueDate: string;
+  issueDate: string;  //也就是sign date
   status: ContractStatus;
   paidDate?: string;
 
@@ -95,12 +97,14 @@ export interface Contract {
 
   payments?: PaymentTerm[]; // Full payment terms with all fields
   // Legacy support for old format
+
   payment_terms?: PaymentTerm[];
 
-  // ✅ 新增的三个字段（前端命名）
-  s3Key?: string | null;                // 对应后端 contracts.s3_key
-  paymentTermsSummary?: string | null;  // 对应后端 contracts.payment_terms_summary
-  purchaseOrderNumber?: string | null;  // 对应后端 contracts.purchase_order_number
+  // ✅ 新增
+  s3Key?: string | null;
+  paymentTermsSummary?: string; // ✅ 对应后端 extracted.description  cancancan
+  purchaseOrderNumber: string; // ✅ 新增
+  contractTitle: string;   // cancancan
 }
 
 export interface Project {

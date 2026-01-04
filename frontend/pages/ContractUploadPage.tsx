@@ -16,7 +16,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
    const [fileUrl, setFileUrl] = useState<string | null>(null);
    const [extractedData, setExtractedData] = useState<Partial<Contract> | null>(null);
    const [confidence, setConfidence] = useState<Record<string, number>>({});
-   const [category, setCategory] = useState<'fixed' | 'variable'>('fixed');
+   const [category, setCategory] = useState<'fixed' | 'variable' | undefined>(undefined);
 
    // Theme Helpers
    const isDark = theme === 'dark';
@@ -104,15 +104,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
          const mapped: Partial<Contract> = {
             clientName: extracted?.organization_name || extracted?.customer_name || '',
             contractNumber: extracted?.contract?.contract_number || '',
+            contractTitle:
+               extracted?.contract?.title
+               || extracted?.contract?.contract_number
+               || 'UNTITLED CONTRACT',
             amount: Number(extracted?.contract?.total_amount || 0),
             issueDate: extracted?.contract?.signed_date || new Date().toISOString().slice(0, 10),
             dueDate: extracted?.payment_terms?.[0]?.due_date || '',
             status: ContractStatus.PENDING,
-            type: 'receivable',
-            // ✅ 新字段：付款条款摘要
+            // type: 'receivable',
             paymentTermsSummary: extracted?.description || '',
-            // ✅ 如果后端的 extract 以后把 s3_key 回传给你，就可以在这里一起塞进去
-            // s3Key: extracted?.s3_key || undefined,
             payments: (extracted?.payment_terms || []).map((p: any) => ({
                stage_name: p.stage_name || '',
                amount: Number(p.amount || 0),
@@ -157,6 +158,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
    const handleAIReviewSave = () => {
       if (extractedData) {
+         if (!extractedData) return;
+
+         if (!extractedData.type) {
+            alert('Please select IN or OUT before saving.');
+            return;
+         }
+         if (!category) {
+            alert('Please select Fixed or Variable before saving.');
+            return;
+         }
          const newContract: Contract = {
             id: `c${Date.now()}`,
             customerId: 'new_cust_1',
@@ -232,7 +243,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                   <div className="p-6 overflow-y-auto flex-1 space-y-6">
                      {/* Primary Info */}
                      <div className="space-y-4">
-                        <h4 className={`text-xs font-black ${textSecondary} uppercase tracking-widest border-b-2 ${borderMain} pb-2`}>Invoice Details</h4>
+                        <h4 className={`text-xs font-black ${textSecondary} uppercase tracking-widest border-b-2 ${borderMain} pb-2`}>{extractedData.contractTitle}</h4>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                            <div>
                               <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Client Name</label>
@@ -286,12 +297,61 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                  />
                               </div>
                            </div>
+
+                           {/* ✅ Sign Date */}
+                           <div>
+                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Sign Date</label>
+                              <input
+                                 type="date"
+                                 value={extractedData.issueDate || ''}
+                                 onChange={(e) => setExtractedData({ ...extractedData, issueDate: e.target.value })}
+                                 className={`w-full px-4 py-3 bg-transparent border-2 ${borderMain} font-bold font-mono uppercase focus:outline-none focus:bg-[rgba(255,255,255,0.05)] focus:border-[#ccff00]`}
+                              />
+                           </div>
+
+
+
+                           {/* Project Name */}
+                           <div>
+                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Project Name</label>
+                              <select
+                                 value={extractedData.projectId || ''}
+                                 onChange={(e) => setExtractedData({ ...extractedData, projectId: e.target.value })}
+                                 className={`w-full px-4 py-3 bg-transparent border-2 ${borderMain} font-bold font-mono uppercase focus:outline-none focus:bg-[rgba(255,255,255,0.05)] focus:border-[#ccff00]`}
+                              >
+                                 <option value="" disabled>SELECT PROJECT</option>
+                                 {projects.map((p) => (
+                                    <option key={p.id} value={p.id}>{p.name}</option>
+                                 ))}
+                              </select>
+                           </div>
+
+                           {/* PURCHASE ORDER (under SIGN DATE) */}
+                           <div>
+                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">
+                                 Purchase Order
+                              </label>
+                              <input
+                                 type="text"
+                                 placeholder="ENTER PURCHASE ORDER"
+                                 value={extractedData.purchaseOrderNumber || ''}
+                                 onChange={(e) =>
+                                    setExtractedData({ ...extractedData, purchaseOrderNumber: e.target.value })
+                                 }
+                                 className={`w-full px-4 py-3 bg-transparent border-2 ${borderMain}
+                font-bold font-mono uppercase focus:outline-none
+                focus:bg-[rgba(255,255,255,0.05)] focus:border-[#ccff00]`}
+                              />
+                           </div>
+
+
+
                         </div>
 
                         {/* Transaction Type & Category */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                            <div>
-                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Transaction Type</label>
+                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Transaction Type （*CHOOSE）</label>
                               <div className={`flex border-2 ${borderMain} p-1 gap-1`}>
                                  <button
                                     type="button"
@@ -310,7 +370,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                               </div>
                            </div>
                            <div>
-                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Category</label>
+                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Category（*CHOOSE）</label>
                               <div className={`flex border-2 ${borderMain} p-1 gap-1`}>
                                  <button
                                     type="button"
@@ -335,9 +395,33 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                      <div className={`border-t-2 ${borderMain} pt-4 border-dashed`}>
                         <h4 className={`text-xs font-black ${textSecondary} uppercase tracking-widest mb-3`}>Payment Schedule</h4>
                         <div className={`border-2 ${borderMain} p-3 space-y-2 bg-[rgba(0,0,0,0.02)]`}>
+
+
+                           {/* ===== Header Row ===== */}
+                           <div className={`flex items-center gap-2 px-2 pb-2 border-b-2 ${borderMain}`}>
+                              <div className="flex-1 grid grid-cols-4 gap-2">
+                                 <div className={`text-xs font-black ${textSecondary} uppercase tracking-widest font-mono`}>ITEM</div>
+                                 <div className={`text-xs font-black ${textSecondary} uppercase tracking-widest font-mono`}>AMOUNT</div>
+                                 <div className={`text-xs font-black ${textSecondary} uppercase tracking-widest font-mono`}>DUE DATE</div>
+                                 {/* <div className={`text-xs font-black ${textSecondary} uppercase tracking-widest font-mono`}>PAYMENT POLICY</div> */}
+                                 <div className={`text-xs font-black ${textSecondary} uppercase tracking-widest font-mono`}>PAYMENT POLICY</div>
+
+
+
+
+
+
+
+
+                              </div>
+                              {/* 和右侧 X 对齐占位 */}
+                              <div className="w-6" />
+                           </div>
+
+
                            {extractedData.payments?.map((payment, idx) => (
                               <div key={idx} className={`flex items-center gap-2 p-2 border-2 ${borderMain} ${bgPanel}`}>
-                                 <div className="flex-1 grid grid-cols-3 gap-2">
+                                 <div className="flex-1 grid grid-cols-4 gap-2">
 
                                     {/* 
 
@@ -405,6 +489,23 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                        }}
                                        className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain} font-mono font-bold text-xs focus:outline-none`}
                                     />
+                                    {/* 第4列*/}
+                                    {/* <div className={`w-full px-2 py-1 border-b-2 ${borderMain}`} /> */}<select
+                                       defaultValue=""
+                                       className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain}
+              font-mono font-bold text-xs focus:outline-none`}
+                                    >
+                                       <option value="" disabled>
+                                          PLEASE CHOOSE
+                                       </option>
+                                       <option value="Due on Receipt">Due on Receipt</option>
+                                       <option value="Net 7">Net 7</option>
+                                       <option value="Net 15">Net 15</option>
+                                       <option value="Net 30">Net 30</option>
+                                       <option value="Net 60">Net 60</option>
+                                       <option value="Next Month 20th">Next Month 20th</option>
+                                       <option value="Not Applicable">Not Applicable</option>
+                                    </select>
                                  </div>
 
 
@@ -463,6 +564,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                      <div className="mt-6">
                         <div className="text-xs font-bold tracking-widest mb-2 text-gray-500">
                            PAYMENT TERMS SUMMARY
+                           PAYMENT TERMS SUMMARY
                         </div>
 
                         <div className="border rounded-md p-4 bg-gray-50">
@@ -472,16 +574,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
                               {/* 文本框 */}
                               <textarea
-                              rows={4}
-                              placeholder="Describe payment terms here."
-                              value={extractedData?.paymentTermsSummary || ''}
-                              onChange={(e) => {
-                                 setExtractedData({
-                                    ...(extractedData || {}),
-                                    paymentTermsSummary: e.target.value,
-                                 });
-                              }}
-                              className="w-full bg-transparent text-xs leading-relaxed font-mono text-gray-700 focus:outline-none resize-none"
+                                 rows={4}
+                                 placeholder="Describe payment terms here..."
+                                 value={extractedData.paymentTermsSummary || ''}
+                                 onChange={(e) => {
+                                    setExtractedData({
+                                       ...extractedData,
+                                       paymentTermsSummary: e.target.value
+                                    });
+                                 }}
+                                 className="w-full bg-transparent text-xs leading-relaxed font-mono text-gray-700 focus:outline-none resize-none"
                               />
                            </div>
                         </div>
