@@ -10,8 +10,8 @@ const {
 // @route   GET /api/home/notifications
 // @access  Private
 const getNotification = asyncHandler(async (req, res) => {
-    // Get organization_id from query params or authenticated user
-    const organizationId = req.query.organization_id || req.user?.organization_id;
+    // Get organization_id from authenticated user (via middleware) or query params
+    const organizationId = req.auth?.orgId || req.query.organization_id;
 
     if (!organizationId) {
         return errorResponse(res, 400, 'Organization ID is required');
@@ -31,8 +31,8 @@ const getNotification = asyncHandler(async (req, res) => {
 // @route   GET /api/home/calendar
 // @access  Private
 const getCalendar = asyncHandler(async (req, res) => {
-    // Get organization_id from query params or authenticated user
-    const organizationId = req.query.organization_id || req.user?.organization_id;
+    // Get organization_id from authenticated user (via middleware) or query params
+    const organizationId = req.auth?.orgId || req.query.organization_id;
     const { start_date, end_date } = req.query;
 
     if (!organizationId) {
@@ -58,8 +58,8 @@ const getCalendar = asyncHandler(async (req, res) => {
 // @access  Private
 const getDateDetails = asyncHandler(async (req, res) => {
     const { date } = req.params;
-    // Get organization_id from query params or authenticated user
-    const organizationId = req.query.organization_id || req.user?.organization_id;
+    // Get organization_id from authenticated user (via middleware) or query params
+    const organizationId = req.auth?.orgId || req.query.organization_id;
 
     if (!organizationId) {
         return errorResponse(res, 400, 'Organization ID is required');

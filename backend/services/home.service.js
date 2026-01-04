@@ -8,17 +8,41 @@ const getNotificationData = async (organizationId) => {
             .from('payment_terms')
             .select(`
                 *,
-                contracts(
+                contracts!inner(
                     contract_number,
                     title,
-                    customers(customer_name)
+                    customer_id
                 )
             `)
             .eq('organization_id', organizationId)
             .neq('status', 'PAID')
             .order('due_date', { ascending: true });
 
-        if (pendingError) throw pendingError;
+        if (pendingError) {
+            console.error('Pending payments error:', pendingError);
+            throw pendingError;
+        }
+
+        // Fetch customer names separately
+        const customerIds = [...new Set(pendingPayments?.map(p => p.contracts?.customer_id).filter(Boolean))];
+        const { data: customers } = await supabase
+            .from('customers')
+            .select('id, customer_name')
+            .in('id', customerIds);
+
+        // Map customer names to payments
+        const customerMap = {};
+        customers?.forEach(c => {
+            customerMap[c.id] = c.customer_name;
+        });
+
+        const enrichedPendingPayments = pendingPayments?.map(payment => ({
+            ...payment,
+            contracts: {
+                ...payment.contracts,
+                customer_name: customerMap[payment.contracts?.customer_id] || 'Unknown'
+            }
+        }));
 
         // Get overdue payments
         const today = new Date().toISOString().split('T')[0];
@@ -26,10 +50,10 @@ const getNotificationData = async (organizationId) => {
             .from('payment_terms')
             .select(`
                 *,
-                contracts(
+                contracts!inner(
                     contract_number,
                     title,
-                    customers(customer_name)
+                    customer_id
                 )
             `)
             .eq('organization_id', organizationId)
@@ -37,7 +61,18 @@ const getNotificationData = async (organizationId) => {
             .lt('due_date', today)
             .order('due_date', { ascending: true });
 
-        if (overdueError) throw overdueError;
+        if (overdueError) {
+            console.error('Overdue payments error:', overdueError);
+            throw overdueError;
+        }
+
+        const enrichedOverduePayments = overduePayments?.map(payment => ({
+            ...payment,
+            contracts: {
+                ...payment.contracts,
+                customer_name: customerMap[payment.contracts?.customer_id] || 'Unknown'
+            }
+        }));
 
         // Get organization cash balance
         const { data: orgData, error: orgError } = await supabase
@@ -46,27 +81,31 @@ const getNotificationData = async (organizationId) => {
             .eq('id', organizationId)
             .single();
 
-        if (orgError) throw orgError;
+        if (orgError) {
+            console.error('Organization data error:', orgError);
+            throw orgError;
+        }
 
         // Calculate summary statistics
-        const totalPending = pendingPayments?.reduce((sum, payment) =>
+        const totalPending = enrichedPendingPayments?.reduce((sum, payment) =>
             sum + (parseFloat(payment.amount) || 0), 0) || 0;
 
-        const totalOverdue = overduePayments?.reduce((sum, payment) =>
+        const totalOverdue = enrichedOverduePayments?.reduce((sum, payment) =>
             sum + (parseFloat(payment.amount) || 0), 0) || 0;
 
         return {
-            pendingPayments,
-            overduePayments,
+            pendingPayments: enrichedPendingPayments,
+            overduePayments: enrichedOverduePayments,
             cashBalance: orgData?.base_cash_balance || 0,
             minSafeBalance: orgData?.min_safe_balance || 0,
             totalPending,
             totalOverdue,
-            pendingCount: pendingPayments?.length || 0,
-            overdueCount: overduePayments?.length || 0
+            pendingCount: enrichedPendingPayments?.length || 0,
+            overdueCount: enrichedOverduePayments?.length || 0
         };
     } catch (error) {
-        throw new Error(error.message);
+        console.error('getNotificationData error:', error);
+        throw new Error(error.message || 'Failed to fetch notification data');
     }
 };
 
@@ -82,10 +121,10 @@ const getCalendarData = async (organizationId, startDate, endDate) => {
                 status,
                 direction,
                 stage_name,
-                contracts(
+                contracts!inner(
                     contract_number,
                     title,
-                    customers(customer_name)
+                    customer_id
                 )
             `)
             .eq('organization_id', organizationId)
@@ -103,11 +142,35 @@ const getCalendarData = async (organizationId, startDate, endDate) => {
 
         const { data, error } = await query;
 
-        if (error) throw error;
+        if (error) {
+            console.error('Calendar data error:', error);
+            throw error;
+        }
+
+        // Fetch customer names
+        const customerIds = [...new Set(data?.map(p => p.contracts?.customer_id).filter(Boolean))];
+        const { data: customers } = await supabase
+            .from('customers')
+            .select('id, customer_name')
+            .in('id', customerIds);
+
+        const customerMap = {};
+        customers?.forEach(c => {
+            customerMap[c.id] = c.customer_name;
+        });
+
+        // Enrich data with customer names
+        const enrichedData = data?.map(payment => ({
+            ...payment,
+            contracts: {
+                ...payment.contracts,
+                customer_name: customerMap[payment.contracts?.customer_id] || 'Unknown'
+            }
+        }));
 
         // Group payments by date
         const groupedByDate = {};
-        data?.forEach(payment => {
+        enrichedData?.forEach(payment => {
             const date = payment.due_date;
             if (!groupedByDate[date]) {
                 groupedByDate[date] = [];
@@ -117,7 +180,8 @@ const getCalendarData = async (organizationId, startDate, endDate) => {
 
         return groupedByDate;
     } catch (error) {
-        throw new Error(error.message);
+        console.error('getCalendarData error:', error);
+        throw new Error(error.message || 'Failed to fetch calendar data');
     }
 };
 
@@ -128,23 +192,15 @@ const getPaymentsByDate = async (organizationId, date) => {
             .from('payment_terms')
             .select(`
                 *,
-                contracts(
+                contracts!inner(
                     id,
                     contract_number,
                     title,
                     direction,
                     cashflow_type,
                     total_amount,
-                    customers(
-                        id,
-                        customer_name,
-                        contact_person,
-                        contact_email
-                    ),
-                    projects(
-                        id,
-                        project_name
-                    )
+                    customer_id,
+                    project_id
                 ),
                 payment_policies(
                     name,
@@ -156,11 +212,44 @@ const getPaymentsByDate = async (organizationId, date) => {
             .eq('due_date', date)
             .order('amount', { ascending: false });
 
-        if (error) throw error;
+        if (error) {
+            console.error('Payments by date error:', error);
+            throw error;
+        }
 
-        return data || [];
+        // Fetch related data
+        const customerIds = [...new Set(data?.map(p => p.contracts?.customer_id).filter(Boolean))];
+        const projectIds = [...new Set(data?.map(p => p.contracts?.project_id).filter(Boolean))];
+
+        const [customersResult, projectsResult] = await Promise.all([
+            supabase.from('customers').select('id, customer_name, contact_person, contact_email').in('id', customerIds),
+            supabase.from('projects').select('id, project_name').in('id', projectIds)
+        ]);
+
+        const customerMap = {};
+        customersResult.data?.forEach(c => {
+            customerMap[c.id] = c;
+        });
+
+        const projectMap = {};
+        projectsResult.data?.forEach(p => {
+            projectMap[p.id] = p;
+        });
+
+        // Enrich data
+        const enrichedData = data?.map(payment => ({
+            ...payment,
+            contracts: {
+                ...payment.contracts,
+                customers: customerMap[payment.contracts?.customer_id] || null,
+                projects: projectMap[payment.contracts?.project_id] || null
+            }
+        }));
+
+        return enrichedData || [];
     } catch (error) {
-        throw new Error(error.message);
+        console.error('getPaymentsByDate error:', error);
+        throw new Error(error.message || 'Failed to fetch payments by date');
     }
 };
 
