@@ -186,7 +186,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                         <thead className={`${isDark ? 'bg-[#111]' : 'bg-white'} ${textSecondary} font-black uppercase tracking-wider border-b-2 ${borderMain}`}>
                             <tr>
                                 <th className="px-4 py-3 cursor-pointer hover:text-[#ccff00] transition-colors text-xs" onClick={() => toggleSort('client')}>
-                                    Client {sortBy === 'client' && (sortOrder === 'asc' ? '↑' : '↓')}
+                                    Title {sortBy === 'client' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
                                 <th className="px-4 py-3 text-xs">Contract ID</th>
                                 <th className="px-4 py-3 cursor-pointer hover:text-[#ccff00] transition-colors text-xs" onClick={() => toggleSort('amount')}>

@@ -39,6 +39,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   const [dbPayments, setDbPayments] = useState<PaymentTerm[] | null>(null);
   const [isLoadingPayments, setIsLoadingPayments] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [dbContract, setDbContract] = useState<any | null>(null);
 
   // Theme Helpers
   const isDark = theme === 'dark';
@@ -62,7 +63,11 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         }
 
         const data = await res.json();
+        // ✅ 存合同本体（兼容两种后端返回结构）
+        setDbContract(data.contract ?? data);
+        // ✅ 原有逻辑：存 payment terms
         setDbPayments(data.paymentTerms || []);
+
       } catch (err) {
         console.error('❌ Failed to fetch contract detail:', err);
         setLoadError('Failed to load payment details');
@@ -505,6 +510,43 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                   {contract.paymentTermsSummary || '—'}
                 </p>
               )}
+            </div>
+          </div>
+
+          {/* Direction & Cashflow Type */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Direction */}
+            <div className={`p-4 ${bgSub} border-2 ${borderMain} shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`}>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-2`}>
+                Direction
+              </label>
+              <span className={`text-sm font-mono font-bold ${textPrimary}`}>
+                {
+                  (dbContract as any)?.direction ??
+                  (contract as any).direction ??
+                  ((contract as any).type === 'receivable'
+                    ? 'RECEIVABLE'
+                    : (contract as any).type === 'payable'
+                      ? 'PAYABLE'
+                      : '—')
+                }
+              </span>
+            </div>
+
+            {/* Cashflow Type */}
+            <div className={`p-4 ${bgSub} border-2 ${borderMain} shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`}>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-2`}>
+                Cashflow Type
+              </label>
+              <span className={`text-sm font-mono font-bold ${textPrimary}`}>
+                {
+                  (dbContract as any)?.cashflow_type ??
+                  (dbContract as any)?.cashflowType ??
+                  (contract as any).cashflow_type ??
+                  (contract as any).cashflowType ??
+                  '—'
+                }
+              </span>
             </div>
           </div>
 
