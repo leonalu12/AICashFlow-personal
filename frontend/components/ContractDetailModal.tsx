@@ -470,7 +470,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
               {isEditing ? (
                 <input
                   type="text"
-                  value={editedContract.purchaseOrderNumber || ''}
+                  value={editedContract.purchaseOrderNumber || '-'}
                   onChange={e =>
                     setEditedContract({
                       ...editedContract,
@@ -482,7 +482,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                 />
               ) : (
                 <span className={`text-sm font-mono font-bold ${textPrimary}`}>
-                  {contract.purchaseOrderNumber || '—'}
+                  {(dbContract as any)?.purchaseOrderNumber ?? (dbContract as any)?.purchase_order_number ?? (contract as any).purchaseOrderNumber ?? (contract as any).purchase_order_number ?? '—'}
                 </span>
               )}
             </div>
@@ -495,7 +495,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
               {isEditing ? (
                 <textarea
                   rows={3}
-                  value={editedContract.paymentTermsSummary || ''}
+                  value={editedContract.paymentTermsSummary || '-'}
                   onChange={e =>
                     setEditedContract({
                       ...editedContract,
@@ -507,7 +507,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                 />
               ) : (
                 <p className={`text-xs font-mono font-bold whitespace-pre-line ${textPrimary}`}>
-                  {contract.paymentTermsSummary || '—'}
+                  {(dbContract as any)?.paymentTermsSummary ?? (dbContract as any)?.payment_terms_summary ?? (contract as any).paymentTermsSummary ?? (contract as any).payment_terms_summary ?? '—'}
                 </p>
               )}
             </div>
