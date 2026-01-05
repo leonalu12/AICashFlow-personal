@@ -1,11 +1,16 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import { Sparkles, TrendingUp, BarChart3, Activity } from 'lucide-react';
 import dayjs from 'dayjs';
 import { HomeChatWidget } from '../components/HomeChatWidget';
+import { ActionPlanCarousel } from '../components/ActionPlanCarousel';
+import { FinancialCardTooltip } from '../components/FinancialCardTooltip';
+import { FinancialCardDetail } from '../components/FinancialCardDetail';
+import { parseActionPlan } from '../utils/parseActionPlan';
+import { parseInflowBreakdown, parseOutflowBreakdown, parseNetFlowBreakdown } from '../utils/parseInsightBreakdown';
 import { Theme } from '../types';
 
 // 引入 Service
@@ -202,7 +207,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     }
   };
 
-  // AI Insight：只展示“真实 AI 月分析”；失败时提示重试，但保留上次成功结果（不回退前端假分析）
+  // AI Insight：只展示"真实 AI 月分析"；失败时提示重试，但保留上次成功结果（不回退前端假分析）
   const getInsightText = () => {
     if (insightLoading) return 'ANALYZING FINANCIAL DATA...';
     if (insight?.text) return insight.text;
@@ -211,6 +216,86 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     return 'AI INSIGHTS NOT AVAILABLE YET.';
   };
 
+  // Parse action plan from insight text
+  const actionItems = useMemo(() => {
+    if (!insight?.text) return [];
+    return parseActionPlan(insight.text);
+  }, [insight?.text]);
+
+  // Hide action plan when mouse is over chart area it covers
+  const [isActionPlanVisible, setIsActionPlanVisible] = useState(true);
+  const chartAreaRef = useRef<HTMLDivElement>(null);
+  const carouselRef = useRef<HTMLDivElement>(null);
+
+  // Tooltip state for financial cards
+  const [hoveredCard, setHoveredCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
+  // Third layer state for detailed view
+  const [clickedCard, setClickedCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
+
+  // Parse breakdowns from insight text
+  const inflowBreakdown = useMemo(() => {
+    if (!insight?.text) return { paymentsReceived: 0, expectedCollections: 0, overdueExpected: 0 };
+    return parseInflowBreakdown(insight.text, summary);
+  }, [insight?.text, summary]);
+
+  const outflowBreakdown = useMemo(() => {
+    if (!insight?.text) return { categories: [] };
+    return parseOutflowBreakdown(insight.text);
+  }, [insight?.text]);
+
+  const netFlowBreakdown = useMemo(() => {
+    if (!insight?.text) return { health: 'Good' as const, trend: 'Stable', cashRunway: 'N/A' };
+    return parseNetFlowBreakdown(insight.text, summary.net);
+  }, [insight?.text, summary.net]);
+
+  const handleCardMouseLeave = (e: React.MouseEvent) => {
+    // Don't reset if moving to a child element (like the detail view)
+    const relatedTarget = e.relatedTarget as HTMLElement;
+    if (relatedTarget && e.currentTarget.contains(relatedTarget)) {
+      return;
+    }
+    // Don't reset clickedCard - keep third layer visible
+    // Only reset hoveredCard if third layer is not active
+    if (!clickedCard) {
+      setHoveredCard(null);
+    }
+  };
+
+  const handleCardClick = (e: React.MouseEvent, cardType: 'inflow' | 'outflow' | 'netflow') => {
+    e.stopPropagation();
+    e.preventDefault();
+    // Toggle third layer: if already clicked, close it; otherwise open it
+    if (clickedCard === cardType) {
+      setClickedCard(null);
+      setHoveredCard(null);
+    } else {
+      // Open third layer
+      setClickedCard(cardType);
+      setHoveredCard(cardType); // Keep hovered state
+    }
+  };
+
+  const handleChartMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!chartAreaRef.current || actionItems.length === 0) return;
+    
+    // Hide action plan when mouse is over chart area
+    setIsActionPlanVisible(false);
+  };
+
+  const handleChartMouseLeave = () => {
+    // Show action plan again when mouse leaves chart area
+    setIsActionPlanVisible(true);
+  };
+
+  const handleCarouselMouseEnter = () => {
+    // Keep action plan visible when mouse enters carousel
+    setIsActionPlanVisible(true);
+  };
+
+  const handleCarouselMouseLeave = () => {
+    // Hide action plan when mouse leaves carousel (if not over chart)
+    // This will be handled by chart mouse move if mouse moves to chart
+  };
   //Chat Widget: 发送消息处理
   const handleSendMessage = async (text?: string) => {
     // 优先使用传入的 text（来自快捷问题），如果没有则使用 state 里的 input
@@ -288,7 +373,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
           </div>
 
           {/* Chart Container */}
-          <div className="flex-[3.5] flex min-h-0 relative">
+          <div className="flex-[3.5] flex min-h-0 relative gap-4">
 
             {loading && (
               <div className="absolute inset-0 bg-black/50 z-20 flex items-center justify-center backdrop-blur-sm">
@@ -303,35 +388,121 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
             )}
 
             {/* Left Metrics (修改需求1：动态标签) */}
-            <div className={`w-[25%] flex flex-col gap-0 border-r-2 ${borderMain}`}>
-              <div className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${isDark ? 'bg-[#111]' : 'bg-white'}`}>
-                <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
-                  {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Inflows
-                </div>
-                <div className="text-xl md:text-2xl font-black text-[#10b981] text-center break-all">
-                  {formatCurrency(summary.inflow)}
-                </div>
+            <div className={`w-[25%] flex flex-col gap-0 border-r-2 ${borderMain} relative`}>
+              {/* Inflows Card */}
+              <div 
+                className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${hoveredCard === 'inflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} cursor-pointer ${isDark ? '' : 'transition-all'} relative overflow-hidden`}
+                onMouseEnter={() => setHoveredCard('inflow')}
+                onMouseLeave={handleCardMouseLeave}
+                onClick={(e) => handleCardClick(e, 'inflow')}
+              >
+                {clickedCard === 'inflow' ? (
+                  <FinancialCardDetail
+                    type="inflow"
+                    breakdown={inflowBreakdown}
+                    insightText={insight?.text || ''}
+                  />
+                ) : hoveredCard === 'inflow' ? (
+                  <FinancialCardTooltip 
+                    type="inflow" 
+                    breakdown={inflowBreakdown} 
+                    theme={theme} 
+                  />
+                ) : (
+                  <>
+                    <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
+                      {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Inflows
+                    </div>
+                    <div className="text-xl md:text-2xl font-black text-[#10b981] text-center break-all">
+                      {formatCurrency(summary.inflow)}
+                    </div>
+                  </>
+                )}
               </div>
-              <div className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${isDark ? 'bg-[#111]' : 'bg-white'}`}>
-                <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
-                  {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Outflows
-                </div>
-                <div className="text-xl md:text-2xl font-black text-[#ff3366] text-center break-all">
-                  {formatCurrency(summary.outflow)}
-                </div>
+
+              {/* Outflows Card */}
+              <div 
+                className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${hoveredCard === 'outflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} cursor-pointer ${isDark ? '' : 'transition-all'} relative overflow-hidden`}
+                onMouseEnter={() => setHoveredCard('outflow')}
+                onMouseLeave={handleCardMouseLeave}
+                onClick={(e) => handleCardClick(e, 'outflow')}
+              >
+                {clickedCard === 'outflow' ? (
+                  <FinancialCardDetail
+                    type="outflow"
+                    breakdown={outflowBreakdown}
+                    insightText={insight?.text || ''}
+                  />
+                ) : hoveredCard === 'outflow' ? (
+                  <FinancialCardTooltip 
+                    type="outflow" 
+                    breakdown={outflowBreakdown} 
+                    theme={theme}
+                    insightText={insight?.text || ''}
+                  />
+                ) : (
+                  <>
+                    <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
+                      {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Outflows
+                    </div>
+                    <div className="text-xl md:text-2xl font-black text-[#ff3366] text-center break-all">
+                      {formatCurrency(summary.outflow)}
+                    </div>
+                  </>
+                )}
               </div>
-              <div className={`flex-1 flex flex-col items-center justify-center p-3 ${isDark ? 'bg-[#111]' : 'bg-white'}`}>
-                <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
-                  {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Net Flow
-                </div>
-                <div className={`text-xl md:text-2xl font-black text-center break-all ${summary.net >= 0 ? 'text-[#3b82f6]' : 'text-orange-500'}`}>
-                  {formatCurrency(summary.net)}
-                </div>
+
+              {/* Net Flow Card */}
+              <div 
+                className={`flex-1 flex flex-col items-center justify-center p-3 ${hoveredCard === 'netflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} cursor-pointer ${isDark ? '' : 'transition-all'} relative overflow-hidden`}
+                onMouseEnter={() => setHoveredCard('netflow')}
+                onMouseLeave={handleCardMouseLeave}
+                onClick={(e) => handleCardClick(e, 'netflow')}
+              >
+                {clickedCard === 'netflow' ? (
+                  <FinancialCardDetail
+                    type="netflow"
+                    breakdown={netFlowBreakdown}
+                    insightText={insight?.text || ''}
+                  />
+                ) : hoveredCard === 'netflow' ? (
+                  <FinancialCardTooltip 
+                    type="netflow" 
+                    breakdown={netFlowBreakdown} 
+                    theme={theme} 
+                  />
+                ) : (
+                  <>
+                    <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
+                      {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Net Flow
+                    </div>
+                    <div className={`text-xl md:text-2xl font-black text-center break-all ${summary.net >= 0 ? 'text-[#3b82f6]' : 'text-orange-500'}`}>
+                      {formatCurrency(summary.net)}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Right Chart Area */}
-            <div className={`w-[75%] p-2 h-full ${bgPanel}`}>
+            {/* Chart Area */}
+            <div 
+              ref={chartAreaRef}
+              className={`flex-1 p-2 h-full ${bgPanel} min-w-0 relative`}
+              onMouseMove={handleChartMouseMove}
+              onMouseLeave={handleChartMouseLeave}
+            >
+              {/* Action Plan Carousel - Draggable in upper right corner, hides when mouse over chart underneath */}
+              {actionItems.length > 0 && isActionPlanVisible && (
+                <ActionPlanCarousel 
+                  actionItems={actionItems} 
+                  theme={theme} 
+                  autoRotateInterval={4000}
+                  carouselRef={carouselRef}
+                  onMouseEnter={handleCarouselMouseEnter}
+                  onMouseLeave={handleCarouselMouseLeave}
+                />
+              )}
+              
               {chartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -427,7 +598,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                 </div>
               )}
             </div>
-
           </div>
 
           {/* AI Insight (Generic Text) */}
