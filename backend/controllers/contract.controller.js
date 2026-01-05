@@ -373,6 +373,7 @@ const createPaymentTerm = async (req, res) => {
       invoiceDate,
       invoiceUrl,
       paymentPolicyId,
+      paymentPolicyName,
       customDaysOffset,
       dueDate,
       paidDate,
@@ -435,6 +436,26 @@ const createPaymentTerm = async (req, res) => {
     const finalPaidAmount = paidAmount != null ? paidAmount : 0;
     const finalStatus = status || determinePaymentStatus(finalDueDate, finalPaidAmount, amount, null);
 
+    // --- Resolve payment policy name (DB uses payment_policy_name) ---
+    let finalPaymentPolicyName = paymentPolicyName || null;
+
+    // Backward-compatible: if frontend sends paymentPolicyId, look up its name
+    if (!finalPaymentPolicyName && paymentPolicyId) {
+      const { data: policyRow, error: policyErr } = await supabase
+        .from('payment_policies')
+        .select('name')
+        .eq('id', paymentPolicyId)
+        .single();
+
+      if (!policyErr && policyRow?.name) {
+        finalPaymentPolicyName = policyRow.name;
+      } else {
+        // Don't fail the whole request; just ignore invalid policyId
+        console.warn('paymentPolicyId provided but failed to resolve name:', policyErr);
+      }
+    }
+
+
     // 6. 组织要插入的 payload（注意字段名 ↔ 数据库列名的映射）
     const payload = {
       contract_id: contractId,
@@ -444,7 +465,8 @@ const createPaymentTerm = async (req, res) => {
 
       invoice_date: invoiceDate || null,
       invoice_url: invoiceUrl || null,
-      payment_policy_id: paymentPolicyId || null,
+      payment_policy_name: finalPaymentPolicyName, // ✅ aligns with DB column
+
       custom_days_offset: customDaysOffset || null,
 
       due_date: finalDueDate,
@@ -507,6 +529,7 @@ const updatePaymentTerm = async (req, res) => {
       invoiceDate,
       invoiceUrl,
       paymentPolicyId,
+      paymentPolicyName,
       customDaysOffset,
       dueDate,
       paidDate,
@@ -540,7 +563,30 @@ const updatePaymentTerm = async (req, res) => {
 
     if (invoiceDate !== undefined) updatePayload.invoice_date = invoiceDate || null;
     if (invoiceUrl !== undefined) updatePayload.invoice_url = invoiceUrl || null;
-    if (paymentPolicyId !== undefined) updatePayload.payment_policy_id = paymentPolicyId || null;
+    // ✅ Align with DB: payment_policy_name
+    if (paymentPolicyName !== undefined) {
+      updatePayload.payment_policy_name = paymentPolicyName || null;
+    } else if (paymentPolicyId !== undefined) {
+      // Backward-compatible: resolve name from id
+      let resolvedName = null;
+
+      if (paymentPolicyId) {
+        const { data: policyRow, error: policyErr } = await supabase
+          .from('payment_policies')
+          .select('name')
+          .eq('id', paymentPolicyId)
+          .single();
+
+        if (!policyErr && policyRow?.name) {
+          resolvedName = policyRow.name;
+        } else {
+          console.warn('paymentPolicyId provided but failed to resolve name:', policyErr);
+        }
+      }
+
+      updatePayload.payment_policy_name = resolvedName; // null if not resolved
+    }
+
     if (customDaysOffset !== undefined) updatePayload.custom_days_offset = customDaysOffset;
 
     if (paidDate !== undefined) updatePayload.paid_date = paidDate || null;

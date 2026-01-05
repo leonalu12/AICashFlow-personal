@@ -156,27 +156,135 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
       }
    };
 
-   const handleAIReviewSave = () => {
-      if (extractedData) {
-         if (!extractedData) return;
+   // const handleAIReviewSave = () => {
+   //    if (extractedData) {
+   //       if (!extractedData) return;
 
-         if (!extractedData.type) {
-            alert('Please select IN or OUT before saving.');
-            return;
-         }
-         if (!category) {
-            alert('Please select Fixed or Variable before saving.');
-            return;
-         }
-         const newContract: Contract = {
-            id: `c${Date.now()}`,
-            customerId: 'new_cust_1',
-            type: 'receivable', // Default fallback
-            ...extractedData as any
-         };
-         onSave(newContract);
+   //       if (!extractedData.type) {
+   //          alert('Please select IN or OUT before saving.');
+   //          return;
+   //       }
+   //       if (!category) {
+   //          alert('Please select Fixed or Variable before saving.');
+   //          return;
+   //       }
+   //       const newContract: Contract = {
+   //          id: `c${Date.now()}`,
+   //          customerId: 'new_cust_1',
+   //          type: 'receivable', // Default fallback
+   //          ...extractedData as any
+   //       };
+   //       onSave(newContract);
+   //    }
+   // }
+
+   const handleAIReviewSave = async () => {
+      if (!extractedData) return;
+
+      if (!extractedData.type) {
+         alert('Please select IN or OUT before saving.');
+         return;
       }
-   }
+      if (!category) {
+         alert('Please select Fixed or Variable before saving.');
+         return;
+      }
+
+      const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
+      const contractPayload = {
+         contractNumber: extractedData.contractNumber || '',
+         title: extractedData.contractTitle || extractedData.contractNumber || 'UNTITLED CONTRACT',
+
+         direction: extractedData.type === 'receivable' ? 'RECEIVABLE' : 'PAYABLE',
+         cashflowType: category === 'fixed' ? 'FIXED' : 'VARIABLE',
+
+         totalAmount: Number(extractedData.amount || 0),
+
+         customerId: extractedData.customerId || null,
+         projectId: extractedData.projectId || null,
+
+         signedDate: extractedData.issueDate || null,
+         expirationDate: null,
+
+         purchaseOrderNumber: extractedData.purchaseOrderNumber || null,
+         paymentTermsSummary: extractedData.paymentTermsSummary || null,
+      };
+
+      try {
+         // 1) create contract
+         const contractResp = await fetch(`${API_BASE}/api/contract`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(contractPayload),
+         });
+
+         if (!contractResp.ok) {
+            const errText = await contractResp.text();
+            throw new Error(`Create contract failed: ${contractResp.status} ${errText}`);
+         }
+
+         const createdContract = await contractResp.json();
+         const contractId = createdContract.id;
+
+         // 2) create payment terms
+         const payments = extractedData.payments || [];
+
+         for (let i = 0; i < payments.length; i++) {
+            const p: any = payments[i];
+
+            const termPayload = {
+               sortOrder: i + 1,
+               stageName: p.stage_name || '',     // ✅ 对齐你现在 payment 的字段名
+               amount: Number(p.amount || 0),
+               dueDate: p.dueDate || null,        // ✅ 对齐你现在 payment 的字段名
+               direction: extractedData.type === 'receivable' ? 'RECEIVABLE' : 'PAYABLE',
+            };
+
+            const termResp = await fetch(`${API_BASE}/api/contract/${contractId}/payment-terms`, {
+               method: 'POST',
+               headers: { 'Content-Type': 'application/json' },
+               body: JSON.stringify(termPayload),
+            });
+
+            if (!termResp.ok) {
+               const errText = await termResp.text();
+               throw new Error(`Create payment term failed: ${termResp.status} ${errText}`);
+            }
+         }
+
+         // 3) update UI list (optional)
+         onSave({
+            id: contractId,
+            customerId: extractedData.customerId || '',
+            projectId: extractedData.projectId || '',
+            contractNumber: extractedData.contractNumber || '',
+            contractTitle: extractedData.contractTitle || '',
+            purchaseOrderNumber: extractedData.purchaseOrderNumber || '',
+            clientName: extractedData.clientName || '',
+            type: extractedData.type as any,
+            amount: Number(extractedData.amount || 0),
+            dueDate: extractedData.dueDate || '',
+            status: ContractStatus.PENDING,
+            archived: false,
+            issueDate: extractedData.issueDate || '',
+            paidDate: undefined,
+            items: [],
+            payments: payments as any,
+            paymentTermsSummary: extractedData.paymentTermsSummary || '',
+         } as any);
+
+      } catch (e: any) {
+         console.error(e);
+         alert(e?.message || 'Save failed');
+      }
+   };
+
+
+
+
+
+
 
    // --- REVIEW VIEW (Split Screen) ---
    if (step === 'review' && extractedData) {
@@ -258,7 +366,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                               </div>
                            </div>
                            <div>
-                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Contract/Invoice #</label>
+                              <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Contract No.</label>
                               <div className="relative">
                                  <input
                                     type="text"

@@ -53,7 +53,15 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
     customerId: api.customer_id || '', // customer_id from backend, default empty if not provided
     projectId: api.project_id,
     contractNumber: api.contract_number,
+
+    // ✅ 补上 Contract 类型要求的字段
+    contractTitle: api.title ?? '',         // 用后端 title 映射
+    purchaseOrderNumber: '',                // 后端暂时没有就先给空串（或你有字段就映射）
+
+
     clientName: api.title, // 先用 title 顶 clientName，将来有 customer name 再改
+
+
     type,
     amount,
     dueDate,
@@ -202,8 +210,7 @@ const App: React.FC = () => {
     } catch (error) {
       console.error('Failed to create project:', error);
       alert(
-        `Failed to create project: ${
-          error instanceof Error ? error.message : 'Unknown error'
+        `Failed to create project: ${error instanceof Error ? error.message : 'Unknown error'
         }`
       );
     }
@@ -224,8 +231,7 @@ const App: React.FC = () => {
     } catch (error) {
       console.error('Failed to create customer:', error);
       alert(
-        `Failed to create customer: ${
-          error instanceof Error ? error.message : 'Unknown error'
+        `Failed to create customer: ${error instanceof Error ? error.message : 'Unknown error'
         }`
       );
     }
