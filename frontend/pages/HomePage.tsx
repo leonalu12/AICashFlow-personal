@@ -198,7 +198,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                                             <div className={`w-1.5 h-8 shrink-0 ${payment.direction === 'PAYABLE' ? 'bg-[#ff3366]' : (isDark ? 'bg-[#ccff00]' : 'bg-emerald-500')}`}></div>
                                             <div className="truncate">
                                                 <p className={`text-sm font-bold ${textPrimary} truncate`}>
-                                                    {payment.contracts?.customers?.customer_name || 'Unknown'}
+                                                    {payment.contracts?.customer_name || 'Unknown'}
                                                 </p>
                                                 <div className={`flex gap-2 text-xs font-semibold font-mono ${textSecondary} mt-0.5`}>
                                                     <span>Due: {payment.due_date}</span>
@@ -308,7 +308,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                             <div className="overflow-y-auto flex-1 space-y-2 pr-1">
                                 {selectedDate && eventsOnSelectedDate.length > 0 ? eventsOnSelectedDate.map((payment: any) => (
                                     <div key={payment.id} className={`flex justify-between items-center p-2 border ${borderMain} ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
-                                        <span className="text-xs font-semibold truncate w-2/3">{payment.contracts?.customers?.customer_name}</span>
+                                        <span className="text-xs font-semibold truncate w-2/3">{payment.contracts?.customer_name || 'Unknown'}</span>
                                         <span className={`text-xs font-bold ${payment.direction === 'PAYABLE' ? 'text-[#ff3366]' : (isDark ? 'text-[#ccff00]' : 'text-emerald-600')}`}>
                                             ${parseFloat(payment.amount).toLocaleString()}
                                         </span>
