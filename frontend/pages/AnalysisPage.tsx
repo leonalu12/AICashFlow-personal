@@ -248,17 +248,10 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     return parseNetFlowBreakdown(insight.text, summary.net);
   }, [insight?.text, summary.net]);
 
-  const handleCardMouseLeave = (e: React.MouseEvent) => {
-    // Don't reset if moving to a child element (like the detail view)
-    const relatedTarget = e.relatedTarget as HTMLElement;
-    if (relatedTarget && e.currentTarget.contains(relatedTarget)) {
-      return;
-    }
-    // Don't reset clickedCard - keep third layer visible
-    // Only reset hoveredCard if third layer is not active
-    if (!clickedCard) {
-      setHoveredCard(null);
-    }
+  const handleCardMouseLeave = () => {
+    // Reset to first layer when cursor moves away from card area
+    setClickedCard(null);
+    setHoveredCard(null);
   };
 
   const handleCardClick = (e: React.MouseEvent, cardType: 'inflow' | 'outflow' | 'netflow') => {
