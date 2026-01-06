@@ -7,15 +7,22 @@ const { getCashflowStats } = require('../cashflowDashboard');
 const { bedrockConverseText } = require('./bedrockText');
 const { buildCashflowInsightPrompt } = require('./cashflowInsightPrompt');
 
+const INSIGHT_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
+
 // month+strict 的结果缓存 & 并发去重（降低 Bedrock 频控概率，保证“生成后稳定”）
 const monthInsightCache = new Map(); // key -> { value, expiresAt }
 const monthInsightInflight = new Map(); // key -> Promise
-const monthPromptCache = new Map(); // key -> { value, expiresAt } 仅用于 dev/debug
 
 function toNumber(x) {
   if (x == null) return 0;
   const n = typeof x === 'number' ? x : parseFloat(String(x));
   return Number.isFinite(n) ? n : 0;
+}
+
+function toNullableNumber(x) {
+  if (x == null) return null;
+  const n = typeof x === 'number' ? x : parseFloat(String(x));
+  return Number.isFinite(n) ? n : null;
 }
 
 function getOutstandingAmount(p) {
@@ -70,14 +77,16 @@ async function fetchOrgSettings(orgId) {
     .single();
 
   if (error) throw error;
+  const baseCashBalance = toNullableNumber(data?.base_cash_balance);
+  const minSafeBalance = toNullableNumber(data?.min_safe_balance);
   return {
     organizationName: data?.organization_name || null,
-    baseCashBalance: toNumber(data?.base_cash_balance),
-    minSafeBalance: toNumber(data?.min_safe_balance)
+    baseCashBalance,
+    minSafeBalance
   };
 }
 
-async function fetchPaymentTermsForInsight(orgId, startDate, endDate, today) {
+async function fetchPaymentTermsForInsight(orgId, startDate, endDate, today, upcomingEndDate) {
   // 1) Open overdue：未结算 + 已过 due_date（今天 > due_date）
   const { data: openOverdue, error: openOverdueError } = await supabase
     .from('payment_terms')
@@ -109,7 +118,7 @@ async function fetchPaymentTermsForInsight(orgId, startDate, endDate, today) {
 
   if (openOverdueError) throw openOverdueError;
 
-  // 2) Upcoming due：本周期内（今天到周期末）即将到期且未结算
+  // 2) Upcoming due：未来 30 天内（含）即将到期且未结算
   const { data: upcomingDue, error: upcomingDueError } = await supabase
     .from('payment_terms')
     .select(
@@ -135,7 +144,7 @@ async function fetchPaymentTermsForInsight(orgId, startDate, endDate, today) {
     .neq('status', 'PAID')
     .not('due_date', 'is', null)
     .gte('due_date', today)
-    .lte('due_date', endDate)
+    .lte('due_date', upcomingEndDate)
     .order('due_date', { ascending: true })
     .limit(50);
 
@@ -241,6 +250,7 @@ async function computeInsightInputs({ orgId, timeframe }) {
   const startDate = start.format('YYYY-MM-DD');
   const endDate = end.format('YYYY-MM-DD');
   const today = dayjs().format('YYYY-MM-DD');
+  const upcomingEndDate = dayjs().add(30, 'day').format('YYYY-MM-DD');
 
   // 1) 图表汇总（已有 RPC，复用）
   const stats = await getCashflowStats({ org_id: orgId, timeframe });
@@ -254,7 +264,7 @@ async function computeInsightInputs({ orgId, timeframe }) {
   const org = await fetchOrgSettings(orgId);
 
   // 3) 付款条款（逾期/即将到期/本周期已支付）
-  const payments = await fetchPaymentTermsForInsight(orgId, startDate, endDate, today);
+  const payments = await fetchPaymentTermsForInsight(orgId, startDate, endDate, today, upcomingEndDate);
 
   const openOverdueSummary = summarizeOutstanding(payments.openOverdue);
   const upcomingDueSummary = summarizeOutstanding(payments.upcomingDue);
@@ -266,7 +276,7 @@ async function computeInsightInputs({ orgId, timeframe }) {
     cash_safety: {
       base_cash_balance: org.baseCashBalance,
       min_safe_balance: org.minSafeBalance,
-      buffer: org.baseCashBalance - org.minSafeBalance
+      buffer: org.baseCashBalance != null && org.minSafeBalance != null ? (org.baseCashBalance - org.minSafeBalance) : null
     },
     open_overdue: {
       definition: 'not fully paid and today > due_date (outstanding amount)',
@@ -275,7 +285,7 @@ async function computeInsightInputs({ orgId, timeframe }) {
       by_direction: openOverdueSummary.byDirection
     },
     upcoming_due: {
-      definition: 'not fully paid and due_date within [today, period_end] (outstanding amount)',
+      definition: `not fully paid and due_date within [today, today+30d] (outstanding amount), upcoming_end=${upcomingEndDate}`,
       count: payments.upcomingDue.length,
       total_outstanding_amount: upcomingDueSummary.total,
       by_direction: upcomingDueSummary.byDirection
@@ -314,19 +324,13 @@ async function computeInsightInputs({ orgId, timeframe }) {
 }
 
 async function getCashflowInsightPrompt({ orgId, timeframe }) {
-  const { timeframeLabel, dateRange, metrics, lists, startDate, endDate } = await computeInsightInputs({ orgId, timeframe });
+  const { timeframeLabel, dateRange, metrics, lists } = await computeInsightInputs({ orgId, timeframe });
   const prompt = buildCashflowInsightPrompt({
     timeframe: timeframeLabel,
     dateRange,
     metrics,
     lists
   });
-
-  // dev/debug：缓存到当月结束（避免频繁请求导致 DB 压力）
-  if (timeframe === 'month') {
-    const cacheKey = `${orgId}:month:${startDate}`;
-    monthPromptCache.set(cacheKey, { value: prompt, expiresAt: dayjs(endDate).endOf('day').valueOf() });
-  }
 
   return {
     prompt,
@@ -388,9 +392,8 @@ async function generateBedrockInsight({ orgId, timeframe }) {
 }
 
 async function getCashflowInsight({ orgId, timeframe }) {
-  const { start, end } = getDateRange(timeframe);
+  const { start } = getDateRange(timeframe);
   const startDate = start.format('YYYY-MM-DD');
-  const endDate = end.format('YYYY-MM-DD');
 
   // month：优先返回缓存/复用并发请求，避免多次击穿模型
   if (timeframe === 'month') {
@@ -407,7 +410,7 @@ async function getCashflowInsight({ orgId, timeframe }) {
     const promise = (async () => {
       try {
         const result = await generateBedrockInsight({ orgId, timeframe });
-        const expiresAt = dayjs(endDate).endOf('day').valueOf(); // 本月内稳定复用
+        const expiresAt = Date.now() + INSIGHT_CACHE_TTL_MS; // 统一 14 天缓存
         monthInsightCache.set(cacheKey, { value: result, expiresAt });
         return result;
       } finally {

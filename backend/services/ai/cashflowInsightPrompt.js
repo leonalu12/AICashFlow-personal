@@ -17,12 +17,14 @@ Data definitions (very important):
 - status can be NULL/PARTIAL/PENDING/PAID/OVERDUE
 - "open overdue" means not fully paid and today > due_date
 - "paid late" means paid_date > due_date
+- upcoming_due represents not fully paid items due within the next 30 days from today (see the definition string in metrics).
 
 Rules:
 - Output in English.
 - Use plain text only (no JSON, no markdown code fences).
 - Be specific, reference numbers from the input.
 - If data is insufficient, state assumptions clearly.
+- If cash_safety.base_cash_balance or cash_safety.min_safe_balance is null, treat it as unknown and do not assume it is 0.
 - Keep it short: 6-10 bullet points max.
 - Include 1 short "Action Plan" section (4 bullets).
 

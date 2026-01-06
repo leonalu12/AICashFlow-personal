@@ -21,6 +21,15 @@ import {
 } from '../services/analysisChartService';
 import { getCashflowMonthlyInsight, CashflowInsightResponse } from '../services/cashflowInsightService';
 import { sendCashflowChat, ChatMessage } from '../services/chatService';
+import {
+  clearCooldown,
+  getCashflowInsightCooldownKey,
+  isInCooldown,
+  readCashflowInsightFromStorage,
+  setCooldown,
+  writeCashflowInsightToStorage
+} from '../utils/cashflowInsightLocalCache';
+import { renderHighlightedInsightText } from '../utils/highlightInsightText';
 
 interface ProcessedChartDataPoint extends ChartDataPoint {
   netActual: number | null;
@@ -54,15 +63,10 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const insightStorageKey = useMemo(() => {
     return `aicashflow:cashflowInsight:month:${dayjs().format('YYYY-MM')}`;
   }, []);
-  const insightCooldownKey = `${insightStorageKey}:cooldownUntil`;
+  const insightCooldownKey = useMemo(() => getCashflowInsightCooldownKey(insightStorageKey), [insightStorageKey]);
 
   const [insight, setInsight] = useState<CashflowInsightResponse | null>(() => {
-    try {
-      const raw = localStorage.getItem(insightStorageKey);
-      return raw ? (JSON.parse(raw) as CashflowInsightResponse) : null;
-    } catch {
-      return null;
-    }
+    return readCashflowInsightFromStorage(insightStorageKey);
   });
 
   // Chat Widget State
@@ -84,9 +88,15 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     return parseActionPlan(insight.text);
   }, [insight]);
 
-  const inflowBreakdown = useMemo(() => parseInflowBreakdown(insight?.text || ''), [insight]);
+  const inflowBreakdown = useMemo(
+    () => parseInflowBreakdown(insight?.text || '', { inflow: summary.inflow }),
+    [insight, summary.inflow]
+  );
   const outflowBreakdown = useMemo(() => parseOutflowBreakdown(insight?.text || ''), [insight]);
-  const netFlowBreakdown = useMemo(() => parseNetFlowBreakdown(insight?.text || ''), [insight]);
+  const netFlowBreakdown = useMemo(
+    () => parseNetFlowBreakdown(insight?.text || '', summary.net),
+    [insight, summary.net]
+  );
 
   // --- Data Fetching ---
   useEffect(() => {
@@ -115,19 +125,13 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     setInsightLoading(true);
     setInsightError(null);
     try {
-      try {
-        const cooldownUntilRaw = localStorage.getItem(insightCooldownKey);
-        const cooldownUntil = cooldownUntilRaw ? Number(cooldownUntilRaw) : 0;
-        if (cooldownUntil && Date.now() < cooldownUntil) {
-          throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
-        }
-      } catch {} // ignore
+      if (isInCooldown(insightCooldownKey)) {
+        throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
+      }
       const data = await getCashflowMonthlyInsight({ strict: true });
       setInsight(data);
-      try {
-        localStorage.setItem(insightStorageKey, JSON.stringify(data));
-        localStorage.removeItem(insightCooldownKey);
-      } catch {} // ignore
+      writeCashflowInsightToStorage(insightStorageKey, data);
+      clearCooldown(insightCooldownKey);
     } catch (error: any) {
       console.error('Failed to fetch insight', error);
       const msg = error?.message || 'Failed to load AI insights';
@@ -135,7 +139,33 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
       try {
         const status = Number(error?.status || 0);
         if (status === 429) {
-          localStorage.setItem(insightCooldownKey, String(Date.now() + 2 * 60 * 1000));
+          setCooldown(insightCooldownKey, 2 * 60 * 1000);
+        }
+      } catch {} // ignore
+    } finally {
+      setInsightLoading(false);
+    }
+  };
+
+  const regenerateMonthlyInsight = async () => {
+    setInsightLoading(true);
+    setInsightError(null);
+    try {
+      if (isInCooldown(insightCooldownKey)) {
+        throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
+      }
+      const data = await getCashflowMonthlyInsight({ strict: true });
+      setInsight(data);
+      writeCashflowInsightToStorage(insightStorageKey, data);
+      clearCooldown(insightCooldownKey);
+    } catch (error: any) {
+      console.error('Failed to regenerate insight', error);
+      const msg = error?.message || 'Failed to regenerate AI insights';
+      setInsightError(msg);
+      try {
+        const status = Number(error?.status || 0);
+        if (status === 429) {
+          setCooldown(insightCooldownKey, 2 * 60 * 1000);
         }
       } catch {} // ignore
     } finally {
@@ -189,6 +219,16 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     if (insight?.text) return insight.text;
     if (insightError) return 'UNABLE TO GENERATE AI INSIGHTS RIGHT NOW. PLEASE TRY AGAIN.';
     return 'AI INSIGHTS NOT AVAILABLE YET.';
+  };
+
+  const renderInsightBody = () => {
+    if (insightLoading) {
+      return <span>{getInsightText()}</span>;
+    }
+    if (insight?.text) {
+      return renderHighlightedInsightText(insight.text, isDark);
+    }
+    return <span>{getInsightText()}</span>;
   };
 
   // --- 🔴 修复重点 4: 补回丢失的 Event Handlers ---
@@ -543,10 +583,21 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <h4 className="font-black uppercase tracking-wider mb-1 text-sm">AI Performance Insight</h4>
+                <div className="flex items-center gap-2 mb-1">
+                  <h4 className="font-black uppercase tracking-wider text-sm">AI Performance Insight</h4>
+                  <button
+                    type="button"
+                    onClick={regenerateMonthlyInsight}
+                    disabled={insightLoading}
+                    className={`px-2 py-0.5 text-[10px] font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
+                    title="Refresh monthly insight and cache"
+                  >
+                    Refresh
+                  </button>
+                </div>
                 {insight?.meta && (
                   <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>
-                    {insight.meta.mode === 'bedrock' ? 'MODEL: BEDROCK' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                    {insight.meta.mode === 'bedrock' ? 'MODEL: CLAUDE' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
                   </div>
                 )}
                 {insightError && (
@@ -563,9 +614,9 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                     </button>
                   </div>
                 )}
-                <p className={`font-mono text-xs font-bold leading-snug whitespace-pre-line ${textSecondary}`}>
-                  {getInsightText()}
-                </p>
+                <div className={`font-mono text-xs font-bold leading-snug ${textSecondary}`}>
+                  {renderInsightBody()}
+                </div>
               </div>
             </div>
           </div>

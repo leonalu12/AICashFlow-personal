@@ -5,6 +5,14 @@ import { ContractDetailModal } from '../components/ContractDetailModal';
 import { getNotifications, getCalendar, NotificationData, CalendarData } from '../services/homeService';
 import { getCashflowMonthlyInsight } from '../services/cashflowInsightService';
 import dayjs from 'dayjs';
+import {
+    clearCooldown,
+    getCashflowInsightCooldownKey,
+    isInCooldown,
+    readCashflowInsightFromStorage,
+    setCooldown,
+    writeCashflowInsightToStorage
+} from '../utils/cashflowInsightLocalCache';
 
 interface HomePageProps {
     onNavigate: (view: string) => void;
@@ -63,22 +71,21 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
     // 预热生成“月分析”的 AI Performance Insight：用户打开网站时就先生成好；后续切换 week/month/year 不影响它
     useEffect(() => {
         const key = `aicashflow:cashflowInsight:month:${dayjs().format('YYYY-MM')}`;
-        const cooldownKey = `${key}:cooldownUntil`;
+        const cooldownKey = getCashflowInsightCooldownKey(key);
         const warm = async () => {
             try {
-                // 已有缓存就不重复生成，确保稳定
-                const existing = localStorage.getItem(key);
+                // 已有可用缓存就不重复生成，确保稳定（缓存 TTL: 14 天）
+                const existing = readCashflowInsightFromStorage(key);
                 if (existing) return;
-                const cooldownUntilRaw = localStorage.getItem(cooldownKey);
-                const cooldownUntil = cooldownUntilRaw ? Number(cooldownUntilRaw) : 0;
-                if (cooldownUntil && Date.now() < cooldownUntil) return;
+                if (isInCooldown(cooldownKey)) return;
                 const insight = await getCashflowMonthlyInsight({ strict: true });
-                localStorage.setItem(key, JSON.stringify(insight));
+                writeCashflowInsightToStorage(key, insight);
+                clearCooldown(cooldownKey);
             } catch (err) {
                 // 不打断首页体验；Analysis 页会保留上次结果并提供重试
                 try {
                     // 失败后短暂冷却，避免频繁触发模型限流
-                    localStorage.setItem(cooldownKey, String(Date.now() + 2 * 60 * 1000));
+                    setCooldown(cooldownKey, 2 * 60 * 1000);
                 } catch {
                     // ignore
                 }
