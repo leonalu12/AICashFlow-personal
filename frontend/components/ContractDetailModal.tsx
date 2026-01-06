@@ -638,7 +638,19 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                               <input
                                 type="date"
                                 value={currentPayment.invoice_date || ''}
-                                onChange={(e) => setEditedPayment({ ...currentPayment, invoice_date: e.target.value })}
+                                onChange={(e) => {
+                                  const invoiceDate = e.target.value;
+                                  const dueDate =
+                                    currentPayment.payment_policy_id
+                                      ? calculateDueDate(invoiceDate, currentPayment.payment_policy_id)
+                                      : currentPayment.due_date;
+
+                                  setEditedPayment({
+                                    ...currentPayment,
+                                    invoice_date: invoiceDate,
+                                    due_date: dueDate || currentPayment.due_date,
+                                  });
+                                }}
                                 className={inputClass}
                               />
                             ) : (
@@ -683,12 +695,20 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                                 onChange={(e) => {
                                   const policyId = e.target.value;
                                   const policy = paymentPolicies.find(p => p.id === policyId);
+
+                                  const dueDate =
+                                    currentPayment.invoice_date
+                                      ? calculateDueDate(currentPayment.invoice_date, policyId)
+                                      : currentPayment.due_date;
+
                                   setEditedPayment({
                                     ...currentPayment,
                                     payment_policy_id: policyId,
                                     payment_policy_name: policy?.name,
+                                    due_date: dueDate || currentPayment.due_date,
                                   });
                                 }}
+
                                 className={inputClass}
                               >
                                 <option value="">N/A</option>
