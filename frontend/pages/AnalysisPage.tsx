@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -9,11 +8,11 @@ import { HomeChatWidget } from '../components/HomeChatWidget';
 import { ActionPlanCarousel } from '../components/ActionPlanCarousel';
 import { FinancialCardTooltip } from '../components/FinancialCardTooltip';
 import { FinancialCardDetail } from '../components/FinancialCardDetail';
+
 import { parseActionPlan } from '../utils/parseActionPlan';
 import { parseInflowBreakdown, parseOutflowBreakdown, parseNetFlowBreakdown } from '../utils/parseInsightBreakdown';
 import { Theme } from '../types';
 
-// 引入 Service
 import {
   getCashflowStats,
   ChartDataPoint,
@@ -23,10 +22,9 @@ import {
 import { getCashflowMonthlyInsight, CashflowInsightResponse } from '../services/cashflowInsightService';
 import { sendCashflowChat, ChatMessage } from '../services/chatService';
 
-// 扩展类型：我们需要两个分开的字段来画两段线
 interface ProcessedChartDataPoint extends ChartDataPoint {
-  netActual: number | null; // 实线部分（过去 + 今天）
-  netFuture: number | null; // 虚线部分（今天 + 未来）
+  netActual: number | null;
+  netFuture: number | null;
 }
 
 interface AnalysisPageProps {
@@ -42,13 +40,18 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const [summary, setSummary] = useState<PeriodSummary>({ inflow: 0, outflow: 0, net: 0 });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [aiInsight, setAiInsight] = useState<string>('');
+  
+  const [hoveredCard, setHoveredCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
+  const [clickedCard, setClickedCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
+  const [isActionPlanVisible, setIsActionPlanVisible] = useState(true);
 
-  // AI Insight（独立于图表接口，避免互相阻塞）
+  const chartAreaRef = useRef<HTMLDivElement>(null);
+  const carouselRef = useRef<HTMLDivElement>(null);
+
+  // AI Insight State
   const [insightLoading, setInsightLoading] = useState(false);
   const [insightError, setInsightError] = useState<string | null>(null);
   const insightStorageKey = useMemo(() => {
-    // 按“当月”缓存，避免切换 week/year 时覆盖；下个月会自然生成新 key
     return `aicashflow:cashflowInsight:month:${dayjs().format('YYYY-MM')}`;
   }, []);
   const insightCooldownKey = `${insightStorageKey}:cooldownUntil`;
@@ -76,6 +79,15 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const textSecondary = isDark ? 'text-[#888]' : 'text-slate-600';
   const shadowStyle = isDark ? '' : 'shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]';
 
+  const actionItems = useMemo(() => {
+    if (!insight?.text) return [];
+    return parseActionPlan(insight.text);
+  }, [insight]);
+
+  const inflowBreakdown = useMemo(() => parseInflowBreakdown(insight?.text || ''), [insight]);
+  const outflowBreakdown = useMemo(() => parseOutflowBreakdown(insight?.text || ''), [insight]);
+  const netFlowBreakdown = useMemo(() => parseNetFlowBreakdown(insight?.text || ''), [insight]);
+
   // --- Data Fetching ---
   useEffect(() => {
     const fetchData = async () => {
@@ -83,16 +95,11 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
       setErrorMsg(null);
       try {
         const response = await getCashflowStats(timeframe);
-
         if (!response) throw new Error("Empty response");
-
-        // 兼容处理：确保拿到的是数组
         setRawData(Array.isArray(response.chartData) ? response.chartData : []);
-
         if (response.periodSummary) {
           setSummary(response.periodSummary);
         }
-
       } catch (error: any) {
         console.error("Failed to fetch analysis data", error);
         setErrorMsg(error.message || "Failed to load data");
@@ -101,7 +108,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
         setLoading(false);
       }
     };
-
     fetchData();
   }, [timeframe]);
 
@@ -115,20 +121,15 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
         if (cooldownUntil && Date.now() < cooldownUntil) {
           throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
         }
-      } catch {
-        // ignore storage parse errors
-      }
+      } catch {} // ignore
       const data = await getCashflowMonthlyInsight({ strict: true });
       setInsight(data);
       try {
         localStorage.setItem(insightStorageKey, JSON.stringify(data));
         localStorage.removeItem(insightCooldownKey);
-      } catch {
-        // ignore storage issues
-      }
+      } catch {} // ignore
     } catch (error: any) {
-      console.error('Failed to fetch cashflow monthly insight', error);
-      // 不清空已有 insight，避免 UI 回退到“假分析”
+      console.error('Failed to fetch insight', error);
       const msg = error?.message || 'Failed to load AI insights';
       setInsightError(msg);
       try {
@@ -136,53 +137,32 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
         if (status === 429) {
           localStorage.setItem(insightCooldownKey, String(Date.now() + 2 * 60 * 1000));
         }
-      } catch {
-        // ignore
-      }
+      } catch {} // ignore
     } finally {
       setInsightLoading(false);
     }
   };
 
-  // 只在页面首次加载时生成“月分析”，切换 week/month/year 不影响 AI Performance Insight
   useEffect(() => {
-    let cancelled = false;
-    const run = async () => {
-      // 如果已经有缓存，就不阻塞 UI；后台也可以按需刷新（这里默认不刷新，保持稳定）
-      if (!insight) {
-        await fetchMonthlyInsight();
-      }
-    };
-    run();
-    return () => {
-      cancelled = true;
-      void cancelled;
-    };
+    if (!insight) {
+      fetchMonthlyInsight();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // --- Data Processing (修改重点：实线虚线分离) ---
+  // --- Data Processing ---
   const chartData = useMemo(() => {
-    if (!rawData || !Array.isArray(rawData) || rawData.length === 0) {
-      return [];
-    }
-
+    if (!rawData || !Array.isArray(rawData) || rawData.length === 0) return [];
     const today = dayjs();
-
     return rawData.map(item => {
       if (!item) return null;
-
       const itemDate = dayjs(item.date);
-
       const isPast = itemDate.isBefore(today, 'day');
       const isFuture = itemDate.isAfter(today, 'day');
       const isToday = itemDate.isSame(today, 'day');
-
       return {
         ...item,
-        // 实线：过去 或 今天
         netActual: (isPast || isToday) ? item.net : null,
-        // 虚线：未来 或 今天
         netFuture: (isFuture || isToday) ? item.net : null
       } as ProcessedChartDataPoint;
     }).filter(Boolean);
@@ -191,13 +171,10 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   // --- Helpers ---
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'NZD',
-      maximumFractionDigits: 0,
+      style: 'currency', currency: 'NZD', maximumFractionDigits: 0,
     }).format(val || 0);
   };
 
-  // 根据 timeframe 返回 Weekly/Monthly/Yearly
   const getTimeframeLabel = () => {
     switch (timeframe) {
       case 'week': return 'WEEKLY';
@@ -207,119 +184,82 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     }
   };
 
-  // AI Insight：只展示"真实 AI 月分析"；失败时提示重试，但保留上次成功结果（不回退前端假分析）
   const getInsightText = () => {
     if (insightLoading) return 'ANALYZING FINANCIAL DATA...';
     if (insight?.text) return insight.text;
-
     if (insightError) return 'UNABLE TO GENERATE AI INSIGHTS RIGHT NOW. PLEASE TRY AGAIN.';
     return 'AI INSIGHTS NOT AVAILABLE YET.';
   };
 
-  // Parse action plan from insight text
-  const actionItems = useMemo(() => {
-    if (!insight?.text) return [];
-    return parseActionPlan(insight.text);
-  }, [insight?.text]);
-
-  // Hide action plan when mouse is over chart area it covers
-  const [isActionPlanVisible, setIsActionPlanVisible] = useState(true);
-  const chartAreaRef = useRef<HTMLDivElement>(null);
-  const carouselRef = useRef<HTMLDivElement>(null);
-
-  // Tooltip state for financial cards
-  const [hoveredCard, setHoveredCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
-  // Third layer state for detailed view
-  const [clickedCard, setClickedCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
-
-  // Parse breakdowns from insight text
-  const inflowBreakdown = useMemo(() => {
-    if (!insight?.text) return { paymentsReceived: 0, expectedCollections: 0, overdueExpected: 0 };
-    return parseInflowBreakdown(insight.text, summary);
-  }, [insight?.text, summary]);
-
-  const outflowBreakdown = useMemo(() => {
-    if (!insight?.text) return { categories: [] };
-    return parseOutflowBreakdown(insight.text);
-  }, [insight?.text]);
-
-  const netFlowBreakdown = useMemo(() => {
-    if (!insight?.text) return { health: 'Good' as const, trend: 'Stable', cashRunway: 'N/A' };
-    return parseNetFlowBreakdown(insight.text, summary.net);
-  }, [insight?.text, summary.net]);
-
-  const handleCardMouseLeave = () => {
-    // Reset to first layer when cursor moves away from card area
-    setClickedCard(null);
-    setHoveredCard(null);
-  };
-
-  const handleCardClick = (e: React.MouseEvent, cardType: 'inflow' | 'outflow' | 'netflow') => {
+  // --- 🔴 修复重点 4: 补回丢失的 Event Handlers ---
+  const handleCardClick = (e: React.MouseEvent, type: 'inflow' | 'outflow' | 'netflow') => {
     e.stopPropagation();
-    e.preventDefault();
-    // Toggle third layer: if already clicked, close it; otherwise open it
-    if (clickedCard === cardType) {
-      setClickedCard(null);
-      setHoveredCard(null);
-    } else {
-      // Open third layer
-      setClickedCard(cardType);
-      setHoveredCard(cardType); // Keep hovered state
+    // Toggle logic: click same card -> close, click diff card -> open new
+    setClickedCard(prev => prev === type ? null : type);
+    // If opening a card, ensure hover state matches
+    if (clickedCard !== type) {
+      setHoveredCard(type);
     }
   };
 
-  const handleChartMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!chartAreaRef.current || actionItems.length === 0) return;
-    
-    // Hide action plan when mouse is over chart area
-    setIsActionPlanVisible(false);
+  const handleCardMouseLeave = () => {
+    // Only clear hover if nothing is clicked/locked
+    if (!clickedCard) {
+      setHoveredCard(null);
+    }
+  };
+
+  // Interaction: Hide Carousel when mouse is over Chart
+  const handleChartMouseMove = () => {
+    if (isActionPlanVisible) setIsActionPlanVisible(false);
   };
 
   const handleChartMouseLeave = () => {
-    // Show action plan again when mouse leaves chart area
-    setIsActionPlanVisible(true);
+    if (!isActionPlanVisible) setIsActionPlanVisible(true);
   };
 
+  // Interaction: Pause/Show Carousel when hovering itself
   const handleCarouselMouseEnter = () => {
-    // Keep action plan visible when mouse enters carousel
-    setIsActionPlanVisible(true);
+    // Optional: logic to pause rotation if implemented in carousel
+  };
+  const handleCarouselMouseLeave = () => {
+    // Optional
   };
 
-  const handleCarouselMouseLeave = () => {
-    // Hide action plan when mouse leaves carousel (if not over chart)
-    // This will be handled by chart mouse move if mouse moves to chart
-  };
-  //Chat Widget: 发送消息处理
+  // Global click to close card details
+  useEffect(() => {
+    const closeCard = () => setClickedCard(null);
+    window.addEventListener('click', closeCard);
+    return () => window.removeEventListener('click', closeCard);
+  }, []);
+
+  // --- Chat Logic ---
   const handleSendMessage = async (text?: string) => {
-    // 优先使用传入的 text（来自快捷问题），如果没有则使用 state 里的 input
     const messageToSend = text || input;
     if (!messageToSend.trim() || chatLoading) return;
 
     const userMsg: ChatMessage = { role: 'user', content: messageToSend };
     const currentHistory = [...messages];
 
-    // 1. 立即更新 UI 显示用户消息
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setChatLoading(true);
 
     try {
-      // 2. 调用后端 chatController 接口
       const data = await sendCashflowChat(messageToSend, currentHistory);
-      // 3. 将后端返回的消息添加到对话列表
       setMessages(prev => [...prev, { role: 'assistant', content: data.text }]);
-      } catch (err: any) {
-    console.error("Chat Error:", err);
-    // 报错处理
-    setMessages(prev => [...prev, { 
-      role: 'assistant', 
-      content: "SORRY, I'M HAVING TROUBLE CONNECTING TO THE SERVER. PLEASE TRY AGAIN LATER." 
-    }]);
-  }finally {
-        setChatLoading(false);
-  }
-};
+    } catch (err: any) {
+      console.error("Chat Error:", err);
+      setMessages(prev => [...prev, { 
+        role: 'assistant', 
+        content: "SORRY, I'M HAVING TROUBLE CONNECTING TO THE SERVER. PLEASE TRY AGAIN LATER." 
+      }]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
 
+  // --- Render ---
   return (
     <div className={`transition-all duration-300 ${isFullScreen ? 'fixed inset-0 z-50 flex flex-col' : `h-[calc(100vh-80px)] flex flex-col p-4`} ${bgMain} ${textPrimary}`}>
 
@@ -380,7 +320,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
               </div>
             )}
 
-            {/* Left Metrics (修改需求1：动态标签) */}
+            {/* Left Metrics */}
             <div className={`w-[25%] flex flex-col gap-0 border-r-2 ${borderMain} relative`}>
               {/* Inflows Card */}
               <div 
@@ -484,7 +424,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
               onMouseMove={handleChartMouseMove}
               onMouseLeave={handleChartMouseLeave}
             >
-              {/* Action Plan Carousel - Draggable in upper right corner, hides when mouse over chart underneath */}
+              {/* Action Plan Carousel */}
               {actionItems.length > 0 && isActionPlanVisible && (
                 <ActionPlanCarousel 
                   actionItems={actionItems} 
@@ -511,7 +451,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? '#333' : '#e2e8f0'} />
 
-                    {/* 修改需求3：interval={0} 强制显示所有标签 */}
                     <XAxis
                       dataKey="label"
                       axisLine={false}
@@ -531,7 +470,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                       content={({ active, payload }) => {
                         if (!active || !payload || !payload.length) return null;
 
-                        // Find which data is being shown
                         const dataItem = payload.find(p => p.value !== null);
                         if (!dataItem) return null;
 
@@ -561,19 +499,18 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                       }}
                     />
 
-                    {/* 修改需求2：分开画，不重叠 */}
-                    {/* 1. 画虚线部分 (Future) */}
+                    {/* 1. Future */}
                     <Area
                       type="monotone"
                       dataKey="netFuture"
                       stroke="#ccff00"
                       strokeWidth={3}
-                      strokeDasharray="5 5" // 虚线
+                      strokeDasharray="5 5"
                       fill="url(#colorNetFuture)"
                       animationDuration={1000}
                     />
 
-                    {/* 2. 画实线部分 (Actual) */}
+                    {/* 2. Actual */}
                     <Area
                       type="monotone"
                       dataKey="netActual"

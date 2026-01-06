@@ -2,6 +2,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Sparkles, Maximize2, Minimize2, MessageSquare } from 'lucide-react';
 import { Theme } from '../types';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 interface Message {
   role: 'user' | 'ai';
@@ -16,8 +18,8 @@ interface HomeChatWidgetProps {
   messages: Message[];           
   input: string;                 
   setInput: (val: string) => void; 
-  onSendMessage: (text: string) => void; // -- handleSendMessage
-  isLoading: boolean;            // -- chatLoading
+  onSendMessage: (text: string) => void; 
+  isLoading: boolean;            
 }
 
 export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({ 
@@ -45,7 +47,6 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
     "WHAT'S THE NET FLOW TREND?", 
     "PREDICT NEXT 30 DAYS",      
     "BIGGEST EXPENSE SOURCE?",    
-    "IS THIS MONTH HEALTHY?"    
   ];
 
   const handleInternalSend = (text: string) => {
@@ -82,13 +83,40 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
         {messages.map((msg, i) => (
           <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`
-                    max-w-[85%] p-3 text-xs font-bold font-mono uppercase border-2 ${borderMain}
+                    max-w-[85%] p-3 text-xs font-bold font-mono whitespace-pre-wrap normal-case border-2 ${borderMain}
                     ${msg.role === 'user'
                 ? `bg-blue-600 text-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`
                 : `${isDark ? 'bg-[#222] text-[#ccc]' : 'bg-slate-100 text-slate-800'}`
               }
                 `}>
-              {msg.text}
+              {msg.role === 'user' ? (
+                <span className="whitespace-pre-wrap font-bold font-mono">{msg.text}</span>
+              ) : (
+              /* 如果是 AI 消息，使用深度定制的 Markdown */
+              <ReactMarkdown 
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  ul: ({node, ...props}) => <ul className="list-disc pl-5 mb-2 space-y-1" {...props} />,
+
+                  ol: ({node, ...props}) => <ol className="list-decimal pl-5 mb-2 space-y-1" {...props} />,
+
+                  li: ({node, ...props}) => <li className="pl-1" {...props} />,
+
+                  h3: ({node, ...props}) => (<h3 className="text-lg font-black uppercase mt-2 mb-1 tracking-wide border-b border-gray-300 pb-1" {...props} />),
+                    
+                  p: ({node, children, ...props}) => {
+                        const content = String(children);
+                        const isEmpty = !content || content.trim() === '';
+                        if (isEmpty) return null;
+                        return <p className="mb-2 leading-relaxed text-sm last:mb-0" {...props}>{children}</p>;
+                      },
+
+                  strong: ({node, ...props}) => <span className="font-bold text-blue-600 bg-blue-50 px-1 rounded mx-0.5" {...props} />,
+                }}
+              >
+                {msg.text}
+              </ReactMarkdown>
+            )}
             </div>
           </div>
         ))}
@@ -107,7 +135,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
       </div>
 
       {/* Sample Questions */}
-      {messages.length < 3 && !isLoading && (
+      { !isLoading && (
         <div className={`px-4 pb-2 ${bgPanel}`}>
           <p className={`text-[10px] font-black uppercase tracking-wider mb-2 ${textSecondary}`}>Quick Ask</p>
           <div className="flex flex-wrap gap-2">
@@ -138,7 +166,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
             placeholder="ASK MORE HERE..."
             className={`
                     w-full pl-3 pr-10 py-3 border-2 ${borderMain} 
-                    font-mono text-xs font-bold uppercase focus:outline-none 
+                    font-mono text-xs font-bold focus:outline-none 
                     focus:bg-[rgba(255,255,255,0.05)]
                     ${isDark ? 'bg-[#111] text-white placeholder:text-[#444]' : 'bg-white text-black placeholder:text-slate-400'}
                `}

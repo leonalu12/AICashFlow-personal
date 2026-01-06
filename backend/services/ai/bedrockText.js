@@ -54,19 +54,19 @@ async function bedrockConverseText({
 }
 
 /**
- * 【新功能】支持上下文和多轮对话的 AI 聊天接口
+ * 支持上下文和多轮对话的 AI 聊天接口
  * @param {object} params
  * @param {Array} params.messages - 聊天记录 [{ role: 'user', content: [...] }, ...]
  * @param {string} params.systemText - 系统提示词（包含财务数据）
  * @param {string=} params.modelId
  */
-async function bedrockChat({
-  messages,
-  systemText,
+async function bedrockChat(
+  messages, 
+  systemText, 
   modelId = process.env.BEDROCK_INSIGHT_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
-  temperature = 0.5, // 聊天稍微灵活一点
-  maxTokens = 2000   // 给 AI 更多空间解释
-}) {
+  temperature = 0.5,
+  maxTokens = 2000
+  ) {
   const client = getBedrockClient();
 
   // 构造 System Prompt 对象
@@ -75,7 +75,7 @@ async function bedrockChat({
 
   const command = new ConverseCommand({
     modelId,
-    messages, // 传入整个对话历史
+    messages, 
     system,   // 传入“大脑设定”和“数据”
     inferenceConfig: { temperature, maxTokens }
   });
@@ -90,6 +90,6 @@ async function bedrockChat({
 }
 
 module.exports = {
-  bedrockConverseText, // 保留你原来的函数
-  bedrockChat          // 导出新函数
+  bedrockConverseText, 
+  bedrockChat          
 };

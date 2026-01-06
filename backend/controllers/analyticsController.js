@@ -3,12 +3,10 @@ const { getCashflowStats } = require('../services/cashflowDashboard');
 
 const getCashflowAnalytics = async (req, res, next) => {
   try {
-    //从中间件注入的 req.auth 拿到 orgId
     const { orgId } = req.auth; 
 
     const { period } = req.query; // 前端传 ?period=week
 
-    // 映射参数名
     const timeframe = period || 'month';
 
     // 校验 period 是否合法
@@ -24,7 +22,6 @@ const getCashflowAnalytics = async (req, res, next) => {
       timeframe: timeframe
     });
 
-    // 返回结果
     return res.status(200).json({
       success: true,
       meta: {
@@ -36,7 +33,6 @@ const getCashflowAnalytics = async (req, res, next) => {
     });
 
   } catch (error) {
-    // 传给统一的错误处理中间件 (你 server.js 里配置过的 errorHandler)
     next(error);
   }
 };
