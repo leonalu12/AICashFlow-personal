@@ -475,10 +475,15 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
 
                         const isProjected = dataItem.dataKey === 'netFuture';
                         const label = isProjected ? 'PROJECTED NET' : 'ACTUAL NET';
+
                         const bgColor = isProjected ? '#000' : '#fff';
                         const textColor = isProjected ? '#ccff00' : '#3b82f6';
                         const borderColor = isProjected ? '#ccff00' : '#3b82f6';
                         const labelColor = isProjected ? '#fff' : '#000';
+
+                        const dateObj = dayjs(dataItem.payload.date);
+                       
+                        const formattedDate = dateObj.format('DD/MM/YYYY');
 
                         return (
                           <div style={{
@@ -488,8 +493,9 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                             padding: '8px 12px',
                             fontFamily: 'monospace'
                           }}>
+                            
                             <div style={{ color: labelColor, fontWeight: 'bold', marginBottom: '4px' }}>
-                              {dataItem.payload.label}
+                              {formattedDate}
                             </div>
                             <div style={{ color: textColor, fontWeight: 'bold' }}>
                               {label} : {formatCurrency(dataItem.value as number)}
