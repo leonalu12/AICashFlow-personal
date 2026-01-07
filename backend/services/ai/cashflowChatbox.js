@@ -46,8 +46,8 @@ async function handleFinancialChat(orgId, userMessage, history = []) {
     FORMATTING RULES:
       1. Use **Markdown** formatting.
       2. Use **Bold** for all monetary values (e.g., **$5,000**) and dates.
-      3. NEVER use a "wall of text". Use Bullet Points (-) for lists.
-      4. Use Headers (###) to separate sections like "Analysis", "Risks", "Actions".
+      3. NEVER use a "wall of text". Use Bullet Points (-) for lists.Use Bullet Points (-) for lists. **Ensure the content starts on the SAME LINE as the bullet point.**
+      4. Use Headers (###) to separate sections if needed.
       5. Keep the response COMPACT.
     Data Rules:
       1. 'stats': Use for macro trends (burn rate, runway).

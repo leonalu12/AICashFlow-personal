@@ -67,8 +67,12 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
           <div className={`p-1.5 border-2 ${borderMain} ${isDark ? 'bg-[#ccff00] text-black' : 'bg-black text-[#ccff00]'}`}>
             <MessageSquare className="w-4 h-4" />
           </div>
-          <h3 className="font-black uppercase tracking-wider text-sm">AI Assistant</h3>
-        </div>
+          
+          <div className="flex flex-col justify-center">
+            <h3 className="font-black uppercase tracking-wider text-sm">AI Assistant</h3>
+            <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>MODEL: Claude 3 sonnet</div>
+          </div>
+         </div>
         <button
           onClick={onToggleFullScreen}
           className={`p-1.5 border-2 border-transparent hover:border-current transition-all ${textSecondary} hover:${textPrimary}`}
@@ -92,7 +96,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
               {msg.role === 'user' ? (
                 <span className="whitespace-pre-wrap font-bold font-mono">{msg.text}</span>
               ) : (
-              /* 如果是 AI 消息，使用深度定制的 Markdown */
+              /* AI 消息使用深度定制的 Markdown */
               <ReactMarkdown 
                 remarkPlugins={[remarkGfm]}
                 components={{
