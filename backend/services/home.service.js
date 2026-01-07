@@ -90,7 +90,7 @@ const getNotificationData = async (organizationId) => {
             .from('organizations')
             .select('base_cash_balance, min_safe_balance')
             .eq('id', organizationId)
-            .single();
+            .maybeSingle();
 
         if (orgError) {
             console.error('Organization data error:', orgError);
