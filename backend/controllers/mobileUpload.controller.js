@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { extractContract } = require('../services/extract.service');
+const { getS3Url } = require('../services/s3service');
 
 // ===== 内存版存储（开发/演示可用，上线建议换 Redis） =====
 /**
@@ -285,6 +286,7 @@ exports.uploadFromMobile = async (req, res) => {
 
         done.status = 'DONE';
         done.result = result;  // 原样保存 AI 输出
+        done.s3Key = result.uploaded_files?.[0]?.s3_key;  // 保存 S3 key
         done.error = null;
         sessions.set(sessionId, done);
 
@@ -336,6 +338,7 @@ exports.getSessionStatus = async (req, res) => {
         lastUpload: session.lastUpload,
         result: session.result,  // DONE 时有值
         error: session.error,    // FAILED 时有值
+        fileUrl: session.s3Key ? await getS3Url(session.s3Key) : null,  // 添加文件 URL
       },
     });
   } catch (err) {

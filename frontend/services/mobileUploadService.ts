@@ -3,6 +3,8 @@ const API_BASE =
   import.meta.env.VITE_API_URL ||
   "http://localhost:3001";
 
+import { getAuthHeaders } from "../lib/auth";
+
 export type MobileSessionStatus =
   | "WAITING"
   | "UPLOADED"
@@ -34,8 +36,12 @@ export interface SessionStatusResp {
 }
 
 export async function createMobileUploadSession() {
+  const headers = await getAuthHeaders();
 
-  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions`, { method: "POST" });
+  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions`, {
+    method: "POST",
+    headers
+  });
   if (!res.ok) throw new Error(await res.text());
 
   const json = await res.json();
@@ -48,9 +54,11 @@ export async function createMobileUploadSession() {
 }
 
 export async function refreshMobileUploadToken(sessionId: string) {
+  const headers = await getAuthHeaders();
 
-  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/refresh`, {
+  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/refresh-token`, {
     method: "POST",
+    headers
   });
   if (!res.ok) throw new Error(await res.text());
 
@@ -62,8 +70,11 @@ export async function refreshMobileUploadToken(sessionId: string) {
 }
 
 export async function getMobileUploadSessionStatus(sessionId: string) {
+  const headers = await getAuthHeaders();
 
-  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/status`);
+  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/status`, {
+    headers
+  });
   if (!res.ok) throw new Error(await res.text());
 
   const json = await res.json();
@@ -71,6 +82,7 @@ export async function getMobileUploadSessionStatus(sessionId: string) {
   return {
     status: json?.data?.sessionStatus || "UNKNOWN",
     extracted: json?.data?.result?.extracted,
+    fileUrl: json?.data?.fileUrl,  // 添加 fileUrl
   };
 }
 

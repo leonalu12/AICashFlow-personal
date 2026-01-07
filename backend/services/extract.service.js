@@ -41,7 +41,18 @@ async function extractContract(files, options = {}) {
       throw new Error('❌ mock-output.json Does not exist. Please create first!');
     }
     const mockData = fs.readFileSync(mockPath, 'utf8');
-    return JSON.parse(mockData);
+    const extracted = JSON.parse(mockData);
+
+    // 模拟 uploaded_files
+    const uploaded_files = files.map(file => ({
+      s3_key: `mock/contracts/${Date.now()}-${file.originalname}`,
+      original_name: file.originalname
+    }));
+
+    return {
+      uploaded_files,
+      extracted
+    };
   }
 
 

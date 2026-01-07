@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
+const multer = require('multer');
 
 
 
@@ -21,6 +22,9 @@ const cashflowRoutes = require('./routes/analytics/cashflow');
 const customersRoutes = require('./routes/customers.routes');
 const projectsRoutes = require('./routes/projects.routes');
 const extractRoutes = require('./routes/extract.routes'); const mobileUploadRoutes = require('./routes/mobileUpload.routes');
+
+// Import mobile upload controller for unprotected route
+const { uploadFromMobile } = require('./controllers/mobileUpload.controller');
 
 
 // Import error middleware
@@ -86,6 +90,13 @@ app.get('/test-db', async (req, res) => {
     if (error) res.status(500).json({ error: error.message });
     else res.json({ data });
 });
+
+// Unprotected mobile upload route (no auth required)
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
+});
+app.post('/api/mobile-upload/sessions/:sessionId/upload', upload.single('file'), uploadFromMobile);
 
 // Apply authentication middleware to all API routes
 app.use(authMiddleware);

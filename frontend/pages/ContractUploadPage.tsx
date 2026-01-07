@@ -117,6 +117,9 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
             if (st.status === "DONE" && st.extracted && !mobileHandledDone) {
                setMobileHandledDone(true);
 
+               // 设置文件 URL 用于 preview
+               setFileUrl(st.fileUrl);
+
                // ✅ 把 extracted 映射成你现有的 Contract 结构，并进入 review
                const extracted = st.extracted;
 
@@ -130,7 +133,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                   amount: Number(extracted?.contract?.total_amount || 0),
                   issueDate: extracted?.contract?.signed_date || new Date().toISOString().slice(0, 10),
                   dueDate: extracted?.payment_terms?.[0]?.due_date || "",
-                  status: ContractStatus.PENDING,
+                  status: ContractStatus.NORMAL,
                   paymentTermsSummary: extracted?.description || "",
                   payments: (extracted?.payment_terms || []).map((p: any) => ({
                      stage_name: p.stage_name || "",
@@ -152,7 +155,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
          } catch (e) {
             console.error("poll status failed:", e);
          }
-      }, 1200);
+      }, 10000);
 
       return () => {
          if (pollTimer) window.clearInterval(pollTimer);

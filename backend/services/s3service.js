@@ -1,5 +1,6 @@
 // backend/services/s3service.js
-const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 let s3ClientSingleton = null;
 
@@ -61,8 +62,28 @@ async function uploadBufferToS3({ buffer, mimetype, originalname, keyPrefix = 'c
   }
 }
 
+/**
+ * 生成 S3 文件的预签名 URL（有效期1小时）
+ */
+async function getS3Url(s3Key) {
+  if (!process.env.S3_BUCKET_NAME) {
+    throw new Error('Missing env: S3_BUCKET_NAME');
+  }
+
+  const client = getS3Client();
+  const command = new GetObjectCommand({
+    Bucket: process.env.S3_BUCKET_NAME,
+    Key: s3Key,
+  });
+
+  // 生成1小时有效的预签名URL
+  const signedUrl = await getSignedUrl(client, command, { expiresIn: 3600 });
+  return signedUrl;
+}
+
 module.exports = {
   getS3Client,
   buildS3Key,
-  uploadBufferToS3
+  uploadBufferToS3,
+  getS3Url
 };
