@@ -9,6 +9,7 @@ import {
    getMobileUploadSessionStatus,
 } from "../services/mobileUploadService";
 
+import { getAuthHeaders } from '../lib/auth';
 
 interface ContractUploadPageProps {
    onSave: (contract: Contract) => void;
@@ -214,8 +215,13 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
          const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
+         // Get auth headers and remove Content-Type to let browser set it for FormData
+         const authHeaders = await getAuthHeaders();
+         const { 'Content-Type': _, ...headersWithoutContentType } = authHeaders as Record<string, string>;
+
          const resp = await fetch(`${API_BASE}/api/extract`, {
             method: 'POST',
+            headers: headersWithoutContentType,
             body: formData,
          });
 
@@ -241,7 +247,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
             amount: Number(extracted?.contract?.total_amount || 0),
             issueDate: extracted?.contract?.signed_date || new Date().toISOString().slice(0, 10),
             dueDate: extracted?.payment_terms?.[0]?.due_date || '',
-            status: ContractStatus.PENDING,
+            status: ContractStatus.NORMAL,
             // type: 'receivable',
             paymentTermsSummary: extracted?.description || '',
             payments: (extracted?.payment_terms || []).map((p: any) => ({
@@ -347,7 +353,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
          // 1) create contract
          const contractResp = await fetch(`${API_BASE}/api/contract`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: await getAuthHeaders(),
             body: JSON.stringify(contractPayload),
          });
 
@@ -375,7 +381,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
             const termResp = await fetch(`${API_BASE}/api/contract/${contractId}/payment-terms`, {
                method: 'POST',
-               headers: { 'Content-Type': 'application/json' },
+               headers: await getAuthHeaders(),
                body: JSON.stringify(termPayload),
             });
 
@@ -397,7 +403,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
             type: extractedData.type as any,
             amount: Number(extractedData.amount || 0),
             dueDate: extractedData.dueDate || '',
-            status: ContractStatus.PENDING,
+            status: ContractStatus.NORMAL,
             archived: false,
             issueDate: extractedData.issueDate || '',
             paidDate: undefined,

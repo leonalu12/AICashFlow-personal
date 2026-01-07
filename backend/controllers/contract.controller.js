@@ -38,19 +38,38 @@ const VALID_DIRECTIONS = ['RECEIVABLE', 'PAYABLE'];
 const VALID_CASHFLOW_TYPES = ['FIXED', 'VARIABLE'];
 const VALID_PAYMENT_STATUS = ['PENDING', 'PAID', 'PARTIAL', 'OVERDUE'];
 
-// Helper function to automatically determine payment status based on due_date and paid_amount
-const determinePaymentStatus = (dueDate, paidAmount, amount, currentStatus) => {
+// Helper function to automatically determine payment status based on due_date, paid_amount, and paid_date
+const determinePaymentStatus = (dueDate, paidAmount, amount, paidDate, currentStatus) => {
   const today = new Date().toISOString().split('T')[0];
   const paid = parseFloat(paidAmount) || 0;
   const total = parseFloat(amount) || 0;
+  const isFullyPaid = paid >= total && total > 0;
+  const isOverdue = dueDate && dueDate < today;
 
-  // If fully paid, status is PAID
-  if (paid >= total && total > 0) {
-    return 'PAID';
+  // If fully paid, check if it was paid before due date
+  if (isFullyPaid) {
+    // If paid_date exists, check if it was paid on time
+    if (paidDate && dueDate) {
+      // Paid on or before due date → PAID
+      if (paidDate <= dueDate) {
+        return 'PAID';
+      }
+      // Paid after due date → OVERDUE (paid late)
+      return 'OVERDUE';
+    }
+
+    // If no paid_date but fully paid:
+    // - If due_date hasn't passed yet → PAID (assumed paid on time)
+    // - If due_date has passed → OVERDUE (no proof it was paid on time)
+    if (!isOverdue) {
+      return 'PAID';
+    }
+    // Due date has passed but no paid_date → OVERDUE
+    return 'OVERDUE';
   }
 
-  // Check if overdue first (takes priority over partial)
-  if (dueDate && dueDate < today) {
+  // Check if overdue (takes priority over partial)
+  if (isOverdue) {
     return 'OVERDUE';
   }
 
@@ -61,6 +80,60 @@ const determinePaymentStatus = (dueDate, paidAmount, amount, currentStatus) => {
 
   // Default to PENDING
   return 'PENDING';
+};
+
+// Helper function to recalculate and update payment term statuses
+// This ensures overdue payments are correctly marked even if they weren't updated
+const recalculatePaymentTermStatuses = async (paymentTerms, orgId) => {
+  if (!paymentTerms || paymentTerms.length === 0) {
+    return paymentTerms;
+  }
+
+  const today = new Date().toISOString().split('T')[0];
+  const updates = [];
+
+  for (const term of paymentTerms) {
+    const currentStatus = term.status;
+    const calculatedStatus = determinePaymentStatus(
+      term.due_date,
+      term.paid_amount || 0,
+      term.amount || 0,
+      term.paid_date,
+      currentStatus
+    );
+
+    // If status changed (especially PENDING -> OVERDUE), update it
+    if (calculatedStatus !== currentStatus) {
+      updates.push({
+        id: term.id,
+        oldStatus: currentStatus,
+        newStatus: calculatedStatus
+      });
+
+      // Update the term object for immediate return
+      term.status = calculatedStatus;
+
+      // Update in database asynchronously (don't block the response)
+      supabase
+        .from('payment_terms')
+        .update({ status: calculatedStatus })
+        .eq('id', term.id)
+        .eq('organization_id', orgId)
+        .then(({ error }) => {
+          if (error) {
+            console.error(`Failed to update payment term ${term.id} status:`, error);
+          } else {
+            console.log(`Updated payment term ${term.id} status: ${currentStatus} -> ${calculatedStatus}`);
+          }
+        });
+    }
+  }
+
+  if (updates.length > 0) {
+    console.log(`Recalculated ${updates.length} payment term status(es)`);
+  }
+
+  return paymentTerms;
 };
 
 // Helper function to update contract status based on payment terms
@@ -81,8 +154,8 @@ const updateContractStatus = async (contractId, orgId) => {
     // Check if any payment is overdue
     const hasOverdue = paymentTerms?.some(pt => pt.status === 'OVERDUE');
 
-    // Update contract status
-    const contractStatus = hasOverdue ? 'OVERDUE' : 'NORMAL';
+    // Update contract status - contracts only have NORMAL or ABNORMAL status
+    const contractStatus = hasOverdue ? 'ABNORMAL' : 'NORMAL';
 
     await supabase
       .from('contracts')
@@ -96,13 +169,14 @@ const updateContractStatus = async (contractId, orgId) => {
 };
 
 // 2. 控制器函数：GET /api/contract
+// Fetches contracts from DB and calculates real-time status (but doesn't write to DB)
 const getAllContracts = async (req, res) => {
   try {
     const { orgId } = req.auth;
 
-    // 从 Supabase 的 contracts 表取所有数据
-    const { data, error } = await supabase
-      .from('contracts')                // 表名叫 contracts
+    // 1. Fetch contracts from database
+    const { data: contracts, error } = await supabase
+      .from('contracts')
       .select('*')
       .eq('organization_id', orgId)
       .order('signed_date', { ascending: false });
@@ -112,8 +186,62 @@ const getAllContracts = async (req, res) => {
       return res.status(500).json({ message: 'Failed to fetch contracts' });
     }
 
-    // 成功就把数据返回给前端
-    return res.json(data);
+    if (!contracts || contracts.length === 0) {
+      return res.json([]);
+    }
+
+    // 2. Fetch all payment terms for these contracts
+    const contractIds = contracts.map(c => c.id);
+    const { data: allPaymentTerms, error: termsError } = await supabase
+      .from('payment_terms')
+      .select('*')
+      .eq('organization_id', orgId)
+      .in('contract_id', contractIds);
+
+    if (termsError) {
+      console.error('Supabase error fetching payment terms:', termsError);
+      // Return contracts as-is if we can't fetch payment terms
+      return res.json(contracts);
+    }
+
+    // 3. Group payment terms by contract_id
+    const paymentTermsByContract = {};
+    (allPaymentTerms || []).forEach(term => {
+      if (!paymentTermsByContract[term.contract_id]) {
+        paymentTermsByContract[term.contract_id] = [];
+      }
+      paymentTermsByContract[term.contract_id].push(term);
+    });
+
+    // 4. Calculate real-time status WITHOUT writing to database
+    const contractsWithStatus = contracts.map(contract => {
+      const contractPaymentTerms = paymentTermsByContract[contract.id] || [];
+
+      // Calculate real-time status for each payment term
+      const termsWithStatus = contractPaymentTerms.map(term => {
+        const calculatedStatus = determinePaymentStatus(
+          term.due_date,
+          term.paid_amount || 0,
+          term.amount || 0,
+          term.paid_date,
+          term.status
+        );
+        return { ...term, status: calculatedStatus }; // Return with calculated status
+      });
+
+      // Calculate contract status based on payment terms
+      const hasOverdue = termsWithStatus.some(pt => pt.status === 'OVERDUE');
+      const calculatedContractStatus = hasOverdue ? 'ABNORMAL' : 'NORMAL';
+
+      // Return contract with real-time calculated status
+      return {
+        ...contract,
+        status: calculatedContractStatus
+      };
+    });
+
+    // 5. Return contracts with real-time status (no DB writes!)
+    return res.json(contractsWithStatus);
   } catch (err) {
     console.error('Unexpected error fetching contracts:', err);
     return res.status(500).json({ message: 'Failed to fetch contracts' });
@@ -140,7 +268,7 @@ const getContractById = async (req, res) => {
       return res.status(404).json({ message: 'Contract not found' });
     }
 
-    // 2. 查这个合同的 payment_terms（如果暂时不想查，可以先删掉这段）
+    // 2. Fetch payment terms for this contract
     const { data: paymentTerms, error: termsError } = await supabase
       .from('payment_terms')
       .select('*')
@@ -150,11 +278,28 @@ const getContractById = async (req, res) => {
 
     if (termsError) {
       console.error('Supabase error fetching payment terms:', termsError);
-      // 这里我不直接报错，而是只打印日志，仍然返回 contract
+      // Continue without payment terms
     }
 
-    // 3. 把付款条款挂在 contract 上
-    contract.paymentTerms = paymentTerms || [];
+    // 3. Calculate real-time status for payment terms WITHOUT writing to DB
+    const termsWithStatus = (paymentTerms || []).map(term => {
+      const calculatedStatus = determinePaymentStatus(
+        term.due_date,
+        term.paid_amount || 0,
+        term.amount || 0,
+        term.paid_date,
+        term.status
+      );
+      return { ...term, status: calculatedStatus };
+    });
+
+    // 4. Calculate real-time contract status WITHOUT writing to DB
+    const hasOverdue = termsWithStatus.some(pt => pt.status === 'OVERDUE');
+    const calculatedContractStatus = hasOverdue ? 'ABNORMAL' : 'NORMAL';
+
+    // 5. Return contract with calculated status and payment terms
+    contract.paymentTerms = termsWithStatus;
+    contract.status = calculatedContractStatus;
 
     return res.json(contract);
   } catch (err) {
@@ -434,7 +579,7 @@ const createPaymentTerm = async (req, res) => {
 
     // 5. Auto-determine status if not provided
     const finalPaidAmount = paidAmount != null ? paidAmount : 0;
-    const finalStatus = status || determinePaymentStatus(finalDueDate, finalPaidAmount, amount, null);
+    const finalStatus = status || determinePaymentStatus(finalDueDate, finalPaidAmount, amount, paidDate || null, null);
 
     // --- Resolve payment policy name (DB uses payment_policy_name) ---
     let finalPaymentPolicyName = paymentPolicyName || null;
@@ -601,9 +746,10 @@ const updatePaymentTerm = async (req, res) => {
 
     if (status !== undefined) {
       updatePayload.status = status;
-    } else if (paidAmount !== undefined || amount !== undefined || dueDate !== undefined) {
-      // Auto-determine status if payment amount, total amount, or due date changed
-      updatePayload.status = determinePaymentStatus(finalDueDate, finalPaidAmount, finalAmount, term.status);
+    } else if (paidAmount !== undefined || amount !== undefined || dueDate !== undefined || paidDate !== undefined) {
+      // Auto-determine status if payment amount, total amount, due date, or paid date changed
+      const finalPaidDate = paidDate !== undefined ? (paidDate || null) : term.paid_date;
+      updatePayload.status = determinePaymentStatus(finalDueDate, finalPaidAmount, finalAmount, finalPaidDate, term.status);
     }
 
     // 4. 处理 due_date 逻辑
@@ -669,6 +815,91 @@ const updatePaymentTerm = async (req, res) => {
 };
 
 
+// ✅ Daily Status Recalculation - Call this from a cron job/scheduled task
+const recalculateAllStatuses = async (req, res) => {
+  try {
+    const { orgId } = req.auth;
+    console.log(`[Daily Job] Starting status recalculation for org: ${orgId}`);
+
+    // 1. Fetch all contracts for this organization
+    const { data: contracts, error: contractsError } = await supabase
+      .from('contracts')
+      .select('*')
+      .eq('organization_id', orgId);
+
+    if (contractsError) {
+      console.error('Error fetching contracts for recalculation:', contractsError);
+      return res.status(500).json({ message: 'Failed to fetch contracts' });
+    }
+
+    if (!contracts || contracts.length === 0) {
+      console.log('[Daily Job] No contracts found');
+      return res.json({ message: 'No contracts to recalculate', updated: 0 });
+    }
+
+    // 2. Fetch all payment terms for these contracts
+    const contractIds = contracts.map(c => c.id);
+    const { data: allPaymentTerms, error: termsError } = await supabase
+      .from('payment_terms')
+      .select('*')
+      .eq('organization_id', orgId)
+      .in('contract_id', contractIds);
+
+    if (termsError) {
+      console.error('Error fetching payment terms for recalculation:', termsError);
+      return res.status(500).json({ message: 'Failed to fetch payment terms' });
+    }
+
+    // 3. Group payment terms by contract_id
+    const paymentTermsByContract = {};
+    (allPaymentTerms || []).forEach(term => {
+      if (!paymentTermsByContract[term.contract_id]) {
+        paymentTermsByContract[term.contract_id] = [];
+      }
+      paymentTermsByContract[term.contract_id].push(term);
+    });
+
+    let paymentTermsUpdated = 0;
+    let contractsUpdated = 0;
+
+    // 4. Recalculate payment term statuses and update contract statuses
+    for (const contract of contracts) {
+      const contractPaymentTerms = paymentTermsByContract[contract.id] || [];
+
+      // Recalculate payment term statuses
+      const recalculatedTerms = await recalculatePaymentTermStatuses(contractPaymentTerms, orgId);
+      paymentTermsUpdated += recalculatedTerms.filter((t, i) => t.status !== contractPaymentTerms[i]?.status).length;
+
+      // Update contract status based on payment terms
+      const hasOverdue = recalculatedTerms.some(pt => pt.status === 'OVERDUE');
+      const newContractStatus = hasOverdue ? 'ABNORMAL' : 'NORMAL';
+
+      // Update contract status in database if it changed
+      if (newContractStatus !== contract.status) {
+        await supabase
+          .from('contracts')
+          .update({ status: newContractStatus })
+          .eq('id', contract.id)
+          .eq('organization_id', orgId);
+
+        contractsUpdated++;
+        console.log(`[Daily Job] Updated contract ${contract.id} status: ${contract.status} -> ${newContractStatus}`);
+      }
+    }
+
+    console.log(`[Daily Job] Completed: ${paymentTermsUpdated} payment terms updated, ${contractsUpdated} contracts updated`);
+    return res.json({
+      message: 'Status recalculation completed',
+      paymentTermsUpdated,
+      contractsUpdated,
+      totalContracts: contracts.length
+    });
+  } catch (err) {
+    console.error('[Daily Job] Error recalculating statuses:', err);
+    return res.status(500).json({ message: 'Failed to recalculate statuses' });
+  }
+};
+
 // 3. 导出函数，给 routes 用
 module.exports = {
   getAllContracts,
@@ -677,4 +908,5 @@ module.exports = {
   updateContract,
   createPaymentTerm,
   updatePaymentTerm,
+  recalculateAllStatuses, // For cron job
 };

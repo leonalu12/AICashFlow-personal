@@ -7,10 +7,11 @@ const router = express.Router();
 const {
   getAllContracts,
   getContractById,
-  createContract, 
-  updateContract, 
+  createContract,
+  updateContract,
   createPaymentTerm,
   updatePaymentTerm,
+  recalculateAllStatuses,
 } = require('../controllers/contract.controller');
 
 // 如果需要登录校验，可以参考 transaction.routes.js 把中间件加上
@@ -37,5 +38,9 @@ router.post('/:id/payment-terms', createPaymentTerm);
 // 编辑某条 Payment Term
 // PUT /api/contract/:id/payment-terms/:termId
 router.put('/:id/payment-terms/:termId', updatePaymentTerm);
+
+// Daily Status Recalculation - for cron job or manual trigger
+// POST /api/contract/recalculate-statuses
+router.post('/recalculate-statuses', recalculateAllStatuses);
 
 module.exports = router;

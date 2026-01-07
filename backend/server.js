@@ -5,13 +5,14 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const compression = require('compression');
+const rateLimit = require('express-rate-limit');
 
 
 
 // Import Supabase configuration
 const { supabase } = require('./config/supabase.js');
 
-const mockAuthMiddleware = require('./middleware/auth.middleware.js'); // 引入中间件
+const authMiddleware = require('./middleware/auth.middleware.js'); // Real auth middleware
 
 // Import routes
 const homeRoutes = require('./routes/home.routes');
@@ -28,6 +29,24 @@ const { notFound, errorHandler } = require('./middleware/error.middleware');
 // Initialize express app
 const app = express();
 
+// Rate limiting configuration
+const generalLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // Limit each IP to 100 requests per windowMs
+    message: 'Too many requests from this IP, please try again later.',
+    standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+});
+
+// Stricter rate limiter for file uploads and resource-intensive endpoints
+const strictLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 10, // Limit each IP to 10 requests per windowMs
+    message: 'Too many file upload requests, please try again later.',
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 // Middleware setup
 app.use(helmet()); // Security headers
 app.use(cors({
@@ -39,10 +58,10 @@ app.use(express.urlencoded({ extended: true })); // Parse URL-encoded bodies
 app.use(morgan('dev')); // Request logging
 app.use(compression()); // Response compression
 
-// 全局注册 Mock 中间件，必须放在你的业务路由之前
-app.use(mockAuthMiddleware);
+// Apply general rate limiting to all routes
+app.use(generalLimiter);
 
-// Health check route
+// Public routes (no authentication required)
 app.get('/', (req, res) => {
     res.json({
         status: 'success',
@@ -61,22 +80,26 @@ app.get('/health', (req, res) => {
     });
 });
 
-// Test Supabase connection
+// Test Supabase connection (public for testing)
 app.get('/test-db', async (req, res) => {
     const { data, error } = await supabase.from('users').select('*').limit(1);
     if (error) res.status(500).json({ error: error.message });
     else res.json({ data });
 });
 
-// API Routes
+// Apply authentication middleware to all API routes
+app.use(authMiddleware);
+
+// Protected API Routes (require authentication)
 app.use('/api/home', homeRoutes);
 // app.use('/api/auth', authRoutes); // TODO: Implement auth routes
 app.use('/api/contract', contractRoutes);
 app.use('/api/analytics/cashflow', cashflowRoutes);
 app.use('/api/customers', customersRoutes);
 app.use('/api/projects', projectsRoutes);
-app.use('/api/extract', extractRoutes);
 app.use('/api/mobile-upload', mobileUploadRoutes);
+// File upload endpoint has stricter rate limiting
+app.use('/api/extract', strictLimiter, extractRoutes);
 
 // 404 handler for unknown routes
 app.use(notFound);

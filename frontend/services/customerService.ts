@@ -1,3 +1,5 @@
+import { getAuthHeaders } from '../lib/auth';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 export interface CustomerCreateData {
@@ -18,9 +20,7 @@ export const getCustomers = async (organizationId?: string): Promise<any[]> => {
 
     const response = await fetch(url, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: await getAuthHeaders(),
       credentials: 'include',
     });
 
@@ -41,9 +41,7 @@ export const createCustomer = async (customerData: CustomerCreateData): Promise<
   try {
     const response = await fetch(`${API_BASE_URL}/api/customers`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: await getAuthHeaders(),
       credentials: 'include',
       body: JSON.stringify(customerData),
     });

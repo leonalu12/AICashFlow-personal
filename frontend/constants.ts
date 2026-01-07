@@ -119,7 +119,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 2500,
     dueDate: '2025-11-01',
     issueDate: '2025-10-01',
-    status: ContractStatus.OVERDUE,
+    status: ContractStatus.ABNORMAL,
     items: ['Plumbing Supplies Batch A', 'Labor Surcharge'],
     type: 'receivable'
   },
@@ -132,7 +132,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 2500,
     dueDate: '2025-11-15',
     issueDate: '2025-10-15',
-    status: ContractStatus.PARTIAL,
+    status: ContractStatus.NORMAL,
     items: ['Plumbing Supplies Batch B'],
     type: 'receivable',
     payments: [
@@ -149,7 +149,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 1200,
     dueDate: '2025-11-20',
     issueDate: '2025-10-20',
-    status: ContractStatus.PENDING,
+    status: ContractStatus.NORMAL,
     items: ['Cloud Server Maintenance - Oct'],
     type: 'receivable'
   },
@@ -162,7 +162,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 15000,
     dueDate: '2025-10-30',
     issueDate: '2025-09-30',
-    status: ContractStatus.PARTIAL,
+    status: ContractStatus.NORMAL,
     items: ['Q3 Logistics Consultation', 'Freight Auditing'],
     type: 'receivable',
     payments: [
@@ -180,7 +180,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 4500,
     dueDate: '2025-11-25',
     issueDate: '2025-10-25',
-    status: ContractStatus.PENDING,
+    status: ContractStatus.NORMAL,
     items: ['Concrete Reinforcement Analysis'],
     type: 'receivable'
   },
@@ -193,7 +193,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 3000,
     dueDate: '2025-10-01',
     issueDate: '2025-09-01',
-    status: ContractStatus.PAID,
+    status: ContractStatus.NORMAL,
     paidDate: '2025-09-28',
     items: ['Software License Renewal'],
     type: 'receivable',
@@ -210,7 +210,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 450,
     dueDate: '2025-11-24',
     issueDate: '2025-11-01',
-    status: ContractStatus.PENDING,
+    status: ContractStatus.NORMAL,
     items: ['Hosting Fees'],
     type: 'payable'
   },
@@ -223,7 +223,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 2000,
     dueDate: '2025-11-28',
     issueDate: '2025-11-01',
-    status: ContractStatus.PENDING,
+    status: ContractStatus.NORMAL,
     items: ['Office Space Lease - Nov'],
     type: 'payable'
   },
@@ -236,7 +236,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 8500,
     dueDate: '2025-12-01',
     issueDate: '2025-11-01',
-    status: ContractStatus.PENDING,
+    status: ContractStatus.NORMAL,
     items: ['Product Sales - November'],
     type: 'receivable'
   },
@@ -249,7 +249,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 6200,
     dueDate: '2025-11-18',
     issueDate: '2025-10-18',
-    status: ContractStatus.PENDING,
+    status: ContractStatus.NORMAL,
     items: ['Social Media Campaign - Oct'],
     type: 'receivable'
   },
@@ -262,7 +262,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 15000,
     dueDate: '2025-12-15',
     issueDate: '2025-11-15',
-    status: ContractStatus.PENDING,
+    status: ContractStatus.NORMAL,
     items: ['Software Development - Phase 1'],
     type: 'receivable'
   },
@@ -275,7 +275,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 45000,
     dueDate: '2025-11-30',
     issueDate: '2025-10-30',
-    status: ContractStatus.PARTIAL,
+    status: ContractStatus.NORMAL,
     items: ['Building Foundation Work', 'Materials'],
     type: 'receivable',
     payments: [
@@ -292,7 +292,7 @@ export const MOCK_CONTRACTS: Contract[] = [
     amount: 3800,
     dueDate: '2025-11-22',
     issueDate: '2025-11-08',
-    status: ContractStatus.PENDING,
+    status: ContractStatus.NORMAL,
     items: ['Corporate Lunch Catering - 50ppl'],
     type: 'receivable'
   }

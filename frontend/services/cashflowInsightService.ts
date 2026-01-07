@@ -1,3 +1,5 @@
+import { getAuthHeaders } from '../lib/auth';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 // 复用分析页的 timeframe 类型，避免出现两套定义导致类型不一致
@@ -25,9 +27,7 @@ export const getCashflowInsight = async (
 
   const response = await fetch(url, {
     method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: await getAuthHeaders(),
     credentials: 'include',
   });
 

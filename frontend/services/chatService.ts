@@ -1,3 +1,5 @@
+import { getAuthHeaders } from '../lib/auth';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 
@@ -22,10 +24,8 @@ export const sendCashflowChat = async (
 
   const response = await fetch(url, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    credentials: 'include', 
+    headers: await getAuthHeaders(),
+    credentials: 'include',
     body: JSON.stringify({
       message,
       history

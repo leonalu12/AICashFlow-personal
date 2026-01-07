@@ -1,6 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Users, LogOut, FileText, Briefcase, LayoutDashboard, Home, Lock } from 'lucide-react';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 export type Theme = 'light' | 'dark';
 
@@ -14,6 +15,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onLogout, theme }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown on click outside
@@ -118,7 +120,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onL
                     <span className={`text-xs font-mono font-bold px-2 py-1 ${isDark ? 'bg-[#ccff00] text-black' : 'bg-black text-white'}`}>FINANCE_MGR</span>
                   </div>
 
-                  <button className={`w-full flex items-center px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all hover:pl-8 ${isDark ? 'text-white hover:bg-[#222]' : 'text-black hover:bg-[#ccff00] hover:text-black'}`}>
+                  <button 
+                    onClick={() => {
+                      setIsChangePasswordOpen(true);
+                      setIsProfileOpen(false);
+                    }}
+                    className={`w-full flex items-center px-6 py-4 text-sm font-bold uppercase tracking-wider transition-all hover:pl-8 ${isDark ? 'text-white hover:bg-[#222]' : 'text-black hover:bg-[#ccff00] hover:text-black'}`}
+                  >
                     <Lock className="w-5 h-5 mr-3" />
                     Change Password
                   </button>
@@ -138,6 +146,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onL
           </div>
         </div>
       </div>
+
+      {/* Change Password Modal */}
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+        theme={theme}
+      />
     </nav>
   );
 };

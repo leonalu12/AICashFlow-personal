@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, FileText, Download, AlertCircle, Edit2, Trash2, Save, Upload, Plus } from 'lucide-react';
 import { Contract, ContractStatus, PaymentTerm, PaymentStatus, PaymentPolicy, Theme } from '../types';
+import { getAuthHeaders } from '../lib/auth';
 
 interface ContractDetailModalProps {
   contract: Contract;
@@ -56,7 +57,9 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         setIsLoadingPayments(true);
         setLoadError(null);
 
-        const res = await fetch(`/api/contract/${contract.id}`);
+        const res = await fetch(`/api/contract/${contract.id}`, {
+          headers: await getAuthHeaders(),
+        });
 
         if (!res.ok) {
           throw new Error(`Failed to fetch contract detail (${res.status})`);
@@ -117,9 +120,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
     const res = await fetch(`/api/contract/${contract.id}`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: await getAuthHeaders(),
       body: JSON.stringify(payload),
     });
 
@@ -156,11 +157,8 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
   const getStatusColor = (status: ContractStatus) => {
     switch (status) {
-      case ContractStatus.PAID: return `bg-green-400 text-black border-black`;
-      case ContractStatus.OVERDUE: return `bg-red-500 text-white border-black`;
-      case ContractStatus.PENDING: return `bg-blue-400 text-black border-black`;
-      case ContractStatus.PARTIAL: return `bg-yellow-400 text-black border-black`;
-      case ContractStatus.DISPUTE: return `bg-orange-500 text-black border-black`;
+      case ContractStatus.NORMAL: return `bg-green-400 text-black border-black`;
+      case ContractStatus.ABNORMAL: return `bg-red-500 text-white border-black`;
       default: return `bg-gray-200 text-black border-black`;
     }
   };
@@ -213,7 +211,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
       const res = await fetch(`/api/contract/${contract.id}/payment-terms`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAuthHeaders(),
         body: JSON.stringify(payload),
       });
 
@@ -281,7 +279,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         `/api/contract/${contract.id}/payment-terms/${editedPayment.id}`,
         {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await getAuthHeaders(),
           body: JSON.stringify(payload),
         }
       );
@@ -392,11 +390,8 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                   onChange={e => setEditedContract({ ...editedContract, status: e.target.value as ContractStatus })}
                   className={`px-3 py-1 text-xs font-black uppercase border-2 ${getStatusColor(editedContract.status)} focus:outline-none`}
                 >
-                  <option value={ContractStatus.PENDING}>PENDING</option>
-                  <option value={ContractStatus.PAID}>PAID</option>
-                  <option value={ContractStatus.PARTIAL}>PARTIAL</option>
-                  <option value={ContractStatus.OVERDUE}>OVERDUE</option>
-                  <option value={ContractStatus.DISPUTE}>DISPUTE</option>
+                  <option value={ContractStatus.NORMAL}>NORMAL</option>
+                  <option value={ContractStatus.ABNORMAL}>ABNORMAL</option>
                 </select>
               ) : (
                 <span className={`px-3 py-1 text-xs font-black uppercase border-2 border-black ${getStatusColor(contract.status)}`}>
@@ -452,9 +447,9 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                   className={inputClass}
                 />
               ) : (
-                <span className={`text-2xl font-black flex items-center ${contract.status === ContractStatus.OVERDUE ? 'text-red-500' : textPrimary}`}>
+                <span className={`text-2xl font-black flex items-center ${contract.status === ContractStatus.ABNORMAL ? 'text-red-500' : textPrimary}`}>
                   {contract.dueDate}
-                  {contract.status === ContractStatus.OVERDUE && <AlertCircle className="w-5 h-5 ml-2" />}
+                  {contract.status === ContractStatus.ABNORMAL && <AlertCircle className="w-5 h-5 ml-2" />}
                 </span>
               )}
             </div>

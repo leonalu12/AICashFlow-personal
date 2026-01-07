@@ -1,3 +1,5 @@
+import { getAuthHeaders } from '../lib/auth';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 export type AnalysisTimeframe = 'week' | 'month' | 'year';
@@ -27,22 +29,20 @@ export const getCashflowStats = async (
 ): Promise<CashflowStatsResponse> => {
   try {
     let url = `${API_BASE_URL}/api/analytics/cashflow`;
-    
+
     const params = new URLSearchParams();
-    
+
     // 后端接收的是 "period"
-    params.append('period', timeframe); 
+    params.append('period', timeframe);
 
     // 最终 URL 形如: .../api/analytics/cashflow?period=week
     url += `?${params.toString()}`;
 
     const response = await fetch(url, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: await getAuthHeaders(),
       // 发送 Cookie/Session 让后端中间件识别身份
-      credentials: 'include', 
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -51,7 +51,7 @@ export const getCashflowStats = async (
     const result = await response.json();
     // 后端返回的是 { success: true, data: { chartData: ..., periodSummary: ... } }
     if (result.data) {
-        return result.data; 
+      return result.data;
     }
     // 如果后端没有按标准格式返回，尝试直接返回 result (兼容性处理)
     return result;

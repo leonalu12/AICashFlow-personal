@@ -3,7 +3,12 @@ const { supabase } = require('../config/supabase');
 // Get notification data including pending/overdue payments and financial summary
 const getNotificationData = async (organizationId) => {
     try {
-        // Get pending payments (all unpaid payments)
+        // Calculate start of current month (only show current month and future)
+        const today = new Date();
+        const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+        const startOfMonthStr = startOfMonth.toISOString().split('T')[0];
+
+        // Get pending payments (only current month and future)
         const { data: pendingPayments, error: pendingError } = await supabase
             .from('payment_terms')
             .select(`
@@ -11,11 +16,13 @@ const getNotificationData = async (organizationId) => {
                 contracts!inner(
                     contract_number,
                     title,
-                    customer_id
+                    customer_id,
+                    direction
                 )
             `)
             .eq('organization_id', organizationId)
             .neq('status', 'PAID')
+            .gte('due_date', startOfMonthStr) // Only show from current month onwards
             .order('due_date', { ascending: true });
 
         if (pendingError) {
@@ -38,14 +45,15 @@ const getNotificationData = async (organizationId) => {
 
         const enrichedPendingPayments = pendingPayments?.map(payment => ({
             ...payment,
+            // Keep payment term's direction - it's more accurate than contract direction
             contracts: {
                 ...payment.contracts,
                 customer_name: customerMap[payment.contracts?.customer_id] || 'Unknown'
             }
         }));
 
-        // Get overdue payments
-        const today = new Date().toISOString().split('T')[0];
+        // Get overdue payments (only current month and future)
+        const todayStr = today.toISOString().split('T')[0];
         const { data: overduePayments, error: overdueError } = await supabase
             .from('payment_terms')
             .select(`
@@ -53,12 +61,14 @@ const getNotificationData = async (organizationId) => {
                 contracts!inner(
                     contract_number,
                     title,
-                    customer_id
+                    customer_id,
+                    direction
                 )
             `)
             .eq('organization_id', organizationId)
             .neq('status', 'PAID')
-            .lt('due_date', today)
+            .lt('due_date', todayStr)
+            .gte('due_date', startOfMonthStr) // Only show overdue from current month onwards
             .order('due_date', { ascending: true });
 
         if (overdueError) {
@@ -68,6 +78,7 @@ const getNotificationData = async (organizationId) => {
 
         const enrichedOverduePayments = overduePayments?.map(payment => ({
             ...payment,
+            // Keep payment term's direction - it's more accurate than contract direction
             contracts: {
                 ...payment.contracts,
                 customer_name: customerMap[payment.contracts?.customer_id] || 'Unknown'
@@ -124,7 +135,8 @@ const getCalendarData = async (organizationId, startDate, endDate) => {
                 contracts!inner(
                     contract_number,
                     title,
-                    customer_id
+                    customer_id,
+                    direction
                 )
             `)
             .eq('organization_id', organizationId)
@@ -162,6 +174,7 @@ const getCalendarData = async (organizationId, startDate, endDate) => {
         // Enrich data with customer names
         const enrichedData = data?.map(payment => ({
             ...payment,
+            // Keep payment term's direction - it's more accurate than contract direction
             contracts: {
                 ...payment.contracts,
                 customer_name: customerMap[payment.contracts?.customer_id] || 'Unknown'
@@ -239,6 +252,7 @@ const getPaymentsByDate = async (organizationId, date) => {
         // Enrich data
         const enrichedData = data?.map(payment => ({
             ...payment,
+            // Keep payment term's direction - it's more accurate than contract direction
             contracts: {
                 ...payment.contracts,
                 customers: customerMap[payment.contracts?.customer_id] || null,

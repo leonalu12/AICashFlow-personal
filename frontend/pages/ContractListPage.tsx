@@ -144,11 +144,8 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                     `}
                         >
                             <option value="All">All Status</option>
-                            <option value={ContractStatus.PENDING}>Pending</option>
-                            <option value={ContractStatus.PARTIAL}>Partial</option>
-                            <option value={ContractStatus.OVERDUE}>Overdue</option>
-                            <option value={ContractStatus.DISPUTE}>Dispute</option>
-                            <option value={ContractStatus.PAID}>Paid</option>
+                            <option value={ContractStatus.NORMAL}>Normal</option>
+                            <option value={ContractStatus.ABNORMAL}>Abnormal</option>
                         </select>
                         <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
                             <ArrowUpDown className="w-3 h-3 opacity-50" />
@@ -223,11 +220,9 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                     <td className="px-4 py-3">
                                         <span className={`
                                     inline-block px-2 py-0.5 text-[10px] font-black uppercase border-2 tracking-wider
-                                    ${contract.status === ContractStatus.PAID ? 'bg-green-100 text-green-800 border-green-800' :
-                                                contract.status === ContractStatus.OVERDUE ? 'bg-red-100 text-red-800 border-red-800' :
-                                                    contract.status === ContractStatus.PARTIAL ? 'bg-yellow-100 text-yellow-800 border-yellow-800' :
-                                                        contract.status === ContractStatus.DISPUTE ? 'bg-orange-100 text-orange-800 border-orange-800' :
-                                                            'bg-blue-100 text-blue-800 border-blue-800'}
+                                    ${contract.status === ContractStatus.NORMAL ? 'bg-green-100 text-green-800 border-green-800' :
+                                                contract.status === ContractStatus.ABNORMAL ? 'bg-red-100 text-red-800 border-red-800' :
+                                                            'bg-gray-100 text-gray-800 border-gray-800'}
                                 `}>
                                             {contract.status}
                                         </span>

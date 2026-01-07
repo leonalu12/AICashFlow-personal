@@ -1,3 +1,5 @@
+import { getAuthHeaders } from '../lib/auth';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 export interface NotificationData {
@@ -28,9 +30,7 @@ export const getNotifications = async (organizationId: string): Promise<Notifica
       `${API_BASE_URL}/api/home/notifications?organization_id=${organizationId}`,
       {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: await getAuthHeaders(),
         credentials: 'include', // Include cookies if using session auth
       }
     );
@@ -60,9 +60,7 @@ export const getCalendar = async (
 
     const response = await fetch(url, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: await getAuthHeaders(),
       credentials: 'include',
     });
 
@@ -88,9 +86,7 @@ export const getDateDetails = async (
       `${API_BASE_URL}/api/home/calendar/${date}?organization_id=${organizationId}`,
       {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: await getAuthHeaders(),
         credentials: 'include',
       }
     );

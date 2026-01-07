@@ -6,11 +6,8 @@ export enum RiskLevel {
 }
 
 export enum ContractStatus {
-  PENDING = 'Pending',
-  PAID = 'Paid',
-  OVERDUE = 'Overdue',
-  PARTIAL = 'Partial',
-  DISPUTE = 'Dispute',
+  NORMAL = 'NORMAL',
+  ABNORMAL = 'ABNORMAL',
 }
 
 export interface Customer {
