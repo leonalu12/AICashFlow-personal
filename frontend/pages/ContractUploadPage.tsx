@@ -1,7 +1,14 @@
-
 import React, { useState, useEffect } from 'react';
 import { Upload, FileText, CheckCircle, AlertTriangle, History, QrCode, Smartphone, Plus, ChevronLeft, Sparkles, ArrowDownLeft, ArrowUpRight, X } from 'lucide-react';
 import { Contract, ContractStatus, Project, Theme } from '../types';
+//二维码
+import { QRCodeCanvas } from "qrcode.react";
+import {
+   createMobileUploadSession,
+   refreshMobileUploadToken,
+   getMobileUploadSessionStatus,
+} from "../services/mobileUploadService";
+
 
 interface ContractUploadPageProps {
    onSave: (contract: Contract) => void;
@@ -19,6 +26,13 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
    const [category, setCategory] = useState<'fixed' | 'variable' | undefined>(undefined);
    const [uploadedS3Key, setUploadedS3Key] = useState<string | null>(null);
 
+   // 手机Mobile Upload States
+   const [mobileSessionId, setMobileSessionId] = useState<string | null>(null);
+   const [mobileToken, setMobileToken] = useState<string | null>(null);
+   const [mobileStatus, setMobileStatus] = useState<string>("WAITING");
+   const [mobileHandledDone, setMobileHandledDone] = useState(false);
+
+
    // Theme Helpers
    const isDark = theme === 'dark';
    const bgMain = isDark ? 'bg-[#0a0a0a]' : 'bg-[#f0f0f0]';
@@ -28,6 +42,20 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
    const textSecondary = isDark ? 'text-[#888]' : 'text-slate-600';
    const shadowStyle = isDark ? '' : 'shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]';
 
+   //手机二维码值QR code value for mobile upload
+   const PUBLIC_BASE =
+      import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
+
+   const qrValue =
+      mobileSessionId && mobileToken
+         ? `${PUBLIC_BASE}/m/upload?sid=${encodeURIComponent(mobileSessionId)}&t=${encodeURIComponent(mobileToken)}`
+         : "";
+
+
+
+
+
+
    // Cleanup object URL to avoid memory leaks
    useEffect(() => {
       return () => {
@@ -36,6 +64,102 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
          }
       };
    }, [fileUrl]);
+
+   // --- MOBILE UPLOAD LOGIC START---
+   const API_BASE = "http://localhost:3001"; // 你前端3000/后端3001，先写死最稳
+
+   // ① 创建 session + 每25秒刷新 token（≈30秒变一次二维码）
+   useEffect(() => {
+      let refreshTimer: number | undefined;
+
+      (async () => {
+         try {
+            const s = await createMobileUploadSession();
+            console.log("create session resp:", s);
+            setMobileSessionId(s.sessionId);
+            setMobileToken(s.token);
+            setMobileStatus("WAITING");
+            setMobileHandledDone(false);
+
+            refreshTimer = window.setInterval(async () => {
+               try {
+                  const r = await refreshMobileUploadToken(s.sessionId);
+                  setMobileToken(r.token);
+               } catch (e) {
+                  console.error("refresh token failed:", e);
+               }
+            }, 25000);
+         } catch (e) {
+            console.error("create session failed:", e);
+
+
+            setMobileStatus("FAILED");
+         }
+      })();
+
+      return () => {
+         if (refreshTimer) window.clearInterval(refreshTimer);
+      };
+   }, []);
+
+   // ② 轮询 session 状态：DONE → 自动进入 review（复用你现有映射逻辑）
+   useEffect(() => {
+      if (!mobileSessionId) return;
+
+      let pollTimer: number | undefined;
+
+      pollTimer = window.setInterval(async () => {
+         try {
+            const st = await getMobileUploadSessionStatus(mobileSessionId);
+            setMobileStatus(st.status);
+
+            if (st.status === "DONE" && st.extracted && !mobileHandledDone) {
+               setMobileHandledDone(true);
+
+               // ✅ 把 extracted 映射成你现有的 Contract 结构，并进入 review
+               const extracted = st.extracted;
+
+               const mapped: Partial<Contract> = {
+                  clientName: extracted?.organization_name || extracted?.customer_name || "",
+                  contractNumber: extracted?.contract?.contract_number || "",
+                  contractTitle:
+                     extracted?.contract?.title ||
+                     extracted?.contract?.contract_number ||
+                     "UNTITLED CONTRACT",
+                  amount: Number(extracted?.contract?.total_amount || 0),
+                  issueDate: extracted?.contract?.signed_date || new Date().toISOString().slice(0, 10),
+                  dueDate: extracted?.payment_terms?.[0]?.due_date || "",
+                  status: ContractStatus.PENDING,
+                  paymentTermsSummary: extracted?.description || "",
+                  payments: (extracted?.payment_terms || []).map((p: any) => ({
+                     stage_name: p.stage_name || "",
+                     amount: Number(p.amount || 0),
+                     dueDate: p.due_date || "",
+                     paidDate: undefined,
+                  })),
+               };
+
+               setExtractedData(mapped);
+               setConfidence({
+                  clientName: 0.9,
+                  contractNumber: 0.9,
+                  amount: 0.9,
+                  dueDate: 0.9,
+               });
+               setStep("review");
+            }
+         } catch (e) {
+            console.error("poll status failed:", e);
+         }
+      }, 1200);
+
+      return () => {
+         if (pollTimer) window.clearInterval(pollTimer);
+      };
+   }, [mobileSessionId, mobileHandledDone]);
+
+   // --- MOBILE UPLOAD LOGIC END---
+
 
 
 
@@ -782,8 +906,20 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                      {/* QR Code Area */}
                      <div className={`sm:w-80 ${isDark ? 'bg-[#0a0a0a]' : 'bg-slate-50'} p-8 flex flex-col items-center justify-center text-center`}>
                         <div className={`bg-white p-4 border-4 ${borderMain} mb-6`}>
-                           <QrCode className="w-32 h-32 text-black" />
+                           {/* <QrCode className="w-32 h-32 text-black" /> */}
+                           {qrValue ? (
+                              <QRCodeCanvas value={qrValue} size={128} includeMargin />
+                           ) : (
+                              <div className="w-32 h-32 flex items-center justify-center text-xs font-mono">
+                                 Loading...
+                              </div>
+                           )}
                         </div>
+                        <p className={`mt-2 font-mono font-bold text-[10px] uppercase ${textSecondary}`}>
+                           Status: {mobileStatus}
+                        </p>
+
+
                         <div className={`flex items-center font-black uppercase tracking-wider mb-2 ${textPrimary}`}>
                            <Smartphone className="w-5 h-5 mr-2" /> Mobile Upload
                         </div>

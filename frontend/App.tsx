@@ -15,69 +15,80 @@ import { getProjects, createProject } from './services/projectService';
 import { MOCK_CONTRACTS, MOCK_CUSTOMERS, MOCK_PROJECTS } from './constants';
 import { Contract, Project, Customer, ContractStatus, Theme } from './types';
 
-// ===== 后端 /api/contract 返回结构 + 映射函数 =====
-
-// 后端 /api/contract 一条记录的结构（按你 Supabase contracts 表）
-interface ApiContract {
-  id: string;
-  contract_number: string;
-  title: string;
-  direction: 'RECEIVABLE' | 'PAYABLE';
-  cashflow_type: 'FIXED' | 'VARIABLE';
-  total_amount: number;
-  signed_date: string | null;
-  expiration_date: string | null;
-  status: string | null;
-  customer_id?: string;
-  project_id?: string;
-  // 如果后面要用别的字段可以再补
-}
-
-// 把后端字段映射成前端 UI 使用的 Contract 类型
-const mapApiContractToUi = (api: ApiContract): Contract => {
-  const amount = Number(api.total_amount ?? 0);
-
-  const type: Contract['type'] =
-    api.direction === 'RECEIVABLE' ? 'receivable' : 'payable';
-
-  // 先简化：到期日用 expiration_date，没有就用 signed_date
-  const dueDate = api.expiration_date || api.signed_date || '';
-
-  let uiStatus: ContractStatus = ContractStatus.PENDING;
-  if (api.status === 'PAID') uiStatus = ContractStatus.PAID;
-  if (api.status === 'OVERDUE') uiStatus = ContractStatus.OVERDUE;
-  // 如果 DB 里目前只有 NORMAL，就会走到默认 PENDING
-
-  return {
-    id: api.id,
-    customerId: api.customer_id || '', // customer_id from backend, default empty if not provided
-    projectId: api.project_id,
-    contractNumber: api.contract_number,
-
-    // ✅ 补上 Contract 类型要求的字段
-    contractTitle: api.title ?? '',         // 用后端 title 映射
-    purchaseOrderNumber: '',                // 后端暂时没有就先给空串（或你有字段就映射）
+import { MobileUploadPage } from './pages/MobileUploadPage';
 
 
-    clientName: api.title, // 先用 title 顶 clientName，将来有 customer name 再改
-
-
-    type,
-    amount,
-    dueDate,
-    status: uiStatus,
-    archived: false, // 你列表里会 filter(!c.archived)，这里默认 false
-
-    // 下面这些字段你现在 UI 里有用到的话可以慢慢对接真实字段；
-    // 暂时缺省也不会影响列表显示
-    issueDate: '',
-    paidDate: undefined,
-    items: [],
-    payments: [],
-  };
-};
-
+// 手机上传页面独立路由处理
 const App: React.FC = () => {
+
+  // ✅ 【URL 级别分流】——给 mobile upload 独立页面
+  if (window.location.pathname === '/m/upload') {
+    return <MobileUploadPage />;
+  }
+
+
+
+  // ===== 后端 /api/contract 返回结构 + 映射函数 =====
+
+  // 后端 /api/contract 一条记录的结构（按你 Supabase contracts 表）
+  interface ApiContract {
+    id: string;
+    contract_number: string;
+    title: string;
+    direction: 'RECEIVABLE' | 'PAYABLE';
+    cashflow_type: 'FIXED' | 'VARIABLE';
+    total_amount: number;
+    signed_date: string | null;
+    expiration_date: string | null;
+    status: string | null;
+    customer_id?: string;
+    project_id?: string;
+    // 如果后面要用别的字段可以再补
+  }
+
+  // 把后端字段映射成前端 UI 使用的 Contract 类型
+  const mapApiContractToUi = (api: ApiContract): Contract => {
+    const amount = Number(api.total_amount ?? 0);
+
+    const type: Contract['type'] =
+      api.direction === 'RECEIVABLE' ? 'receivable' : 'payable';
+
+    // 先简化：到期日用 expiration_date，没有就用 signed_date
+    const dueDate = api.expiration_date || api.signed_date || '';
+
+    let uiStatus: ContractStatus = ContractStatus.PENDING;
+    if (api.status === 'PAID') uiStatus = ContractStatus.PAID;
+    if (api.status === 'OVERDUE') uiStatus = ContractStatus.OVERDUE;
+    // 如果 DB 里目前只有 NORMAL，就会走到默认 PENDING
+
+    return {
+      id: api.id,
+      customerId: api.customer_id || '', // customer_id from backend, default empty if not provided
+      projectId: api.project_id,
+      contractNumber: api.contract_number,
+
+      // ✅ 补上 Contract 类型要求的字段
+      contractTitle: api.title ?? '',         // 用后端 title 映射
+      purchaseOrderNumber: '',                // 后端暂时没有就先给空串（或你有字段就映射）
+
+
+      clientName: api.title, // 先用 title 顶 clientName，将来有 customer name 再改
+
+
+      type,
+      amount,
+      dueDate,
+      status: uiStatus,
+      archived: false, // 你列表里会 filter(!c.archived)，这里默认 false
+
+      // 下面这些字段你现在 UI 里有用到的话可以慢慢对接真实字段；
+      // 暂时缺省也不会影响列表显示
+      issueDate: '',
+      paidDate: undefined,
+      items: [],
+      payments: [],
+    };
+  };
   // Routing State
   const [currentView, setCurrentView] = useState<string>('landing');
   const [isLoggedIn, setIsLoggedIn] = useState(false);

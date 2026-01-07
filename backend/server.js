@@ -19,7 +19,7 @@ const contractRoutes = require('./routes/contract.routes');
 const cashflowRoutes = require('./routes/analytics/cashflow');
 const customersRoutes = require('./routes/customers.routes');
 const projectsRoutes = require('./routes/projects.routes');
-const extractRoutes = require('./routes/extract.routes');
+const extractRoutes = require('./routes/extract.routes'); const mobileUploadRoutes = require('./routes/mobileUpload.routes');
 
 
 // Import error middleware
@@ -76,6 +76,7 @@ app.use('/api/analytics/cashflow', cashflowRoutes);
 app.use('/api/customers', customersRoutes);
 app.use('/api/projects', projectsRoutes);
 app.use('/api/extract', extractRoutes);
+app.use('/api/mobile-upload', mobileUploadRoutes);
 
 // 404 handler for unknown routes
 app.use(notFound);
