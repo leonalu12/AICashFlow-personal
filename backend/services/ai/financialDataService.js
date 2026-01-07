@@ -33,19 +33,34 @@ async function getFinancialContext(orgId) {
 // 辅助缩写函数
   const mapDir = (d) => d === 'PAYABLE' ? 'OUT' : 'IN';
   const mapRow = (item) => ({
-    t: mapDir(item.direction),
-    a: item.amount,
-    d: item.due_date,
-    n: item.contracts?.title || 'N/A'
+      type: mapDir(item.direction),      
+      amount: item.amount,               
+      due_date: item.due_date,           
+      title: item.contracts?.title || 'N/A' 
   });
 
-// 构建最终发给 AI 的数据
   const contextData = {
-    // 宏观统计 (这是 AI 判断趋势的关键)
-    stats: statsRes.data || {}, 
-    
-    sample_risk: overdueRes.data?.map(mapRow) || [],
-    sample_plan: upcomingRes.data?.map(mapRow) || []
+    financial_summary: {
+        current_balance: statsRes.data.bal,
+        safety_threshold: statsRes.data.safe,
+        total_overdue: statsRes.data.ov_sum,
+        
+        last_30_days: { 
+            income: statsRes.data.m1_in, 
+            expense: statsRes.data.m1_out 
+        },
+        previous_30_days: { 
+            income: statsRes.data.m2_in, 
+            expense: statsRes.data.m2_out 
+        },
+        next_30_days_forecast: { 
+            income: statsRes.data.next_in, 
+            expense: statsRes.data.next_out 
+        },
+        biggest_expense_source: statsRes.data.top_ven
+    },
+    urgent_overdue_items: overdueRes.data?.map(mapRow) || [],
+    upcoming_payments: upcomingRes.data?.map(mapRow) || []
   };
 
 
