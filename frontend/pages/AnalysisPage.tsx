@@ -44,12 +44,13 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   // --- State Management ---
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [isInsightExpanded, setIsInsightExpanded] = useState(false);
 
   const [rawData, setRawData] = useState<ChartDataPoint[]>([]);
   const [summary, setSummary] = useState<PeriodSummary>({ inflow: 0, outflow: 0, net: 0 });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  
+
   const [hoveredCard, setHoveredCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
   const [clickedCard, setClickedCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
   const [isActionPlanVisible, setIsActionPlanVisible] = useState(true);
@@ -348,6 +349,69 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
           {/* Chart Container */}
           <div className="flex-[3.5] flex min-h-0 relative gap-4">
 
+            {/* Expanded AI Insight - In-Place */}
+            {isInsightExpanded && (
+              <div className={`absolute inset-0 z-30 flex flex-col ${bgPanel} border-2 ${borderMain}`}>
+                {/* Header */}
+                <div className={`p-4 border-b-2 ${borderMain} flex justify-between items-center ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
+                  <div className="flex items-center gap-3">
+                    <div className={`w-8 h-8 border-2 ${borderMain} flex items-center justify-center ${isDark ? 'bg-[#222] text-[#ccff00]' : 'bg-black text-[#ccff00]'}`}>
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-black uppercase tracking-wider text-base">AI Performance Insight</h4>
+                      {insight?.meta && (
+                        <div className={`font-mono text-[10px] uppercase ${textSecondary}`}>
+                          {insight.meta.mode === 'bedrock' ? 'MODEL: CLAUDE' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        regenerateMonthlyInsight();
+                      }}
+                      disabled={insightLoading}
+                      className={`px-3 py-1.5 text-xs font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
+                      title="Refresh monthly insight and cache"
+                    >
+                      Refresh
+                    </button>
+                    <button
+                      onClick={() => setIsInsightExpanded(false)}
+                      className={`px-3 py-1.5 text-xs font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#ff3366] hover:text-white' : 'bg-white hover:bg-black hover:text-white'} transition-colors`}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+
+                {/* Content */}
+                <div className={`flex-1 overflow-y-auto p-6 ${isDark ? 'bg-[#0a0a0a]' : 'bg-white'}`}>
+                  {insightError && (
+                    <div className="flex items-center gap-2 mb-4">
+                      <span className={`font-mono text-sm uppercase ${isDark ? 'text-[#ff3366]' : 'text-red-600'}`}>
+                        {insightError}
+                      </span>
+                      <button
+                        onClick={() => fetchMonthlyInsight()}
+                        disabled={insightLoading}
+                        className={`px-2 py-1 text-xs font-black uppercase border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors`}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  <div className={`font-mono text-sm font-bold leading-relaxed ${textSecondary} whitespace-pre-wrap`}>
+                    {renderInsightBody()}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {loading && (
               <div className="absolute inset-0 bg-black/50 z-20 flex items-center justify-center backdrop-blur-sm">
                 <div className="w-8 h-8 border-4 border-[#ccff00] border-t-transparent animate-spin"></div>
@@ -576,8 +640,12 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
             </div>
           </div>
 
-          {/* AI Insight (Generic Text) */}
-          <div className={`p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
+          {/* AI Insight Section - Hide when expanded */}
+          {!isInsightExpanded && (
+            <div
+              className={`p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} cursor-pointer hover:${isDark ? 'bg-[#1a1a1a]' : 'bg-slate-100'} transition-colors`}
+              onClick={() => setIsInsightExpanded(true)}
+            >
             <div className="flex items-start gap-3">
               <div className={`w-8 h-8 border-2 ${borderMain} flex items-center justify-center shrink-0 ${isDark ? 'bg-[#222] text-[#ccff00]' : 'bg-black text-[#ccff00]'}`}>
                 <Sparkles className="w-4 h-4" />
@@ -587,7 +655,10 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                   <h4 className="font-black uppercase tracking-wider text-sm">AI Performance Insight</h4>
                   <button
                     type="button"
-                    onClick={regenerateMonthlyInsight}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      regenerateMonthlyInsight();
+                    }}
                     disabled={insightLoading}
                     className={`px-2 py-0.5 text-[10px] font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
                     title="Refresh monthly insight and cache"
@@ -606,7 +677,10 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                       {insightError}
                     </span>
                     <button
-                      onClick={() => fetchMonthlyInsight()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        fetchMonthlyInsight();
+                      }}
                       disabled={insightLoading}
                       className={`px-2 py-0.5 text-[10px] font-black uppercase border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors`}
                     >
@@ -620,6 +694,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
               </div>
             </div>
           </div>
+          )}
         </div>
 
         {/* Chat Widget */}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, CheckCircle2, GripVertical } from 'lucide-react';
+import { CheckCircle2, GripVertical } from 'lucide-react';
 import { Theme } from '../types';
 
 interface ActionPlanCarouselProps {
@@ -150,34 +150,12 @@ export const ActionPlanCarousel: React.FC<ActionPlanCarouselProps> = ({
 
       {/* Content Area */}
       <div className="relative flex-1 flex items-center justify-center p-4 overflow-y-auto min-h-0">
-        {/* Previous Button */}
-        {actionItems.length > 1 && (
-          <button
-            onClick={goToPrevious}
-            className={`absolute left-2 top-1/2 -translate-y-1/2 p-1.5 border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333] text-[#ccff00]' : 'bg-white hover:bg-slate-100 text-black'} transition-all z-10`}
-            aria-label="Previous action item"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-        )}
-
         {/* Slide Content */}
-        <div className="flex-1 px-8 text-center flex items-center justify-center min-h-full">
+        <div className="flex-1 text-center flex items-center justify-center min-h-full">
           <p className={`font-mono text-sm font-bold leading-relaxed ${textPrimary} break-words whitespace-normal`}>
             {actionItems[currentIndex]}
           </p>
         </div>
-
-        {/* Next Button */}
-        {actionItems.length > 1 && (
-          <button
-            onClick={goToNext}
-            className={`absolute right-2 top-1/2 -translate-y-1/2 p-1.5 border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333] text-[#ccff00]' : 'bg-white hover:bg-slate-100 text-black'} transition-all z-10`}
-            aria-label="Next action item"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        )}
       </div>
 
       {/* Dots Navigation */}
