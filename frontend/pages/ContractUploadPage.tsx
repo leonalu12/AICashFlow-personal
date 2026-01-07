@@ -17,6 +17,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
    const [extractedData, setExtractedData] = useState<Partial<Contract> | null>(null);
    const [confidence, setConfidence] = useState<Record<string, number>>({});
    const [category, setCategory] = useState<'fixed' | 'variable' | undefined>(undefined);
+   const [uploadedS3Key, setUploadedS3Key] = useState<string | null>(null);
 
    // Theme Helpers
    const isDark = theme === 'dark';
@@ -80,6 +81,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
       setFileUrl(url);
 
       setStep('processing');
+      setUploadedS3Key(null);
 
       try {
          const formData = new FormData();
@@ -100,6 +102,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
          const json = await resp.json();
          const extracted = json?.data?.extracted;
+
+         const s3Key = json?.data?.uploaded_files?.[0]?.s3_key || null;
+         setUploadedS3Key(s3Key);
+         console.log('[ContractUploadPage] s3Key from extract:', s3Key);
 
          const mapped: Partial<Contract> = {
             clientName: extracted?.organization_name || extracted?.customer_name || '',
@@ -209,6 +215,8 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
          purchaseOrderNumber: extractedData.purchaseOrderNumber || null,
          paymentTermsSummary: extractedData.paymentTermsSummary || null,
+
+         s3Key: uploadedS3Key,
       };
 
       try {
