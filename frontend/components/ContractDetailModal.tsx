@@ -356,6 +356,42 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     }
   };
 
+  const handlePreviewOriginal = async () => {
+    try {
+      const res = await fetch(`/api/contract/${contract.id}/original/preview-url`, {
+        headers: await getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error(`Preview url failed (${res.status})`);
+      const data = await res.json();
+      if (!data?.url) throw new Error('No url returned');
+      window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (e: any) {
+      alert(e?.message || 'Preview failed');
+    }
+  };
+
+  const handleDownloadOriginal = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const res = await fetch(`/api/contract/${contract.id}/original/download-url`, {
+        headers: await getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error(`Download url failed (${res.status})`);
+      const data = await res.json();
+      if (!data?.url) throw new Error('No url returned');
+
+      const a = document.createElement('a');
+      a.href = data.url;
+      a.rel = 'noopener';
+      a.download = 'Original_Contract.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e: any) {
+      alert(e?.message || 'Download failed');
+    }
+  };
+
   const getPaymentStatusColor = (status?: PaymentStatus) => {
     switch (status) {
       case PaymentStatus.PAID: return 'bg-green-400 text-black';
@@ -991,7 +1027,10 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
           </div>
 
           {/* Preview / File */}
-          <div className={`${bgPanel} border-2 ${borderMain} p-4 flex items-center justify-between hover:bg-[#ccff00] hover:text-black cursor-pointer transition-colors group`}>
+          <div
+            onClick={handlePreviewOriginal}
+            className={`${bgPanel} border-2 ${borderMain} p-4 flex items-center justify-between hover:bg-[#ccff00] hover:text-black cursor-pointer transition-colors group`}
+          >
             <div className="flex items-center">
               <div className={`w-12 h-12 border-2 ${borderMain} bg-white text-black flex items-center justify-center mr-4 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] group-hover:shadow-none group-hover:translate-x-[2px] group-hover:translate-y-[2px] transition-all`}>
                 <FileText className="w-6 h-6" />
@@ -1001,7 +1040,15 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                 <div className={`text-[10px] font-mono font-bold ${textSecondary} group-hover:text-black`}>PREVIEW AVAILABLE • 2.4 MB</div>
               </div>
             </div>
-            <Download className={`w-6 h-6 ${textSecondary} group-hover:text-black`} />
+
+            <button
+              onClick={handleDownloadOriginal}
+              className="p-1"
+              aria-label="Download original contract"
+              title="Download"
+            >
+              <Download className={`w-6 h-6 ${textSecondary} group-hover:text-black`} />
+            </button>
           </div>
         </div>
 

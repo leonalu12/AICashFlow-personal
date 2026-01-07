@@ -33,6 +33,7 @@ function mapContractRow(row) {
 
 // 1. 引入 supabase
 const { supabase } = require('../config/supabase');
+const { getSignedPreviewUrl, getSignedDownloadUrl } = require('../services/s3service');
 
 const VALID_DIRECTIONS = ['RECEIVABLE', 'PAYABLE'];
 const VALID_CASHFLOW_TYPES = ['FIXED', 'VARIABLE'];
@@ -900,6 +901,54 @@ const recalculateAllStatuses = async (req, res) => {
   }
 };
 
+// GET /api/contract/:id/original/preview-url
+const getOriginalContractPreviewUrl = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // 只查 s3_key 就够了
+    const { data, error } = await supabase
+      .from('contracts')
+      .select('id, s3_key, title, contract_number')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return res.status(404).json({ message: 'Contract not found' });
+    if (!data.s3_key) return res.status(400).json({ message: 'No s3_key on this contract' });
+
+    const url = await getSignedPreviewUrl(data.s3_key, 300);
+    return res.json({ url });
+  } catch (err) {
+    console.error('[getOriginalContractPreviewUrl] error:', err);
+    return res.status(500).json({ message: 'Failed to generate preview url' });
+  }
+};
+
+// GET /api/contract/:id/original/download-url
+const getOriginalContractDownloadUrl = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const { data, error } = await supabase
+      .from('contracts')
+      .select('id, s3_key, title, contract_number')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return res.status(404).json({ message: 'Contract not found' });
+    if (!data.s3_key) return res.status(400).json({ message: 'No s3_key on this contract' });
+
+    const filename = `${data.contract_number || data.title || 'Original_Contract'}.pdf`;
+    const url = await getSignedDownloadUrl(data.s3_key, filename, 300);
+    return res.json({ url });
+  } catch (err) {
+    console.error('[getOriginalContractDownloadUrl] error:', err);
+    return res.status(500).json({ message: 'Failed to generate download url' });
+  }
+};
+
 // 3. 导出函数，给 routes 用
 module.exports = {
   getAllContracts,
@@ -909,4 +958,6 @@ module.exports = {
   createPaymentTerm,
   updatePaymentTerm,
   recalculateAllStatuses, // For cron job
+  getOriginalContractPreviewUrl,
+  getOriginalContractDownloadUrl,
 };

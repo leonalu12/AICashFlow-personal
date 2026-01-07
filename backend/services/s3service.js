@@ -2,6 +2,9 @@
 const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
+const s3 = new S3Client({ region: process.env.AWS_REGION });
+const BUCKET = process.env.S3_BUCKET_NAME;
+
 let s3ClientSingleton = null;
 
 function getS3Client() {
@@ -81,9 +84,32 @@ async function getS3Url(s3Key) {
   return signedUrl;
 }
 
+const getSignedPreviewUrl = async (s3Key, expiresInSeconds = 300) => {
+  const cmd = new GetObjectCommand({
+    Bucket: BUCKET,
+    Key: s3Key,
+    // 预览：inline（浏览器能打开 PDF/JPG 就直接预览）
+    ResponseContentDisposition: 'inline',
+  });
+  return getSignedUrl(s3, cmd, { expiresIn: expiresInSeconds });
+};
+
+const getSignedDownloadUrl = async (s3Key, filename = 'Original_Contract.pdf', expiresInSeconds = 300) => {
+  const safeName = filename.replace(/"/g, '');
+  const cmd = new GetObjectCommand({
+    Bucket: BUCKET,
+    Key: s3Key,
+    // 下载：attachment（强制下载）
+    ResponseContentDisposition: `attachment; filename="${safeName}"`,
+  });
+  return getSignedUrl(s3, cmd, { expiresIn: expiresInSeconds });
+};
+
 module.exports = {
   getS3Client,
   buildS3Key,
   uploadBufferToS3,
-  getS3Url
+  getS3Url,
+  getSignedPreviewUrl,
+  getSignedDownloadUrl,
 };

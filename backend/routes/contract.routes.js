@@ -12,6 +12,8 @@ const {
   createPaymentTerm,
   updatePaymentTerm,
   recalculateAllStatuses,
+  getOriginalContractPreviewUrl,
+  getOriginalContractDownloadUrl,
 } = require('../controllers/contract.controller');
 
 // 如果需要登录校验，可以参考 transaction.routes.js 把中间件加上
@@ -20,6 +22,9 @@ const {
 
 // 列表
 router.get('/', getAllContracts);
+
+router.get('/:id/original/preview-url', getOriginalContractPreviewUrl);
+router.get('/:id/original/download-url', getOriginalContractDownloadUrl);
 
 // 详情（一定要放在 '/' 下面也没问题）
 // /api/contract/:id
