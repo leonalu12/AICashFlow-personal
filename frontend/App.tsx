@@ -15,8 +15,7 @@ import { getCustomers, createCustomer } from './services/customerService';
 import { getProjects, createProject } from './services/projectService';
 import { supabase } from './lib/supabase';
 import { getAuthHeaders } from './lib/auth';
-import { MOCK_CONTRACTS, MOCK_CUSTOMERS, MOCK_PROJECTS } from './constants';
-import { Contract, Project, Customer, ContractStatus, Theme } from './types';
+import { Contract, Project, Customer, ContractStatus, PaymentStatus, Theme } from './types';
 import { MobileUploadPage } from './pages/MobileUploadPage';
 
 // ===== 后端 /api/contract 返回结构 + 映射函数 =====
@@ -73,7 +72,7 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
     amount: term.amount,
     due_date: term.due_date || '',
     paid_date: term.paid_date || undefined,
-    status: term.status,
+    status: term.status as PaymentStatus,
     paid_amount: term.paid_amount,
   }));
 
@@ -193,13 +192,11 @@ const App: React.FC = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         setIsLoggedIn(true);
-        // Redirect to home on actual login if user is on landing page
-        if (event === 'SIGNED_IN') {
-          const currentHash = window.location.hash.slice(1);
-          const currentPage = currentHash.substring(1) || localStorage.getItem('currentView');
-          if (!currentPage || currentPage === 'landing') {
-            setCurrentView('home');
-          }
+        // Only redirect to home on actual login events, not on session restoration
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+          // Don't change route - user should stay where they are
+        } else if (event === 'INITIAL_SESSION' || event === 'USER_UPDATED') {
+          // Session restored - don't change route
         }
       } else {
         setIsLoggedIn(false);
@@ -223,11 +220,8 @@ const App: React.FC = () => {
         setCustomers(data);
       } catch (error) {
         console.error('❌ Failed to fetch customers from API:', error);
-        console.log('⚠️ Using mock customers as fallback');
-        setCustomers(MOCK_CUSTOMERS);
-        alert(
-          'Warning: Could not connect to backend API (customers). Using mock customers. Please ensure backend server is running on http://localhost:3001'
-        );
+        setCustomers([]);
+        alert(`获取 Customers 失败：${error instanceof Error ? error.message : 'Unknown error'}。请确认后端已启动且你已完成登录鉴权。`);
       } finally {
         setIsLoadingCustomers(false);
       }
@@ -248,8 +242,8 @@ const App: React.FC = () => {
         setProjects(data);
       } catch (error) {
         console.error('❌ Failed to fetch projects from API:', error);
-        console.log('⚠️ Using mock projects as fallback');
-        setProjects(MOCK_PROJECTS);
+        setProjects([]);
+        alert(`获取 Projects 失败：${error instanceof Error ? error.message : 'Unknown error'}。请确认后端已启动且你已完成登录鉴权。`);
       } finally {
         setIsLoadingProjects(false);
       }
@@ -272,7 +266,17 @@ const App: React.FC = () => {
         });
 
         if (!res.ok) {
-          throw new Error(`Failed to fetch contracts (${res.status})`);
+          let message = `请求失败 (${res.status})`;
+          try {
+            const body = await res.json();
+            message = body?.message || body?.error || message;
+          } catch {
+            // ignore non-json
+          }
+          if (res.status === 401) {
+            throw new Error(`未授权(401)：${message}。请重新登录后再试。`);
+          }
+          throw new Error(message);
         }
 
         const data: ApiContract[] = await res.json();
@@ -282,11 +286,8 @@ const App: React.FC = () => {
         setContracts(mapped);
       } catch (error) {
         console.error('❌ Failed to fetch contracts from API:', error);
-        console.log('⚠️ Using mock contracts as fallback');
-        setContracts(MOCK_CONTRACTS);
-        alert(
-          'Warning: Could not connect to backend API (contracts). Using mock contracts. Please ensure backend server is running on http://localhost:3001'
-        );
+        setContracts([]);
+        alert(`获取 Contracts 失败：${error instanceof Error ? error.message : 'Unknown error'}。请确认后端已启动且你已完成登录鉴权。`);
       }
     };
 
@@ -468,6 +469,7 @@ const App: React.FC = () => {
             projects={projects}
             contracts={contracts}
             onNavigate={setCurrentView}
+            onOpenContract={handleOpenContract}
             theme={theme}
           />
         )}

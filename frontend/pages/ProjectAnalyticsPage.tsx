@@ -1,19 +1,20 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Project, Contract, Theme } from '../types';
-import { Plus, Search, FileText, ChevronRight, Building } from 'lucide-react';
-import { ContractDetailModal } from '../components/ContractDetailModal';
+import { Plus, Search, FileText, ChevronRight } from 'lucide-react';
 
 interface ProjectAnalyticsPageProps {
   projects: Project[];
   contracts: Contract[];
   onNavigate: (view: string) => void;
+  onOpenContract: (contractId: string) => void;
   theme: Theme;
 }
 
-export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, contracts, onNavigate, theme }) => {
+export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, contracts, onNavigate, onOpenContract, theme }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
+  const [openProjectId, setOpenProjectId] = useState<string | null>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   // Theme Helpers
   const isDark = theme === 'dark';
@@ -30,17 +31,38 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
   );
 
   const getProjectContracts = (project: Project) => {
-    // Mock relation logic based on previous file
-    return contracts.filter(c => c.clientName === project.companyName) || [];
+    // Prefer explicit relationship from API (/api/projects includes contracts[])
+    if (project.contracts && project.contracts.length > 0) return project.contracts;
+
+    // Fallback to global contracts array by projectId
+    const byProjectId = contracts.filter(c => c.projectId && c.projectId === project.id);
+    if (byProjectId.length > 0) return byProjectId;
+
+    // 不再用“名字匹配”来猜关联，避免显示错误的真实数据
+    return [];
   };
 
-  const handleUpdateContract = (updatedContract: Contract) => {
-    setSelectedContract(updatedContract);
-  };
+  useEffect(() => {
+    if (!openProjectId) return;
 
-  const handleDeleteContract = (id: string) => {
-    setSelectedContract(null);
-  };
+    const onDocMouseDown = (event: MouseEvent) => {
+      if (!popoverRef.current) return;
+      if (!popoverRef.current.contains(event.target as Node)) {
+        setOpenProjectId(null);
+      }
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenProjectId(null);
+    };
+
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openProjectId]);
 
   return (
     <div className={`h-full ${bgMain} ${textPrimary} font-sans flex flex-col p-6 gap-6`}>
@@ -103,6 +125,7 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
             <tbody className={`divide-y ${isDark ? 'divide-[#333]' : 'divide-black/10'}`}>
               {filteredProjects.map((project) => {
                 const projectContracts = getProjectContracts(project);
+                const isPopoverOpen = openProjectId === project.id;
 
                 return (
                   <tr key={project.id} className={`group transition-colors ${isDark ? 'hover:bg-[#222]' : 'hover:bg-yellow-50'}`}>
@@ -112,27 +135,90 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      {projectContracts.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                          {projectContracts.map((contract) => (
-                            <button
-                              key={contract.id}
-                              onClick={() => setSelectedContract(contract)}
+                      {projectContracts.length === 0 && (
+                        <span className={`font-mono text-xs font-bold opacity-40 uppercase ${textSecondary}`}>// No contracts</span>
+                      )}
+
+                      {projectContracts.length === 1 && (
+                        <a
+                          href="#/contracts"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            onOpenContract(projectContracts[0].id);
+                          }}
+                          className={`
+                            inline-flex items-center gap-1.5 px-2 py-1
+                            border-2 ${borderMain}
+                            ${isDark ? 'bg-[#111] hover:bg-[#ccff00] hover:text-black' : 'bg-white hover:bg-black hover:text-[#ccff00]'}
+                            transition-all font-mono text-xs font-bold uppercase
+                          `}
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>{projectContracts[0].contractNumber}</span>
+                          <ChevronRight className="w-3 h-3 opacity-50" />
+                        </a>
+                      )}
+
+                      {projectContracts.length > 1 && (
+                        <div className="relative inline-block">
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            aria-expanded={isPopoverOpen}
+                            onClick={() => setOpenProjectId(prev => prev === project.id ? null : project.id)}
+                            className={`
+                              inline-flex items-center gap-1.5 px-2 py-1
+                              border-2 ${borderMain}
+                              ${isDark ? 'bg-[#111] hover:bg-[#ccff00] hover:text-black' : 'bg-white hover:bg-black hover:text-[#ccff00]'}
+                              transition-all font-mono text-xs font-bold uppercase
+                            `}
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>{projectContracts.length} contracts</span>
+                            <ChevronRight className={`w-3 h-3 opacity-50 transition-transform ${isPopoverOpen ? 'rotate-90' : ''}`} />
+                          </button>
+
+                          {isPopoverOpen && (
+                            <div
+                              ref={popoverRef}
+                              role="dialog"
+                              aria-label="Related contracts"
                               className={`
-                                inline-flex items-center gap-1.5 px-2 py-1
+                                absolute right-0 mt-2 w-72 max-w-[75vw]
                                 border-2 ${borderMain}
-                                ${isDark ? 'bg-[#111] hover:bg-[#ccff00] hover:text-black' : 'bg-white hover:bg-black hover:text-[#ccff00]'}
-                                transition-all font-mono text-xs font-bold uppercase
+                                ${isDark ? 'bg-[#111] text-white' : 'bg-white text-black'}
+                                ${shadowStyle}
+                                z-50
                               `}
                             >
-                              <FileText className="w-3 h-3" />
-                              <span>{contract.contractNumber}</span>
-                              <ChevronRight className="w-3 h-3 opacity-50" />
-                            </button>
-                          ))}
+                              <div className={`px-3 py-2 border-b-2 ${borderMain} font-mono font-black uppercase text-[11px] ${textSecondary}`}>
+                                Related contracts ({projectContracts.length})
+                              </div>
+                              <div className="max-h-64 overflow-auto">
+                                {projectContracts.map((contract) => (
+                                  <a
+                                    key={contract.id}
+                                    href="#/contracts"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      setOpenProjectId(null);
+                                      onOpenContract(contract.id);
+                                    }}
+                                    className={`
+                                      flex items-center justify-between gap-2 px-3 py-2
+                                      border-b ${isDark ? 'border-[#333]' : 'border-black/10'}
+                                      hover:${isDark ? 'bg-[#222]' : 'bg-yellow-50'}
+                                      font-mono font-bold uppercase text-xs
+                                    `}
+                                  >
+                                    <span className="truncate">{contract.contractNumber}</span>
+                                    <ChevronRight className="w-3 h-3 opacity-60 flex-shrink-0" />
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      ) : (
-                        <span className={`font-mono text-xs font-bold opacity-40 uppercase ${textSecondary}`}>// No contracts linked</span>
                       )}
                     </td>
                   </tr>
@@ -150,15 +236,6 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
           </table>
         </div>
       </div>
-
-      {/* Contract Detail Modal */}
-      {selectedContract && (
-        <ContractDetailModal
-          contract={selectedContract}
-          onClose={() => setSelectedContract(null)}
-          onUpdate={handleUpdateContract}
-        />
-      )}
     </div>
   );
 };
