@@ -492,7 +492,17 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                   <div className="p-6 overflow-y-auto flex-1 space-y-6">
                      {/* Primary Info */}
                      <div className="space-y-4">
-                        <h4 className={`text-xs font-black ${textSecondary} uppercase tracking-widest border-b-2 ${borderMain} pb-2`}>{extractedData.contractTitle}</h4>
+                        <div>
+                           <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Contract Title</label>
+                           <div className="relative">
+                              <input
+                                 type="text"
+                                 value={extractedData.contractTitle}
+                                 onChange={e => setExtractedData({ ...extractedData, contractTitle: e.target.value })}
+                                 className={`w-full px-4 py-3 bg-transparent border-2 ${borderMain} font-bold font-mono uppercase focus:outline-none focus:bg-[rgba(255,255,255,0.05)] focus:border-[#ccff00]`}
+                              />
+                           </div>
+                        </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                            <div>
                               <label className="text-[10px] font-black uppercase tracking-wider block mb-1">Client Name</label>
@@ -648,7 +658,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
                            {/* ===== Header Row ===== */}
                            <div className={`flex items-center gap-2 px-2 pb-2 border-b-2 ${borderMain}`}>
-                              <div className="flex-1 grid grid-cols-4 gap-2">
+                              <div className="flex-1 grid grid-cols-[11fr_5fr_4fr_4fr] gap-2">
                                  <div className={`text-xs font-black ${textSecondary} uppercase tracking-widest font-mono`}>ITEM</div>
                                  <div className={`text-xs font-black ${textSecondary} uppercase tracking-widest font-mono`}>AMOUNT</div>
                                  <div className={`text-xs font-black ${textSecondary} uppercase tracking-widest font-mono`}>DUE DATE</div>
@@ -670,7 +680,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
                            {extractedData.payments?.map((payment, idx) => (
                               <div key={idx} className={`flex items-center gap-2 p-2 border-2 ${borderMain} ${bgPanel}`}>
-                                 <div className="flex-1 grid grid-cols-4 gap-2">
+                                 <div className="flex-1 grid grid-cols-[11fr_5fr_4fr_4fr] gap-2">
 
                                     {/* 
 
@@ -700,8 +710,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                  </div> */}
 
                                     {/* stage_name（最左列） */}
-                                    <input
-                                       type="text"
+                                    <textarea
                                        value={payment.stage_name || ''}
                                        placeholder="Stage Name"
                                        onChange={(e) => {
@@ -709,7 +718,9 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                           newPayments[idx] = { ...payment, stage_name: e.target.value };
                                           setExtractedData({ ...extractedData, payments: newPayments });
                                        }}
-                                       className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain} font-mono font-bold text-xs focus:outline-none`}
+                                       rows={2}
+                                       className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain} font-mono font-bold text-xs focus:outline-none resize-none`}
+                                       style={{ minHeight: '2.5rem' }}
                                     />
 
                                     {/* amount */}
@@ -742,10 +753,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                     {/* <div className={`w-full px-2 py-1 border-b-2 ${borderMain}`} /> */}<select
                                        defaultValue=""
                                        className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain}
-              font-mono font-bold text-xs focus:outline-none`}
+              font-mono font-bold text-[11px] focus:outline-none`}
                                     >
                                        <option value="" disabled>
-                                          PLEASE CHOOSE
+                                          CHOOSE
                                        </option>
                                        <option value="Due on Receipt">Due on Receipt</option>
                                        <option value="Net 7">Net 7</option>
@@ -813,7 +824,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                      <div className="mt-6">
                         <div className="text-xs font-bold tracking-widest mb-2 text-gray-500">
                            PAYMENT TERMS SUMMARY
-                           PAYMENT TERMS SUMMARY
                         </div>
 
                         <div className="border rounded-md p-4 bg-gray-50">
@@ -832,7 +842,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                        paymentTermsSummary: e.target.value
                                     });
                                  }}
-                                 className="w-full bg-transparent text-xs leading-relaxed font-mono text-gray-700 focus:outline-none resize-none"
+                                 className={`w-full bg-transparent text-sm leading-relaxed font-mono font-bold ${textPrimary} focus:outline-none resize-none`}
                               />
                            </div>
                         </div>
