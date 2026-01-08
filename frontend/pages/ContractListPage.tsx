@@ -52,7 +52,9 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
     const filteredContracts = contracts
         .filter(c => !c.archived)
         .filter(c => {
-            const matchSearch = c.clientName.toLowerCase().includes(searchTerm.toLowerCase()) || c.contractNumber.toLowerCase().includes(searchTerm.toLowerCase());
+            const matchSearch = c.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                c.contractNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (c.contractTitle || '').toLowerCase().includes(searchTerm.toLowerCase());
             const matchFilter = statusFilter === 'All' || c.status === statusFilter;
             const matchType = typeFilter === 'all' || c.type === typeFilter;
             return matchSearch && matchFilter && matchType;
@@ -133,7 +135,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                     </div>
                     <input
                         type="text"
-                        placeholder="SEARCH CLIENT OR ID..."
+                        placeholder="SEARCH TITLE, CLIENT OR ID..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className={`
@@ -198,8 +200,9 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                     <table className="w-full text-left text-sm">
                         <thead className={`${isDark ? 'bg-[#111]' : 'bg-white'} ${textSecondary} font-black uppercase tracking-wider border-b-2 ${borderMain}`}>
                             <tr>
+                                <th className="px-4 py-3 text-xs">Title</th>
                                 <th className="px-4 py-3 cursor-pointer hover:text-[#ccff00] transition-colors text-xs" onClick={() => toggleSort('client')}>
-                                    Title {sortBy === 'client' && (sortOrder === 'asc' ? '↑' : '↓')}
+                                    Client {sortBy === 'client' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
                                 <th className="px-4 py-3 text-xs">Contract ID</th>
                                 <th className="px-4 py-3 cursor-pointer hover:text-[#ccff00] transition-colors text-xs" onClick={() => toggleSort('amount')}>
@@ -222,6 +225,11 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                 >
                                     <td className="px-4 py-3 font-bold uppercase text-sm">
                                         <span className="group-hover:underline underline-offset-4 decoration-2 decoration-[#ccff00]">
+                                            {contract.contractTitle || 'UNTITLED'}
+                                        </span>
+                                    </td>
+                                    <td className="px-4 py-3 font-bold uppercase text-sm">
+                                        <span className="group-hover:underline underline-offset-4 decoration-2 decoration-[#ccff00]">
                                             {contract.clientName}
                                         </span>
                                     </td>
@@ -239,7 +247,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                     inline-block px-2 py-0.5 text-[10px] font-black uppercase border-2 tracking-wider
                                     ${contract.status === ContractStatus.NORMAL ? 'bg-green-100 text-green-800 border-green-800' :
                                                 contract.status === ContractStatus.ABNORMAL ? 'bg-red-100 text-red-800 border-red-800' :
-                                                            'bg-gray-100 text-gray-800 border-gray-800'}
+                                                    'bg-gray-100 text-gray-800 border-gray-800'}
                                 `}>
                                             {contract.status}
                                         </span>
@@ -263,7 +271,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                             ))}
                             {filteredContracts.length === 0 && (
                                 <tr>
-                                    <td colSpan={7} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
+                                    <td colSpan={8} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
                                         No contracts found matching criteria.
                                     </td>
                                 </tr>
