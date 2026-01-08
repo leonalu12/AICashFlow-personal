@@ -76,8 +76,25 @@ const App: React.FC = () => {
     return <MobileUploadPage />;
   }
 
-  // Routing State
-  const [currentView, setCurrentView] = useState<string>('landing');
+  // Routing State - Restore from URL hash or localStorage
+  const getInitialView = () => {
+    // Check URL hash first (e.g., #/contracts)
+    const hash = window.location.hash.slice(1); // Remove #
+    if (hash && hash !== '/') {
+      const view = hash.substring(1); // Remove leading /
+      // Validate it's a real view
+      const validViews = ['home', 'contracts', 'contracts-upload', 'customers', 'customers-new', 'projects', 'projects-new', 'cashflow'];
+      if (validViews.includes(view)) {
+        return view;
+      }
+    }
+
+    // Fall back to localStorage
+    const savedView = localStorage.getItem('currentView');
+    return savedView || 'landing';
+  };
+
+  const [currentView, setCurrentView] = useState<string>(getInitialView());
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
@@ -102,6 +119,29 @@ const App: React.FC = () => {
     initializeGemini();
   }, []);
 
+  // Sync currentView with URL hash and localStorage
+  useEffect(() => {
+    // Update URL hash when view changes
+    window.location.hash = `/${currentView}`;
+
+    // Save to localStorage
+    localStorage.setItem('currentView', currentView);
+  }, [currentView]);
+
+  // Listen for browser back/forward navigation
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.slice(1); // Remove #
+      if (hash && hash !== '/') {
+        const view = hash.substring(1); // Remove leading /
+        setCurrentView(view);
+      }
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
   // Check for existing Supabase session on mount
   useEffect(() => {
     const checkSession = async () => {
@@ -109,7 +149,10 @@ const App: React.FC = () => {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
           setIsLoggedIn(true);
-          setCurrentView('home');
+          // If user is logged in but on landing page, redirect to home
+          if (currentView === 'landing') {
+            setCurrentView('home');
+          }
         }
       } catch (error) {
         console.error('Error checking session:', error);
@@ -119,10 +162,15 @@ const App: React.FC = () => {
     checkSession();
 
     // Listen for auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         setIsLoggedIn(true);
-        setCurrentView('home');
+        // Only redirect to home on actual login events, not on session restoration
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+          // Don't change route - user should stay where they are
+        } else if (event === 'INITIAL_SESSION' || event === 'USER_UPDATED') {
+          // Session restored - don't change route
+        }
       } else {
         setIsLoggedIn(false);
         setCurrentView('landing');
@@ -132,7 +180,8 @@ const App: React.FC = () => {
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only run once on mount
 
   // Fetch customers from API on mount
   useEffect(() => {
@@ -234,11 +283,17 @@ const App: React.FC = () => {
       await supabase.auth.signOut();
       setIsLoggedIn(false);
       setCurrentView('landing');
+      // Clear saved view from localStorage
+      localStorage.removeItem('currentView');
+      // Clear URL hash
+      window.location.hash = '';
     } catch (error) {
       console.error('Error signing out:', error);
       // Still update UI even if signout fails
       setIsLoggedIn(false);
       setCurrentView('landing');
+      localStorage.removeItem('currentView');
+      window.location.hash = '';
     }
   };
 
