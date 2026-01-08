@@ -34,6 +34,23 @@ interface ApiContract {
   status: string | null;
   customer_id?: string;
   project_id?: string;
+  paymentTerms?: Array<{
+    id: string;
+    contract_id: string;
+    sort_order: number;
+    stage_name: string | null;
+    amount: number;
+    invoice_date: string | null;
+    invoice_url: string | null;
+    payment_policy_name: string | null;
+    custom_days_offset: number | null;
+    due_date: string | null;
+    paid_date: string | null;
+    direction: 'RECEIVABLE' | 'PAYABLE';
+    status: 'PENDING' | 'PAID' | 'PARTIAL' | 'OVERDUE';
+    paid_amount: number;
+    organization_id: string;
+  }>;
 }
 
 // 把后端字段映射成前端 UI 使用的 Contract 类型
@@ -48,6 +65,17 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
   // Map backend status to frontend - contracts only have NORMAL/ABNORMAL
   let uiStatus: ContractStatus = ContractStatus.NORMAL;
   if (api.status === 'ABNORMAL') uiStatus = ContractStatus.ABNORMAL;
+
+  // Map payment terms if they exist
+  const payments = (api.paymentTerms || []).map(term => ({
+    id: term.id,
+    stage_name: term.stage_name || '',
+    amount: term.amount,
+    due_date: term.due_date || '',
+    paid_date: term.paid_date || undefined,
+    status: term.status,
+    paid_amount: term.paid_amount,
+  }));
 
   return {
     id: api.id,
@@ -65,7 +93,7 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
     issueDate: '',
     paidDate: undefined,
     items: [],
-    payments: [],
+    payments, // ✅ Include mapped payment terms
   };
 };
 

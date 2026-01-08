@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, Filter, ArrowUpDown, Plus, FileText, ChevronRight } from 'lucide-react';
 import { Contract, ContractStatus, Theme } from '../types';
 import { ContractDetailModal } from '../components/ContractDetailModal';
+import { CircularProgress } from '../components/CircularProgress';
 
 interface ContractListPageProps {
     contracts: Contract[];
@@ -72,6 +73,21 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
     const handleDeleteContract = (id: string) => {
         setContracts(prev => prev.filter(c => c.id !== id));
         setSelectedContract(null);
+    };
+
+    // Calculate payment completion percentage for a contract
+    const getPaymentProgress = (contract: Contract): number => {
+        const payments = contract.payments || contract.payment_terms || [];
+        if (payments.length === 0) return 0;
+
+        const paidPayments = payments.filter(p => {
+            // A payment is considered paid if its status is 'PAID'
+            return p.status === 'PAID';
+        });
+
+        const percentage = (paidPayments.length / payments.length) * 100;
+        console.log('Contract:', contract.contractNumber, 'Total:', payments.length, 'Paid:', paidPayments.length, 'Percentage:', percentage);
+        return percentage;
     };
 
     const toggleSort = (field: 'date' | 'amount' | 'client') => {
@@ -193,6 +209,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                     Due Date {sortBy === 'date' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
                                 <th className="px-4 py-3 text-xs">Status</th>
+                                <th className="px-4 py-3 text-center text-xs">Progress</th>
                                 <th className="px-4 py-3 text-right text-xs">Action</th>
                             </tr>
                         </thead>
@@ -227,6 +244,16 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                             {contract.status}
                                         </span>
                                     </td>
+                                    <td className="px-4 py-3">
+                                        <div className="flex justify-center">
+                                            <CircularProgress
+                                                percentage={getPaymentProgress(contract)}
+                                                size={40}
+                                                strokeWidth={3}
+                                                theme={theme}
+                                            />
+                                        </div>
+                                    </td>
                                     <td className="px-4 py-3 text-right">
                                         <button className={`p-1.5 border-2 ${borderMain} hover:bg-[#ccff00] hover:text-black transition-colors`}>
                                             <ChevronRight className="w-3.5 h-3.5" />
@@ -236,7 +263,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                             ))}
                             {filteredContracts.length === 0 && (
                                 <tr>
-                                    <td colSpan={6} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
+                                    <td colSpan={7} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
                                         No contracts found matching criteria.
                                     </td>
                                 </tr>

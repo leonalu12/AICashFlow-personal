@@ -232,24 +232,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     return <span>{getInsightText()}</span>;
   };
 
-  // --- 🔴 修复重点 4: 补回丢失的 Event Handlers ---
-  const handleCardClick = (e: React.MouseEvent, type: 'inflow' | 'outflow' | 'netflow') => {
-    e.stopPropagation();
-    // Toggle logic: click same card -> close, click diff card -> open new
-    setClickedCard(prev => prev === type ? null : type);
-    // If opening a card, ensure hover state matches
-    if (clickedCard !== type) {
-      setHoveredCard(type);
-    }
-  };
-
-  const handleCardMouseLeave = () => {
-    // Only clear hover if nothing is clicked/locked
-    if (!clickedCard) {
-      setHoveredCard(null);
-    }
-  };
-
   // Interaction: Hide Carousel when mouse is over Chart
   const handleChartMouseMove = () => {
     if (isActionPlanVisible) setIsActionPlanVisible(false);
@@ -266,13 +248,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const handleCarouselMouseLeave = () => {
     // Optional
   };
-
-  // Global click to close card details
-  useEffect(() => {
-    const closeCard = () => setClickedCard(null);
-    window.addEventListener('click', closeCard);
-    return () => window.removeEventListener('click', closeCard);
-  }, []);
 
   // --- Chat Logic ---
   const handleSendMessage = async (text?: string) => {
@@ -427,11 +402,14 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
             {/* Left Metrics */}
             <div className={`w-[25%] flex flex-col gap-0 border-r-2 ${borderMain} relative`}>
               {/* Inflows Card */}
-              <div 
-                className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${hoveredCard === 'inflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} cursor-pointer ${isDark ? '' : 'transition-all'} relative overflow-hidden`}
+              <div
+                className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${hoveredCard === 'inflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} ${isDark ? '' : 'transition-all'} relative overflow-hidden cursor-pointer`}
                 onMouseEnter={() => setHoveredCard('inflow')}
-                onMouseLeave={handleCardMouseLeave}
-                onClick={(e) => handleCardClick(e, 'inflow')}
+                onMouseLeave={() => {
+                  setHoveredCard(null);
+                  setClickedCard(null);
+                }}
+                onClick={() => setClickedCard('inflow')}
               >
                 {clickedCard === 'inflow' ? (
                   <FinancialCardDetail
@@ -440,10 +418,10 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                     insightText={insight?.text || ''}
                   />
                 ) : hoveredCard === 'inflow' ? (
-                  <FinancialCardTooltip 
-                    type="inflow" 
-                    breakdown={inflowBreakdown} 
-                    theme={theme} 
+                  <FinancialCardTooltip
+                    type="inflow"
+                    breakdown={inflowBreakdown}
+                    theme={theme}
                   />
                 ) : (
                   <>
@@ -458,11 +436,14 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
               </div>
 
               {/* Outflows Card */}
-              <div 
-                className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${hoveredCard === 'outflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} cursor-pointer ${isDark ? '' : 'transition-all'} relative overflow-hidden`}
+              <div
+                className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${hoveredCard === 'outflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} ${isDark ? '' : 'transition-all'} relative overflow-hidden cursor-pointer`}
                 onMouseEnter={() => setHoveredCard('outflow')}
-                onMouseLeave={handleCardMouseLeave}
-                onClick={(e) => handleCardClick(e, 'outflow')}
+                onMouseLeave={() => {
+                  setHoveredCard(null);
+                  setClickedCard(null);
+                }}
+                onClick={() => setClickedCard('outflow')}
               >
                 {clickedCard === 'outflow' ? (
                   <FinancialCardDetail
@@ -471,9 +452,9 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                     insightText={insight?.text || ''}
                   />
                 ) : hoveredCard === 'outflow' ? (
-                  <FinancialCardTooltip 
-                    type="outflow" 
-                    breakdown={outflowBreakdown} 
+                  <FinancialCardTooltip
+                    type="outflow"
+                    breakdown={outflowBreakdown}
                     theme={theme}
                     insightText={insight?.text || ''}
                   />
@@ -490,11 +471,14 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
               </div>
 
               {/* Net Flow Card */}
-              <div 
-                className={`flex-1 flex flex-col items-center justify-center p-3 ${hoveredCard === 'netflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} cursor-pointer ${isDark ? '' : 'transition-all'} relative overflow-hidden`}
+              <div
+                className={`flex-1 flex flex-col items-center justify-center p-3 ${hoveredCard === 'netflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} ${isDark ? '' : 'transition-all'} relative overflow-hidden cursor-pointer`}
                 onMouseEnter={() => setHoveredCard('netflow')}
-                onMouseLeave={handleCardMouseLeave}
-                onClick={(e) => handleCardClick(e, 'netflow')}
+                onMouseLeave={() => {
+                  setHoveredCard(null);
+                  setClickedCard(null);
+                }}
+                onClick={() => setClickedCard('netflow')}
               >
                 {clickedCard === 'netflow' ? (
                   <FinancialCardDetail
@@ -503,10 +487,10 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                     insightText={insight?.text || ''}
                   />
                 ) : hoveredCard === 'netflow' ? (
-                  <FinancialCardTooltip 
-                    type="netflow" 
-                    breakdown={netFlowBreakdown} 
-                    theme={theme} 
+                  <FinancialCardTooltip
+                    type="netflow"
+                    breakdown={netFlowBreakdown}
+                    theme={theme}
                   />
                 ) : (
                   <>

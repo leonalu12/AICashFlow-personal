@@ -234,10 +234,11 @@ const getAllContracts = async (req, res) => {
       const hasOverdue = termsWithStatus.some(pt => pt.status === 'OVERDUE');
       const calculatedContractStatus = hasOverdue ? 'ABNORMAL' : 'NORMAL';
 
-      // Return contract with real-time calculated status
+      // Return contract with real-time calculated status AND payment terms
       return {
         ...contract,
-        status: calculatedContractStatus
+        status: calculatedContractStatus,
+        paymentTerms: termsWithStatus // ✅ Include payment terms in response
       };
     });
 

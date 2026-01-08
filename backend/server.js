@@ -33,10 +33,12 @@ const { notFound, errorHandler } = require('./middleware/error.middleware');
 // Initialize express app
 const app = express();
 
-// Rate limiting configuration
+// Rate limiting configuration (more lenient in development)
+const isDevelopment = process.env.NODE_ENV !== 'production';
+
 const generalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // Limit each IP to 100 requests per windowMs
+    max: isDevelopment ? 10000 : 100, // Development: 10000 requests, Production: 100 requests per windowMs
     message: 'Too many requests from this IP, please try again later.',
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
@@ -45,7 +47,7 @@ const generalLimiter = rateLimit({
 // Stricter rate limiter for file uploads and resource-intensive endpoints
 const strictLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 10, // Limit each IP to 10 requests per windowMs
+    max: isDevelopment ? 1000 : 10, // Development: 1000 requests, Production: 10 requests per windowMs
     message: 'Too many file upload requests, please try again later.',
     standardHeaders: true,
     legacyHeaders: false,

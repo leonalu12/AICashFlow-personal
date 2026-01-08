@@ -111,17 +111,17 @@ export const FinancialCardDetail: React.FC<FinancialCardDetailProps> = ({
 
   if (type === 'outflow') {
     const outflowBreakdown = breakdown as OutflowBreakdown;
-    
+
     // Extract total contract numbers from insight text
     // Look for patterns like "X contracts" related to payables/outflow
     const contractPatterns = [
-      /(\d+)\s+contracts?.*?(?:payable|outflow|due)/i,
-      /(?:payable|outflow|due).*?(\d+)\s+contracts?/i,
+      /(\d+)\s+contracts?.*?(?:payable|outflow|due)/gi, // Added 'g' flag
+      /(?:payable|outflow|due).*?(\d+)\s+contracts?/gi, // Added 'g' flag
       /(\d+)\s+contracts?/gi, // General pattern as fallback
     ];
-    
+
     let totalContracts = 0;
-    
+
     // Try each pattern
     for (const pattern of contractPatterns) {
       const matches = insightText.matchAll(pattern);
@@ -149,32 +149,33 @@ export const FinancialCardDetail: React.FC<FinancialCardDetailProps> = ({
 
   if (type === 'netflow') {
     const netFlowBreakdown = breakdown as NetFlowBreakdown;
-    
+
     // Extract overdue rate from insight text
     // Try multiple patterns to find contract counts
     let overdueCount = 0;
     let upcomingCount = 0;
-    
+
     // Pattern 1: "X contracts" before/after "overdue"
+    // Using match() instead of matchAll() for single match patterns
     const overduePattern1 = insightText.match(/(\d+)\s+contracts?.*?(?:overdue|open overdue)/i);
     const overduePattern2 = insightText.match(/(?:overdue|open overdue).*?from\s+(\d+)\s+contracts?/i);
     const overduePattern3 = insightText.match(/(?:overdue|open overdue).*?(\d+)\s+contracts?/i);
-    
+
     if (overduePattern1) overdueCount = parseInt(overduePattern1[1], 10);
     else if (overduePattern2) overdueCount = parseInt(overduePattern2[1], 10);
     else if (overduePattern3) overdueCount = parseInt(overduePattern3[1], 10);
-    
+
     // Pattern 2: "X contracts" before/after "upcoming" or "due within"
     const upcomingPattern1 = insightText.match(/(\d+)\s+contracts?.*?(?:upcoming|due within|due in)/i);
     const upcomingPattern2 = insightText.match(/(?:upcoming|due within|due in).*?from\s+(\d+)\s+contracts?/i);
     const upcomingPattern3 = insightText.match(/(?:upcoming|due within|due in).*?(\d+)\s+contracts?/i);
-    
+
     if (upcomingPattern1) upcomingCount = parseInt(upcomingPattern1[1], 10);
     else if (upcomingPattern2) upcomingCount = parseInt(upcomingPattern2[1], 10);
     else if (upcomingPattern3) upcomingCount = parseInt(upcomingPattern3[1], 10);
-    
+
     const totalCount = overdueCount + upcomingCount;
-    
+
     // Calculate overdue rate percentage
     const overdueRate = totalCount > 0 ? Math.round((overdueCount / totalCount) * 100) : 0;
     
