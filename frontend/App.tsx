@@ -192,11 +192,11 @@ const App: React.FC = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         setIsLoggedIn(true);
-        // Only redirect to home on actual login events, not on session restoration
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-          // Don't change route - user should stay where they are
-        } else if (event === 'INITIAL_SESSION' || event === 'USER_UPDATED') {
-          // Session restored - don't change route
+        // ✅ If user just signed in while still on landing, go to home.
+        // This fixes "blank page until refresh" caused by currentView staying as 'landing'
+        // while the logged-in UI doesn't render the LandingPage.
+        if (event === 'SIGNED_IN') {
+          setCurrentView(prev => (prev === 'landing' ? 'home' : prev));
         }
       } else {
         setIsLoggedIn(false);
