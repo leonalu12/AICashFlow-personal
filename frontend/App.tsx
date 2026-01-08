@@ -193,11 +193,13 @@ const App: React.FC = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         setIsLoggedIn(true);
-        // Only redirect to home on actual login events, not on session restoration
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-          // Don't change route - user should stay where they are
-        } else if (event === 'INITIAL_SESSION' || event === 'USER_UPDATED') {
-          // Session restored - don't change route
+        // Redirect to home on actual login if user is on landing page
+        if (event === 'SIGNED_IN') {
+          const currentHash = window.location.hash.slice(1);
+          const currentPage = currentHash.substring(1) || localStorage.getItem('currentView');
+          if (!currentPage || currentPage === 'landing') {
+            setCurrentView('home');
+          }
         }
       } else {
         setIsLoggedIn(false);
