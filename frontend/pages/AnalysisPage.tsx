@@ -570,8 +570,9 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                         const labelColor = isProjected ? '#fff' : '#000';
 
                         const dateObj = dayjs(dataItem.payload.date);
-                       
-                        const formattedDate = dateObj.format('DD/MM/YYYY');
+                        
+                        const dateFormat = timeframe === 'year' ? 'MMM YYYY' : 'DD/MM/YYYY'; 
+                        const formattedDate = dateObj.format(dateFormat);
 
                         return (
                           <div style={{
@@ -602,6 +603,8 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                       strokeDasharray="5 5"
                       fill="url(#colorNetFuture)"
                       animationDuration={1000}
+                      dot={{ r: 4, fill: '#fff', stroke: '#ccff00', strokeWidth: 2 }}
+                      activeDot={{ r: 6, fill: '#ccff00' }}
                     />
 
                     {/* 2. Actual */}
@@ -612,6 +615,8 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                       strokeWidth={3}
                       fill="url(#colorNetActual)"
                       animationDuration={1000}
+                      dot={{ r: 4, fill: '#fff', stroke: '#3b82f6', strokeWidth: 2 }}
+                      activeDot={{ r: 6, fill: '#3b82f6' }}
                     />
 
                   </AreaChart>
