@@ -1,4 +1,6 @@
 // backend/routes/contract.routes.js
+const multer = require('multer');
+const upload = multer({ storage: multer.memoryStorage() });
 
 const express = require('express');
 const router = express.Router();
@@ -14,6 +16,8 @@ const {
   recalculateAllStatuses,
   getOriginalContractPreviewUrl,
   getOriginalContractDownloadUrl,
+  uploadPaymentInvoice,
+  getPaymentInvoicePreviewUrl,
 } = require('../controllers/contract.controller');
 
 // 如果需要登录校验，可以参考 transaction.routes.js 把中间件加上
@@ -47,5 +51,18 @@ router.put('/:id/payment-terms/:termId', updatePaymentTerm);
 // Daily Status Recalculation - for cron job or manual trigger
 // POST /api/contract/recalculate-statuses
 router.post('/recalculate-statuses', recalculateAllStatuses);
+
+// 上传 invoice（编辑 payment term 时）
+router.post(
+  '/:id/payment-terms/:termId/invoice',
+  upload.single('file'),
+  uploadPaymentInvoice
+);
+
+// 预览 invoice（signed preview url）
+router.get(
+  '/:id/payment-terms/:termId/invoice/preview-url',
+  getPaymentInvoicePreviewUrl
+);
 
 module.exports = router;

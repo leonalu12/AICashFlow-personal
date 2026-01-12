@@ -33,7 +33,7 @@ function mapContractRow(row) {
 
 // 1. 引入 supabase
 const { supabase } = require('../config/supabase');
-const { getSignedPreviewUrl, getSignedDownloadUrl } = require('../services/s3service');
+const { uploadBufferToS3, getSignedPreviewUrl, getSignedDownloadUrl } = require('../services/s3service');
 
 const VALID_DIRECTIONS = ['RECEIVABLE', 'PAYABLE'];
 const VALID_CASHFLOW_TYPES = ['FIXED', 'VARIABLE'];
@@ -950,6 +950,92 @@ const getOriginalContractDownloadUrl = async (req, res) => {
   }
 };
 
+// ✅ POST /api/contract/:id/payment-terms/:termId/invoice  上传发票并写入 invoice_url（存 s3_key）
+const uploadPaymentInvoice = async (req, res) => {
+  const { id: contractId, termId } = req.params;
+
+  try {
+    const { orgId } = req.auth;
+
+    if (!req.file) {
+      return res.status(400).json({ message: 'No file uploaded' });
+    }
+
+    // 1) 校验 payment term 属于当前合同 & org
+    const { data: term, error: termError } = await supabase
+      .from('payment_terms')
+      .select('id, contract_id, organization_id, invoice_url')
+      .eq('id', termId)
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId)
+      .single();
+
+    if (termError || !term) {
+      return res.status(404).json({ message: 'Payment term not found for this contract' });
+    }
+
+    // 2) 上传到 S3（memoryStorage -> buffer）
+    const uploaded = await uploadBufferToS3({
+      buffer: req.file.buffer,
+      mimetype: req.file.mimetype,
+      originalname: req.file.originalname,
+      keyPrefix: `invoices/${orgId}/${contractId}/${termId}`,
+    });
+
+    // 3) 写数据库：invoice_url 存 s3_key（稳定定位）
+    const { data: updated, error: updateErr } = await supabase
+      .from('payment_terms')
+      .update({ invoice_url: uploaded.s3_key })
+      .eq('id', termId)
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId)
+      .select('*')
+      .single();
+
+    if (updateErr) {
+      console.error('Supabase error updating invoice_url:', updateErr);
+      return res.status(500).json({ message: 'Failed to save invoice url' });
+    }
+
+    return res.json(updated);
+  } catch (err) {
+    console.error('[uploadPaymentInvoice] error:', err);
+    return res.status(500).json({ message: 'Failed to upload invoice' });
+  }
+};
+
+// ✅ GET /api/contract/:id/payment-terms/:termId/invoice/preview-url  获取预览链接（inline）
+const getPaymentInvoicePreviewUrl = async (req, res) => {
+  const { id: contractId, termId } = req.params;
+
+  try {
+    const { orgId } = req.auth;
+
+    const { data: term, error } = await supabase
+      .from('payment_terms')
+      .select('id, invoice_url')
+      .eq('id', termId)
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId)
+      .single();
+
+    if (error || !term) {
+      return res.status(404).json({ message: 'Payment term not found' });
+    }
+
+    if (!term.invoice_url) {
+      return res.status(400).json({ message: 'No invoice on this payment term' });
+    }
+
+    // invoice_url 存的是 s3_key
+    const url = await getSignedPreviewUrl(term.invoice_url, 300);
+    return res.json({ url });
+  } catch (err) {
+    console.error('[getPaymentInvoicePreviewUrl] error:', err);
+    return res.status(500).json({ message: 'Failed to generate invoice preview url' });
+  }
+};
+
 // 3. 导出函数，给 routes 用
 module.exports = {
   getAllContracts,
@@ -961,4 +1047,6 @@ module.exports = {
   recalculateAllStatuses, // For cron job
   getOriginalContractPreviewUrl,
   getOriginalContractDownloadUrl,
+  uploadPaymentInvoice,
+  getPaymentInvoicePreviewUrl,
 };

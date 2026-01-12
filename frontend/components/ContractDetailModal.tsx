@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, FileText, Download, AlertCircle, Edit2, Trash2, Save, Upload, Plus } from 'lucide-react';
 import { Contract, ContractStatus, PaymentTerm, PaymentStatus, PaymentPolicy, Theme } from '../types';
-import { getAuthHeaders } from '../lib/auth';
+import { getAuthHeaders, getAuthToken } from '../lib/auth';
 
 interface ContractDetailModalProps {
   contract: Contract;
@@ -41,6 +41,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   const [isLoadingPayments, setIsLoadingPayments] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dbContract, setDbContract] = useState<any | null>(null);
+  const [newPaymentInvoiceFile, setNewPaymentInvoiceFile] = useState<File | null>(null);
 
   // Theme Helpers
   const isDark = theme === 'dark';
@@ -193,22 +194,19 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
   const handleSaveNewPayment = async () => {
     try {
-      // 组装后端 createPaymentTerm 需要的 body（注意是驼峰命名）
       const payload = {
         sortOrder: paymentsToShow.length + 1,
         stageName: newPayment.stage_name,
         amount: newPayment.amount,
         invoiceDate: newPayment.invoice_date || null,
-        invoiceUrl: newPayment.invoice_url || null,
-        //paymentPolicyId: newPayment.payment_policy_id || null,
-        // 现在 UI 没有 customDaysOffset，就先不传
+        invoiceUrl: null, // ✅ 新建时先别传 invoiceUrl（让后端用上传接口写）
         dueDate: newPayment.due_date || null,
         paidDate: newPayment.paid_date || null,
         status: normalizePaymentStatusForApi(newPayment.status),
         paidAmount: newPayment.paid_amount ?? 0,
-        // direction / organizationId 后端会自己默认，用合同和 token
       };
 
+      // 1) 先创建 payment term（JSON）
       const res = await fetch(`/api/contract/${contract.id}/payment-terms`, {
         method: 'POST',
         headers: await getAuthHeaders(),
@@ -222,16 +220,54 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         return;
       }
 
-      const created: PaymentTerm = await res.json();
+      let createdTerm: PaymentTerm = await res.json();
 
-      // 更新本地 dbPayments & 通知父组件（让 contract 上也带上最新 payments）
+      // 2) 如果新建时选择了 invoice 文件，则创建后再上传（需要 termId）
+      if (newPaymentInvoiceFile) {
+        const token = await getAuthToken();
+
+        const fd = new FormData();
+        fd.append('file', newPaymentInvoiceFile);
+
+        const up = await fetch(
+          `/api/contract/${contract.id}/payment-terms/${createdTerm.id}/invoice`,
+          {
+            method: 'POST',
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+            body: fd,
+          }
+        );
+
+        if (!up.ok) {
+          const msg = await up.text();
+          console.error('❌ Invoice upload after create failed:', msg);
+          alert('Payment created, but invoice upload failed.');
+        } else {
+          createdTerm = await up.json(); // ✅ 后端返回更新后的 term（含 invoice_url）
+        }
+      }
+
+      // 3) 更新列表
       setDbPayments(prev => {
-        const updated = prev ? [...prev, created] : [created];
-        onUpdate({ ...contract, payments: updated });
-        return updated;
+        const base = prev ?? paymentsToShow;
+        const updatedList = [...base, createdTerm];
+        onUpdate({ ...contract, payments: updatedList });
+        return updatedList;
       });
 
+      // 4) 收尾：清空新建表单 & 文件缓存
       setIsAddingPayment(false);
+      setNewPaymentInvoiceFile(null);
+      setNewPayment({
+        stage_name: '',
+        amount: 0,
+        invoice_date: null,
+        invoice_url: null,
+        due_date: null,
+        paid_date: null,
+        status: PaymentStatus.PENDING,
+        paid_amount: 0,
+      } as any);
     } catch (err) {
       console.error('❌ Failed to create payment term:', err);
       alert('Failed to add payment term');
@@ -320,17 +356,84 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   };
 
 
-  const handleInvoiceUpload = (e: React.ChangeEvent<HTMLInputElement>, isNew: boolean, index?: number) => {
+  const handleInvoiceUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    isNew: boolean,
+    index?: number
+  ) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const mockUrl = URL.createObjectURL(file);
-      if (isNew) {
-        setNewPayment({ ...newPayment, invoice_url: mockUrl });
-      } else if (index !== undefined && contract.payments) {
-        const updatedPayments = [...contract.payments];
-        updatedPayments[index] = { ...updatedPayments[index], invoice_url: mockUrl };
-        onUpdate({ ...contract, payments: updatedPayments });
+    if (!file) return;
+
+    // ✅ 新增 payment：还没有 termId，先缓存文件，等保存成功后再上传
+    if (isNew) {
+      setNewPaymentInvoiceFile(file);
+
+      // 仅用于 UI 显示“已选择文件”（你的按钮文案用 invoice_url 判断）
+      setNewPayment(prev => ({ ...prev, invoice_url: file.name }));
+
+      e.target.value = '';
+      return;
+    }
+
+    // ✅ 编辑 payment：走真实上传（你现在这段已经 OK）
+    if (index === undefined || !editedPayment?.id) {
+      alert('Please select a payment term to edit before uploading invoice.');
+      return;
+    }
+
+    try {
+      const token = await getAuthToken();
+
+      const fd = new FormData();
+      fd.append('file', file);
+
+      const res = await fetch(
+        `/api/contract/${contract.id}/payment-terms/${editedPayment.id}/invoice`,
+        {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined, // 不设 Content-Type
+          body: fd,
+        }
+      );
+
+      if (!res.ok) {
+        const msg = await res.text();
+        console.error('❌ Upload invoice failed:', msg);
+        alert('Failed to upload invoice');
+        return;
       }
+
+      const updatedTerm: PaymentTerm = await res.json();
+
+      setEditedPayment(updatedTerm);
+
+      setDbPayments(prev => {
+        const base = prev ?? paymentsToShow;
+        const updatedList = base.map((p, i) => (i === index ? updatedTerm : p));
+        onUpdate({ ...contract, payments: updatedList });
+        return updatedList;
+      });
+
+      alert('Invoice uploaded!');
+    } catch (err) {
+      console.error('❌ Upload invoice error:', err);
+      alert('Failed to upload invoice');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handlePreviewInvoice = async (termId: string) => {
+    try {
+      const res = await fetch(`/api/contract/${contract.id}/payment-terms/${termId}/invoice/preview-url`, {
+        headers: await getAuthHeaders(), // 这里是 GET，json headers 没问题
+      });
+      if (!res.ok) throw new Error(`Preview url failed (${res.status})`);
+      const data = await res.json();
+      if (!data?.url) throw new Error('No url returned');
+      window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (e: any) {
+      alert(e?.message || 'Preview failed');
     }
   };
 
@@ -695,10 +798,16 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                               Invoice
                             </label>
                             <div className="flex items-center gap-2">
-                              {payment.invoice_url && (
-                                <a href={payment.invoice_url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold uppercase underline decoration-2 hover:text-[#ccff00]">
-                                  VIEW FILE
-                                </a>
+                              {payment.invoice_url ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handlePreviewInvoice(payment.id as string)}
+                                  className={`px-3 py-1.5 text-xs font-black uppercase border-2 ${borderMain} hover:bg-[#ccff00] hover:text-black transition-colors`}
+                                >
+                                  Preview Invoice
+                                </button>
+                              ) : (
+                                <span className={`text-xs font-mono ${textSecondary}`}>No invoice</span>
                               )}
                               {isPaymentEditing && (
                                 <label className={`flex items-center gap-1 px-2 py-1 border-2 ${borderMain} cursor-pointer hover:bg-[#ccff00] hover:text-black text-xs font-bold uppercase transition-colors`}>
@@ -918,7 +1027,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                           <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>Invoice File</label>
                           <label className={`flex items-center justify-center gap-2 px-3 py-2 border-2 ${borderMain} cursor-pointer hover:bg-[#ccff00] hover:text-black text-xs font-bold uppercase`}>
                             <Upload className="w-4 h-4" />
-                            {newPayment.invoice_url ? 'REPLACE' : 'UPLOAD'}
+                            {newPaymentInvoiceFile ? 'REPLACE' : 'UPLOAD'}
                             <input
                               type="file"
                               accept=".pdf,.jpg,.jpeg,.png"
