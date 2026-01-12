@@ -26,3 +26,8 @@ dist-ssr
   # Docker
   *.log
   docker-compose.override.yml
+
+# Environment variables
+.env
+.env.*
+!.env.example
