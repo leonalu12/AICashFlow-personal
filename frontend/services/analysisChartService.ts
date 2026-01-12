@@ -2,7 +2,7 @@ import { getAuthHeaders } from '../lib/auth';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
-export type AnalysisTimeframe = 'week' | 'month' | 'year';
+export type AnalysisTimeframe = 'week' | 'month' | 'quarter' | 'year';
 
 export interface ChartDataPoint {
   date: string;
@@ -10,12 +10,18 @@ export interface ChartDataPoint {
   inflow: number;
   outflow: number;
   net: number;
+  netActual: number | null; 
+  netFuture: number | null;
 }
 
 export interface PeriodSummary {
   inflow: number;
   outflow: number;
   net: number;
+  
+  inflowChange?: number;  
+  outflowChange?: number;
+  netChange?: number;
 }
 
 export interface CashflowStatsResponse {

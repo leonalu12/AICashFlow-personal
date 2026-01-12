@@ -1,105 +1,182 @@
 const { supabase } = require("../config/supabase");
 const dayjs = require('dayjs');
 const isoWeek = require('dayjs/plugin/isoWeek');
+const quarterOfYear = require('dayjs/plugin/quarterOfYear'); 
 dayjs.extend(isoWeek);
+dayjs.extend(quarterOfYear);
+
+/**
+ * 计算增长率 (Current - Previous) / |Previous| * 100
+ */
+function calculateChange(current, previous) {
+  if (!previous || previous === 0) return null; //前端显示 N/A 设置报错
+  return ((current - previous) / Math.abs(previous)) * 100;
+}
 
 async function getCashflowStats({ org_id, timeframe }) {
   const now = dayjs();
 
   // ==========================================
-  // 1. 准备 [图表数据] 的参数 (Week/Month/Year)
+  // 1. 准备时间范围 (Current & Previous)
   // ==========================================
-  let chartStart, chartEnd, sqlPeriodType, dateFormat, unit, labelFormat;
+  let chartStart, chartEnd;
+  let prevStart, prevEnd;
+  let sqlPeriodType, dateFormat, unit, labelFormat;
 
   if (timeframe === 'week') {
+    // 本周
     chartStart = now.startOf('isoWeek');
     chartEnd = now.endOf('isoWeek');
+    // 上周
+    prevStart = chartStart.subtract(1, 'week');
+    prevEnd = chartEnd.subtract(1, 'week');
+    
     sqlPeriodType = 'day';
     dateFormat = 'YYYY-MM-DD';
     unit = 'day';
-    labelFormat = 'ddd'; // Mon, Tue...
+    labelFormat = 'ddd'; 
   } else if (timeframe === 'month') {
+    // 本月
     chartStart = now.startOf('month');
     chartEnd = now.endOf('month');
+    // 上月
+    prevStart = chartStart.subtract(1, 'month');
+    prevEnd = chartEnd.subtract(1, 'month');
+
     sqlPeriodType = 'day';
     dateFormat = 'YYYY-MM-DD';
     unit = 'day';
-    labelFormat = 'D';   // 1, 2, 3...
-  } else if (timeframe === 'year') {
-    chartStart = now.startOf('year');
-    chartEnd = now.endOf('year');
-    sqlPeriodType = 'month'; // 年视图按月聚合
+    labelFormat = 'D';
+  } else if (timeframe === 'quarter') {
+    // 本季度
+    chartStart = now.startOf('quarter');
+    chartEnd = now.endOf('quarter');
+    // 上季度
+    prevStart = chartStart.subtract(1, 'quarter');
+    prevEnd = chartEnd.subtract(1, 'quarter');
+
+    // 季度视图通常按“月”展示柱状图
+    sqlPeriodType = 'month';
     dateFormat = 'YYYY-MM';
     unit = 'month';
-    labelFormat = 'MMM'; // Jan, Feb...
+    labelFormat = 'MMM';
+  } else if (timeframe === 'year') {
+    // 本年
+    chartStart = now.startOf('year');
+    chartEnd = now.endOf('year');
+    // 去年
+    prevStart = chartStart.subtract(1, 'year');
+    prevEnd = chartEnd.subtract(1, 'year');
+
+    sqlPeriodType = 'month';
+    dateFormat = 'YYYY-MM';
+    unit = 'month';
+    labelFormat = 'MMM';
   } else {
     throw new Error('Invalid timeframe');
   }
 
   // ==========================================
-  // 2. 请求数据库 (只请求一次范围数据)
+  // 2. 并行请求: 本期图表数据 + 上期总数汇总
   // ==========================================
-  // 注意：不再需要 Promise.all，也不再请求 "today"
-  const { data: rawChartData, error } = await supabase.rpc('get_periodic_cashflow_stats', {
-    p_org_id: org_id,
-    p_period_type: sqlPeriodType,
-    p_start_date: chartStart.format('YYYY-MM-DD'),
-    p_end_date: chartEnd.format('YYYY-MM-DD')
-  });
+  const [currentChartRes, prevTotalRes] = await Promise.all([
+    // A. 请求本期详细数据 (用于画图)
+    supabase.rpc('get_periodic_cashflow_stats', {
+      p_org_id: org_id,
+      p_period_type: sqlPeriodType,
+      p_start_date: chartStart.format('YYYY-MM-DD'),
+      p_end_date: chartEnd.format('YYYY-MM-DD')
+    }),
+    
+    // B. [新增] 请求上期总数 (用于计算增长率)
+    supabase.rpc('get_cashflow_range_total', {
+      p_org_id: org_id,
+      p_start_date: prevStart.format('YYYY-MM-DD'),
+      p_end_date: prevEnd.format('YYYY-MM-DD')
+    })
+  ]);
 
-  if (error) throw new Error(`Chart RPC Error: ${error.message}`);
+  if (currentChartRes.error) throw new Error(`Chart RPC Error: ${currentChartRes.error.message}`);
+  if (prevTotalRes.error) throw new Error(`Summary RPC Error: ${prevTotalRes.error.message}`);
+
+  const rawChartData = currentChartRes.data || [];
+  const prevTotals = prevTotalRes.data?.[0] || { inflow: 0, outflow: 0, net_flow: 0 }; // RPC 返回的是数组，取第一项
 
   // ==========================================
-  // 3. 处理数据：填充骨架 + 计算总计
+  // 3. 处理图表数据 & 计算本期总计
   // ==========================================
   const dataMap = new Map();
-  (rawChartData || []).forEach(item => {
-    // 格式化 key 以便匹配
+  rawChartData.forEach(item => {
     const key = dayjs(item.period_date).format(dateFormat);
     dataMap.set(key, item);
   });
 
   const filledChartData = [];
-  
-  // --- 新增：初始化总计变量 ---
   let totalInflow = 0;
   let totalOutflow = 0;
-  // -------------------------
 
   let current = chartStart;
 
-  // 循环直到结束日期
   while (current.isBefore(chartEnd) || current.isSame(chartEnd, unit)) {
     const key = current.format(dateFormat);
     const match = dataMap.get(key);
 
-    // 获取当前点数值（如果没数据就是0）
     const valInflow = match ? Number(match.inflow) : 0;
     const valOutflow = match ? Number(match.outflow) : 0;
     const valNet = match ? Number(match.net_flow) : 0;
 
-    // 累加到该周期的总数 ---
+    // 累加本期总数
     totalInflow += valInflow;
     totalOutflow += valOutflow;
+
+    // --- 图表连线逻辑  ---
+    let netActual = null;
+    let netFuture = null;
+    
+    // 判断逻辑：
+    // 如果是本时间单位 (当天/当月)，则即是 Actual 结尾也是 Future 开头
+    const isCurrentUnit = current.isSame(now, unit);
+    const isPastUnit = current.isBefore(now, unit);
+
+    if (isCurrentUnit) {
+       netActual = valNet;
+       netFuture = valNet;
+    } else if (isPastUnit) {
+       netActual = valNet;
+    } else {
+       netFuture = valNet;
+    }
+    // -------------------------------------
 
     filledChartData.push({
       date: key, 
       label: current.format(labelFormat), 
       inflow: valInflow,
       outflow: valOutflow,
-      net: valNet
+      net: valNet,
+      netActual,
+      netFuture
     });
     
     current = current.add(1, unit);
   }
 
-  // 4. 返回结果
+  const totalNet = totalInflow - totalOutflow;
+
+  // ==========================================
+  // 4. 计算增长率并返回
+  // ==========================================
   return {
-    chartData: filledChartData, // 图表用的详细数组
-    periodSummary: {            // 左侧面板展示用的总数
+    chartData: filledChartData,
+    periodSummary: {
       inflow: totalInflow,
       outflow: totalOutflow,
-      net: totalInflow - totalOutflow // 实时计算净值
+      net: totalNet,
+      
+      // 环比增长率
+      inflowChange: calculateChange(totalInflow, Number(prevTotals.inflow)),
+      outflowChange: calculateChange(totalOutflow, Number(prevTotals.outflow)),
+      netChange: calculateChange(totalNet, Number(prevTotals.net_flow))
     }
   };
 }

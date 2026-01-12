@@ -31,15 +31,44 @@ import {
 } from '../utils/cashflowInsightLocalCache';
 import { renderHighlightedInsightText } from '../utils/highlightInsightText';
 
-interface ProcessedChartDataPoint extends ChartDataPoint {
-  netActual: number | null;
-  netFuture: number | null;
-}
-
 interface AnalysisPageProps {
   theme?: Theme;
 }
 
+const GrowthIndicator = ({ 
+  value, 
+  type, 
+  isDark 
+}: { 
+  value?: number; 
+  type: 'inflow' | 'outflow' | 'net'; 
+  isDark: boolean 
+}) => {
+  if (value === undefined || value === null) return null;
+
+  // 逻辑判断：
+  // Inflow / Net: 增长是好事 (Green), 下降是坏事 (Red)
+  // Outflow: 增长是坏事 (Red), 下降是好事 (Green)
+  const isPositive = value >= 0;
+  let isGood = isPositive;
+  
+  if (type === 'outflow') {
+    isGood = !isPositive; // 支出增加了，反而是坏事
+  }
+// 颜色定义
+  const goodColor = '#10b981'; // Green
+  const badColor = '#ff3366';  // Red
+  const colorClass = isGood ? `text-[${goodColor}]` : `text-[${badColor}]`;
+  const bgClass = isGood ? 'bg-emerald-500/10' : 'bg-rose-500/10';
+
+  return (
+    <div className={`flex items-center gap-1 text-[10px] sm:text-xs font-bold font-mono ${colorClass} ${bgClass} rounded px-1.5 py-0.5`}>
+      {/* 箭头：如果是正数向上，负数向下 */}
+      <TrendingUp className={`w-3 h-3 ${!isPositive ? 'rotate-180' : ''}`} />
+      <span>{Math.abs(value).toFixed(1)}%</span>
+    </div>
+  );
+};
 export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) => {
   // --- State Management ---
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
@@ -47,7 +76,20 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const [isInsightExpanded, setIsInsightExpanded] = useState(false);
 
   const [rawData, setRawData] = useState<ChartDataPoint[]>([]);
-  const [summary, setSummary] = useState<PeriodSummary>({ inflow: 0, outflow: 0, net: 0 });
+  
+  const [summary, setSummary] = useState<PeriodSummary & { 
+    inflowChange?: number; 
+    outflowChange?: number; 
+    netChange?: number; 
+  }>({ 
+    inflow: 0, 
+    outflow: 0, 
+    net: 0,
+    inflowChange: 0, 
+    outflowChange: 0, 
+    netChange: 0 
+  });
+
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -182,13 +224,13 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   }, []);
 
   // --- Data Processing ---
-  const chartData = useMemo(() => {
+const chartData = useMemo(() => {
       if (!rawData || !Array.isArray(rawData) || rawData.length === 0) return [];
       
       const today = dayjs();
 
-      // 如果是年视图，只要是“同月”就算 Current
-      const comparisonUnit = timeframe === 'year' ? 'month' : 'day';
+      // [修改点]：如果是 Year 或 Quarter 视图，只要是“同月”就算 Current
+      const comparisonUnit = (timeframe === 'year' || timeframe === 'quarter') ? 'month' : 'day';
 
       return rawData.map(item => {
         if (!item) return null;
@@ -201,14 +243,12 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
 
         return {
           ...item,
-
           netActual: (isPast || isCurrent) ? item.net : null,
           netFuture: (isFuture || isCurrent) ? item.net : null
         }; 
       }).filter(Boolean);
       
-    }, [rawData, timeframe]);
-
+    }, [rawData, timeframe]); 
   // --- Helpers ---
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -311,7 +351,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
               )}
 
               <div className={`flex border-2 ${borderMain} p-1 gap-1 ${isDark ? 'bg-[#222]' : 'bg-slate-100'} ${isFullScreen ? 'w-full justify-center' : ''}`}>
-                {(['week', 'month', 'year'] as const).map((t) => (
+                {(['week', 'month', 'quarter', 'year'] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => setTimeframe(t)}
@@ -434,14 +474,22 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                     theme={theme}
                   />
                 ) : (
-                  <>
-                    <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
-                      {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Inflows
+                  <div className="flex flex-col justify-between w-full h-full py-1">
+                      {/* Top Row: Title + Growth  */}
+                      <div className="flex items-center justify-center w-full mb-2">
+                        <span className={`text-sm font-bold ${textSecondary}`}>
+                          Inflows
+                        </span>
+                        <GrowthIndicator value={summary.inflowChange} type="inflow" isDark={isDark} />
+                      </div>
+
+                      {/* Center: Value */}
+                      <div className="flex-1 flex items-center justify-center">
+                        <div className="text-xl md:text-3xl font-black text-[#10b981] break-all">
+                          {formatCurrency(summary.inflow)}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-xl md:text-2xl font-black text-[#10b981] text-center break-all">
-                      {formatCurrency(summary.inflow)}
-                    </div>
-                  </>
                 )}
               </div>
 
@@ -469,14 +517,20 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                     insightText={insight?.text || ''}
                   />
                 ) : (
-                  <>
-                    <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
-                      {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Outflows
-                    </div>
-                    <div className="text-xl md:text-2xl font-black text-[#ff3366] text-center break-all">
-                      {formatCurrency(summary.outflow)}
-                    </div>
-                  </>
+                <div className="flex flex-col items-center justify-center w-full h-full py-1">
+                  {/* Top Row: Title + Growth (Centered together) */}
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <span className={`text-sm font-bold ${textSecondary}`}>
+                      Outflows
+                    </span>
+                    <GrowthIndicator value={summary.outflowChange} type="outflow" isDark={isDark} />
+                  </div>
+
+                  {/* Bottom: Value */}
+                  <div className="text-xl md:text-3xl font-black text-[#ff3366] break-all">
+                    {formatCurrency(summary.outflow)}
+                  </div>
+                </div>
                 )}
               </div>
 
@@ -503,14 +557,20 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                     theme={theme}
                   />
                 ) : (
-                  <>
-                    <div className={`text-sm font-bold ${textSecondary} mb-1 text-center`}>
-                      {getTimeframeLabel().charAt(0) + getTimeframeLabel().slice(1).toLowerCase()} Net Flow
+                  <div className="flex flex-col items-center justify-center w-full h-full py-1">
+                    {/* Top Row: Title + Growth (Centered together) */}
+                    <div className="flex items-center justify-center gap-2 mb-1">
+                      <span className={`text-sm font-bold ${textSecondary}`}>
+                        Net Flow
+                      </span>
+                      <GrowthIndicator value={summary.netChange} type="net" isDark={isDark} />
                     </div>
-                    <div className={`text-xl md:text-2xl font-black text-center break-all ${summary.net >= 0 ? 'text-[#3b82f6]' : 'text-orange-500'}`}>
+
+                    {/* Bottom: Value */}
+                    <div className={`text-xl md:text-3xl font-black break-all ${summary.net >= 0 ? 'text-[#3b82f6]' : 'text-orange-500'}`}>
                       {formatCurrency(summary.net)}
                     </div>
-                  </>
+                  </div>
                 )}
               </div>
             </div>
