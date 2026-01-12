@@ -199,28 +199,42 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
                             ) : pendingPayments.length === 0 ? (
                                 <div className="text-center py-4 font-mono text-sm opacity-50">No pending items</div>
                             ) : (
-                                pendingPayments.map((payment: any) => (
-                                    <div key={payment.id} className={`flex items-center justify-between p-2 border-2 ${borderMain} ${isDark ? 'bg-[#151515] hover:border-[#ccff00]' : 'bg-white hover:bg-slate-50'} cursor-pointer group transition-all`}>
-                                        <div className="flex items-center gap-3 overflow-hidden">
-                                            <div className={`w-1.5 h-8 shrink-0 ${payment.direction === 'PAYABLE' ? 'bg-[#ff3366]' : (isDark ? 'bg-[#ccff00]' : 'bg-emerald-500')}`}></div>
-                                            <div className="truncate">
-                                                <p className={`text-sm font-bold ${textPrimary} truncate`}>
-                                                    {payment.contracts?.customer_name || 'Unknown'}
-                                                </p>
-                                                <div className={`flex gap-2 text-xs font-semibold font-mono ${textSecondary} mt-0.5`}>
-                                                    <span>Due: {payment.due_date}</span>
-                                                    <span className="opacity-50">|</span>
-                                                    <span>{payment.stage_name}</span>
+                                pendingPayments.map((payment: any) => {
+                                    const handlePaymentClick = () => {
+                                        // Find the contract by contract_id
+                                        const contract = contracts.find(c => c.id === payment.contract_id);
+                                        if (contract) {
+                                            setSelectedContract(contract);
+                                        }
+                                    };
+
+                                    return (
+                                        <div
+                                            key={payment.id}
+                                            onClick={handlePaymentClick}
+                                            className={`flex items-center justify-between p-2 border-2 ${borderMain} ${isDark ? 'bg-[#151515] hover:border-[#ccff00]' : 'bg-white hover:bg-slate-50'} cursor-pointer group transition-all`}
+                                        >
+                                            <div className="flex items-center gap-3 overflow-hidden">
+                                                <div className={`w-1.5 h-8 shrink-0 ${payment.direction === 'PAYABLE' ? 'bg-[#ff3366]' : (isDark ? 'bg-[#ccff00]' : 'bg-emerald-500')}`}></div>
+                                                <div className="truncate">
+                                                    <p className={`text-sm font-bold ${textPrimary} truncate`}>
+                                                        {payment.contracts?.customer_name || 'Unknown'}
+                                                    </p>
+                                                    <div className={`flex gap-2 text-xs font-semibold font-mono ${textSecondary} mt-0.5`}>
+                                                        <span>Due: {payment.due_date}</span>
+                                                        <span className="opacity-50">|</span>
+                                                        <span>{payment.stage_name}</span>
+                                                    </div>
                                                 </div>
                                             </div>
+                                            <div className="text-right shrink-0">
+                                                <p className={`text-base font-black font-mono ${payment.direction === 'PAYABLE' ? 'text-[#ff3366]' : (isDark ? 'text-[#ccff00]' : 'text-emerald-600')}`}>
+                                                    {payment.direction === 'PAYABLE' ? '-' : '+'}${parseFloat(payment.amount).toLocaleString()}
+                                                </p>
+                                            </div>
                                         </div>
-                                        <div className="text-right shrink-0">
-                                            <p className={`text-base font-black font-mono ${payment.direction === 'PAYABLE' ? 'text-[#ff3366]' : (isDark ? 'text-[#ccff00]' : 'text-emerald-600')}`}>
-                                                {payment.direction === 'PAYABLE' ? '-' : '+'}${parseFloat(payment.amount).toLocaleString()}
-                                            </p>
-                                        </div>
-                                    </div>
-                                ))
+                                    );
+                                })
                             )}
                         </div>
                     </div>
