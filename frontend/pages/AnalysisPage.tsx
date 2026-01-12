@@ -183,21 +183,31 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
 
   // --- Data Processing ---
   const chartData = useMemo(() => {
-    if (!rawData || !Array.isArray(rawData) || rawData.length === 0) return [];
-    const today = dayjs();
-    return rawData.map(item => {
-      if (!item) return null;
-      const itemDate = dayjs(item.date);
-      const isPast = itemDate.isBefore(today, 'day');
-      const isFuture = itemDate.isAfter(today, 'day');
-      const isToday = itemDate.isSame(today, 'day');
-      return {
-        ...item,
-        netActual: (isPast || isToday) ? item.net : null,
-        netFuture: (isFuture || isToday) ? item.net : null
-      } as ProcessedChartDataPoint;
-    }).filter(Boolean);
-  }, [rawData]);
+      if (!rawData || !Array.isArray(rawData) || rawData.length === 0) return [];
+      
+      const today = dayjs();
+
+      // 如果是年视图，只要是“同月”就算 Current
+      const comparisonUnit = timeframe === 'year' ? 'month' : 'day';
+
+      return rawData.map(item => {
+        if (!item) return null;
+        
+        const itemDate = dayjs(item.date);
+
+        const isPast = itemDate.isBefore(today, comparisonUnit);
+        const isFuture = itemDate.isAfter(today, comparisonUnit);
+        const isCurrent = itemDate.isSame(today, comparisonUnit); 
+
+        return {
+          ...item,
+
+          netActual: (isPast || isCurrent) ? item.net : null,
+          netFuture: (isFuture || isCurrent) ? item.net : null
+        }; 
+      }).filter(Boolean);
+      
+    }, [rawData, timeframe]);
 
   // --- Helpers ---
   const formatCurrency = (val: number) => {
@@ -561,13 +571,13 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
                         const dataItem = payload.find(p => p.value !== null);
                         if (!dataItem) return null;
 
-                        const isProjected = dataItem.dataKey === 'netFuture';
-                        const label = isProjected ? 'PROJECTED NET' : 'ACTUAL NET';
+                        const isActual = dataItem.dataKey === 'netActual';
+                        const label = isActual ? 'ACTUAL NET' : 'PROJECTED NET';
 
-                        const bgColor = isProjected ? '#000' : '#fff';
-                        const textColor = isProjected ? '#ccff00' : '#3b82f6';
-                        const borderColor = isProjected ? '#ccff00' : '#3b82f6';
-                        const labelColor = isProjected ? '#fff' : '#000';
+                        const bgColor = isActual ? '#fff' : '#000';
+                        const textColor = isActual ? '#3b82f6' : '#ccff00';
+                        const borderColor = isActual ? '#3b82f6' : '#ccff00';
+                        const labelColor = isActual ? '#000' : '#fff';
 
                         const dateObj = dayjs(dataItem.payload.date);
                         
