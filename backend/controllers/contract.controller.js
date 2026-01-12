@@ -586,7 +586,7 @@ const createPaymentTerm = async (req, res) => {
     // --- Resolve payment policy name (DB uses payment_policy_name) ---
     let finalPaymentPolicyName = paymentPolicyName || null;
 
-    // Backward-compatible: if frontend sends paymentPolicyId, look up its name
+    // Backward-compatible: if frontend sends paymentPolicyId but not name, look up its name
     if (!finalPaymentPolicyName && paymentPolicyId) {
       const { data: policyRow, error: policyErr } = await supabase
         .from('payment_policies')
@@ -602,7 +602,6 @@ const createPaymentTerm = async (req, res) => {
       }
     }
 
-
     // 6. 组织要插入的 payload（注意字段名 ↔ 数据库列名的映射）
     const payload = {
       contract_id: contractId,
@@ -613,6 +612,8 @@ const createPaymentTerm = async (req, res) => {
       invoice_date: invoiceDate || null,
       invoice_url: invoiceUrl || null,
       payment_policy_name: finalPaymentPolicyName, // ✅ aligns with DB column
+      // 注意：如果数据库表有 payment_policy_id 字段，可以取消下面的注释
+      // payment_policy_id: paymentPolicyId || null,
 
       custom_days_offset: customDaysOffset || null,
 
@@ -634,7 +635,9 @@ const createPaymentTerm = async (req, res) => {
 
     if (error) {
       console.error('Supabase error creating payment term:', error);
-      return res.status(500).json({ message: 'Failed to create payment term' });
+      console.error('Error details:', JSON.stringify(error, null, 2));
+      console.error('Payload attempted:', JSON.stringify(payload, null, 2));
+      return res.status(500).json({ message: 'Failed to create payment term', error: error.message || error });
     }
 
     // Update contract status based on payment terms

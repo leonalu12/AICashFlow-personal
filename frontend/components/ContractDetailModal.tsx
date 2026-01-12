@@ -53,6 +53,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   const inputClass = `w-full bg-transparent border-2 ${borderMain} px-3 py-2 text-sm font-bold font-mono uppercase focus:outline-none focus:bg-[rgba(255,255,255,0.05)] focus:border-[#ccff00] transition-colors rounded-none`;
 
   useEffect(() => {
+
     const fetchContractDetail = async () => {
       try {
         setIsLoadingPayments(true);
@@ -70,8 +71,36 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         // ✅ 存合同本体（兼容两种后端返回结构）
         setDbContract(data.contract ?? data);
         // ✅ 原有逻辑：存 payment terms
-        setDbPayments(data.paymentTerms || []);
+        // setDbPayments(data.paymentTerms || []);
+        const terms = (data.paymentTerms || []).map((t: any) => {
+          // 如果只有 payment_policy_name，通过 name 查找对应的 id
+          let policyId = t.payment_policy_id;
+          let policyName = t.payment_policy_name;
 
+          // 如果没有 id 但有 name，通过 name 查找 id
+          if (!policyId && policyName) {
+            const foundPolicy = paymentPolicies.find(p => p.name === policyName);
+            if (foundPolicy) {
+              policyId = foundPolicy.id;
+            }
+          }
+
+          // 如果没有 name 但有 id，通过 id 查找 name
+          if (!policyName && policyId) {
+            const foundPolicy = paymentPolicies.find(p => p.id === policyId);
+            if (foundPolicy) {
+              policyName = foundPolicy.name;
+            }
+          }
+
+          return {
+            ...t,
+            payment_policy_id: policyId || undefined,
+            payment_policy_name: policyName || '',
+          };
+        });
+
+        setDbPayments(terms);
       } catch (err) {
         console.error('❌ Failed to fetch contract detail:', err);
         setLoadError('Failed to load payment details');
@@ -86,10 +115,12 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   const paymentsToShow: PaymentTerm[] = dbPayments ?? contract.payments ?? [];
 
   const paymentPolicies: PaymentPolicy[] = [
-    { id: '1', name: 'Net 30', policy_type: 'NET_DAYS', days_value: 30 },
-    { id: '2', name: 'Net 60', policy_type: 'NET_DAYS', days_value: 60 },
-    { id: '3', name: 'On Receipt', policy_type: 'FIXED_DATE', days_value: 0 },
-    { id: '4', name: 'Custom', policy_type: 'CUSTOM' },
+    { id: '1', name: 'Due on Receipt', policy_type: 'NET_DAYS', days_value: 0 },
+    { id: '2', name: 'Net 7', policy_type: 'NET_DAYS', days_value: 7 },
+    { id: '3', name: 'Net 15', policy_type: 'NET_DAYS', days_value: 15 },
+    { id: '4', name: 'Net 30', policy_type: 'NET_DAYS', days_value: 30 },
+    { id: '5', name: 'Net 60', policy_type: 'NET_DAYS', days_value: 60 },
+    { id: '6', name: 'Next Month 20th', policy_type: 'FIXED_DATE', days_value: 20 }
   ];
 
   const handleDelete = () => {
@@ -106,50 +137,50 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   };
 
   const handleSave = async () => {
-  try {
-    // 1. 组装要发给后端的 payload（只发你现在在 UI 里能改的字段）
-    const payload = {
-      contractNumber: editedContract.contractNumber,
-      title: editedContract.clientName,      // 用前端的 clientName 当后端 title
-      totalAmount: editedContract.amount,
-      signedDate: editedContract.issueDate || null,
-      expirationDate: editedContract.dueDate || null,
-      // 暂时不动 direction / cashflowType / status / customerId 等
-      paymentTermsSummary: editedContract.paymentTermsSummary || null,   // ✅ 新增
-      purchaseOrderNumber: editedContract.purchaseOrderNumber || null,   // ✅ 新增
-    };
+    try {
+      // 1. 组装要发给后端的 payload（只发你现在在 UI 里能改的字段）
+      const payload = {
+        contractNumber: editedContract.contractNumber,
+        title: editedContract.clientName,      // 用前端的 clientName 当后端 title
+        totalAmount: editedContract.amount,
+        signedDate: editedContract.issueDate || null,
+        expirationDate: editedContract.dueDate || null,
+        // 暂时不动 direction / cashflowType / status / customerId 等
+        paymentTermsSummary: editedContract.paymentTermsSummary || null,   // ✅ 新增
+        purchaseOrderNumber: editedContract.purchaseOrderNumber || null,   // ✅ 新增
+      };
 
-    const res = await fetch(`/api/contract/${contract.id}`, {
-      method: 'PUT',
-      headers: await getAuthHeaders(),
-      body: JSON.stringify(payload),
-    });
+      const res = await fetch(`/api/contract/${contract.id}`, {
+        method: 'PUT',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify(payload),
+      });
 
-    if (!res.ok) {
-      // 尝试把后端返回的 message 拿出来给你看
-      let msg = 'Failed to save contract changes';
-      try {
-        const text = await res.text();
-        if (text) {
-          const json = JSON.parse(text);
-          if (json.message) msg = json.message;
+      if (!res.ok) {
+        // 尝试把后端返回的 message 拿出来给你看
+        let msg = 'Failed to save contract changes';
+        try {
+          const text = await res.text();
+          if (text) {
+            const json = JSON.parse(text);
+            if (json.message) msg = json.message;
+          }
+        } catch {
+          // ignore parse error
         }
-      } catch {
-        // ignore parse error
+        alert(msg);
+        return;
       }
-      alert(msg);
-      return;
-    }
 
-    // 如果你现在懒得做从 DB → UI 的映射，可以直接用本地的 editedContract
-    // 如果以后想更严谨，可以在这里 await res.json() 再做 mapping。
-    onUpdate(editedContract);
-    setIsEditing(false);
-  } catch (error) {
-    console.error('❌ Failed to update contract:', error);
-    alert('Failed to update contract, please try it later.');
-  }
-};
+      // 如果你现在懒得做从 DB → UI 的映射，可以直接用本地的 editedContract
+      // 如果以后想更严谨，可以在这里 await res.json() 再做 mapping。
+      onUpdate(editedContract);
+      setIsEditing(false);
+    } catch (error) {
+      console.error('❌ Failed to update contract:', error);
+      alert('Failed to update contract, please try it later.');
+    }
+  };
 
   const handleCancel = () => {
     setEditedContract(contract);
@@ -199,7 +230,10 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         stageName: newPayment.stage_name,
         amount: newPayment.amount,
         invoiceDate: newPayment.invoice_date || null,
-        invoiceUrl: null, // ✅ 新建时先别传 invoiceUrl（让后端用上传接口写）
+        invoiceUrl: newPayment.invoice_url || null,
+        paymentPolicyId: newPayment.payment_policy_id || null,
+        paymentPolicyName: newPayment.payment_policy_name || null, // ✅ 必传
+        // 现在 UI 没有 customDaysOffset，就先不传
         dueDate: newPayment.due_date || null,
         paidDate: newPayment.paid_date || null,
         status: normalizePaymentStatusForApi(newPayment.status),
@@ -281,8 +315,25 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
   const handleEditPayment = (index: number) => {
     const current = paymentsToShow[index];
+    if (!current) {
+      setEditedPayment(null);
+      return;
+    }
+
+    // 确保 payment_policy_id 存在，如果只有 name，通过 name 查找 id
+    let paymentPolicyId = current.payment_policy_id;
+    if (!paymentPolicyId && current.payment_policy_name) {
+      const foundPolicy = paymentPolicies.find(p => p.name === current.payment_policy_name);
+      if (foundPolicy) {
+        paymentPolicyId = foundPolicy.id;
+      }
+    }
+
     setEditingPaymentIndex(index);
-    setEditedPayment(current || null);
+    setEditedPayment({
+      ...current,
+      payment_policy_id: paymentPolicyId || undefined,
+    });
   };
 
   const handleSavePaymentEdit = async (index: number) => {
@@ -299,10 +350,10 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         // 部分更新，哪些字段在 UI 里可改就带哪些
         sortOrder: editedPayment.sort_order,
         stageName: editedPayment.stage_name,
-        amount: editedPayment.amount,
         invoiceDate: editedPayment.invoice_date || null,
         invoiceUrl: editedPayment.invoice_url || null,
-        //paymentPolicyId: editedPayment.payment_policy_id || null,
+        paymentPolicyId: editedPayment.payment_policy_id || null,
+        paymentPolicyName: editedPayment.payment_policy_name || null, // ✅ 必传
         // customDaysOffset 先不管
         dueDate: editedPayment.due_date || null,
         paidDate: editedPayment.paid_date || null,
@@ -437,15 +488,42 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     }
   };
 
+
   const calculateDueDate = (invoiceDate: string, policyId: string): string => {
     if (!invoiceDate || !policyId) return '';
-    const policy = paymentPolicies.find(p => p.id === policyId);
-    if (!policy || !policy.days_value) return '';
 
-    const date = new Date(invoiceDate);
-    date.setDate(date.getDate() + policy.days_value);
-    return date.toISOString().split('T')[0];
+    const policy = paymentPolicies.find(p => p.id === policyId);
+    if (!policy) return '';
+
+    const base = new Date(invoiceDate);
+    if (Number.isNaN(base.getTime())) return '';
+
+    //  1)NET_DAYS：invoice + X days（0 也成立）
+    if (policy.policy_type === 'NET_DAYS') {
+      if (policy.days_value === undefined || policy.days_value === null) return '';
+      base.setDate(base.getDate() + Number(policy.days_value));
+      return base.toISOString().split('T')[0];
+    }
+
+    // 2) FIXED_DATE：next month on day N (e.g., 20th)
+    if (policy.policy_type === 'FIXED_DATE') {
+      const day = Number(policy.days_value);
+      if (!day || day < 1 || day > 31) return '';
+
+      const y = base.getFullYear();
+      const m = base.getMonth(); // 0-based
+      const nextMonthFirst = new Date(y, m + 1, 1);
+      // clamp to last day of next month (防止 31 号不存在的月份)
+      const lastDay = new Date(y, m + 2, 0).getDate();
+      const safeDay = Math.min(day, lastDay);
+
+      const due = new Date(y, m + 1, safeDay + 1);
+      return due.toISOString().split('T')[0];
+    }
+
+    return '';
   };
+
 
   const handlePolicyChange = (policyId: string, isNew: boolean) => {
     if (isNew) {

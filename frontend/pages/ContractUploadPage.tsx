@@ -43,6 +43,19 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
    const textSecondary = isDark ? 'text-[#888]' : 'text-slate-600';
    const shadowStyle = isDark ? '' : 'shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]';
 
+   const POLICY_OPTIONS = [
+      { id: '1', name: 'Due on Receipt' },
+      { id: '2', name: 'Net 7' },
+      { id: '3', name: 'Net 15' },
+      { id: '4', name: 'Net 30' },
+      { id: '5', name: 'Net 60' },
+      { id: '6', name: 'Next Month 20th' },
+      { id: '7', name: 'Not Applicable' },
+   ];
+
+   const findPolicyByName = (name: string) => POLICY_OPTIONS.find(p => p.name === name);
+
+
    //手机二维码值QR code value for mobile upload
    const PUBLIC_BASE =
       import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
@@ -166,42 +179,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
 
 
-
-   // const processFile = (uploadedFile: File) => {
-   //    setFile(uploadedFile);
-   //    // Create preview URL
-   //    const url = URL.createObjectURL(uploadedFile);
-   //    setFileUrl(url);
-
-   //    setStep('processing');
-
-   //    // Simulate AI Extraction Delay
-   //    setTimeout(() => {
-   //       setExtractedData({
-   //          clientName: 'New Horizon Logistics',
-   //          contractNumber: `INV-${new Date().getFullYear()}-${Math.floor(Math.random() * 1000)}`,
-   //          amount: 12500,
-   //          dueDate: '2023-12-15',
-   //          issueDate: new Date().toISOString().split('T')[0],
-   //          status: ContractStatus.PENDING,
-   //          items: ['Logistics Consulting Q4', 'Fuel Surcharge Adjustment'],
-   //          type: 'receivable',
-   //          projectId: 'p1',
-   //          payments: [
-   //             { stage_name: '1st Payment', amount: 6250, dueDate: '2023-11-15', paidDate: undefined },
-   //             { stage_name: 'Final Payment', amount: 6250, dueDate: '2023-12-15', paidDate: undefined }
-   //          ]
-   //       });
-   //       setConfidence({
-   //          clientName: 0.95,
-   //          contractNumber: 0.98,
-   //          amount: 0.99,
-   //          dueDate: 0.75, // Low confidence example
-   //       });
-   //       setStep('review');
-   //    }, 2000);
-   // };
-
    const processFile = async (uploadedFile: File) => {
       setFile(uploadedFile);
 
@@ -295,27 +272,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
       }
    };
 
-   // const handleAIReviewSave = () => {
-   //    if (extractedData) {
-   //       if (!extractedData) return;
 
-   //       if (!extractedData.type) {
-   //          alert('Please select IN or OUT before saving.');
-   //          return;
-   //       }
-   //       if (!category) {
-   //          alert('Please select Fixed or Variable before saving.');
-   //          return;
-   //       }
-   //       const newContract: Contract = {
-   //          id: `c${Date.now()}`,
-   //          customerId: 'new_cust_1',
-   //          type: 'receivable', // Default fallback
-   //          ...extractedData as any
-   //       };
-   //       onSave(newContract);
-   //    }
-   // }
 
    const handleAIReviewSave = async () => {
       if (!extractedData) return;
@@ -380,6 +337,8 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                amount: Number(p.amount || 0),
                dueDate: p.dueDate || null,        // ✅ 对齐你现在 payment 的字段名
                direction: extractedData.type === 'receivable' ? 'RECEIVABLE' : 'PAYABLE',
+               paymentPolicyId: p.payment_policy_id || null, // ✅ 放这里
+               paymentPolicyName: p.payment_policy_name || null, // ✅ 同时发送 name，避免后端查找失败
             };
 
             const termResp = await fetch(`${API_BASE}/api/contract/${contractId}/payment-terms`, {
@@ -393,6 +352,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                throw new Error(`Create payment term failed: ${termResp.status} ${errText}`);
             }
          }
+
+
+
+
 
          // 3) update UI list (optional)
          onSave({
@@ -411,8 +374,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
             issueDate: extractedData.issueDate || '',
             paidDate: undefined,
             items: [],
-            payments: payments as any,
+            // payments: payments as any,
             paymentTermsSummary: extractedData.paymentTermsSummary || '',
+            payments: payments.map((p: any) => ({
+               ...p,
+               // ✅ 保证字段名跟详情页一致（snake_case）
+               payment_policy_id: p.payment_policy_id || null,
+               payment_policy_name: p.payment_policy_name || null,
+               due_date: p.dueDate || null,          // 如果详情页用的是 due_date
+               dueDate: p.dueDate || null,           // 兼容你当前前端旧字段
+            })) as any,
          } as any);
 
       } catch (e: any) {
@@ -750,7 +721,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                        className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain} font-mono font-bold text-xs focus:outline-none`}
                                     />
                                     {/* 第4列*/}
-                                    {/* <div className={`w-full px-2 py-1 border-b-2 ${borderMain}`} /> */}<select
+                                    {/* <div className={`w-full px-2 py-1 border-b-2 ${borderMain}`} /><select
                                        defaultValue=""
                                        className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain}
               font-mono font-bold text-[11px] focus:outline-none`}
@@ -765,7 +736,30 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                                        <option value="Net 60">Net 60</option>
                                        <option value="Next Month 20th">Next Month 20th</option>
                                        <option value="Not Applicable">Not Applicable</option>
+                                    </select> */}
+                                    <select
+                                       value={(payment as any).payment_policy_id || ''}   // ✅ 受控 value
+                                       onChange={(e) => {
+                                          const policyId = e.target.value;
+                                          const policy = POLICY_OPTIONS.find(p => p.id === policyId);
+
+                                          const newPayments = [...(extractedData.payments || [])];
+                                          newPayments[idx] = {
+                                             ...payment,
+                                             payment_policy_id: policyId,
+                                             payment_policy_name: policy?.name || '',
+                                          };
+                                          setExtractedData({ ...extractedData, payments: newPayments });
+                                       }}
+                                       className={`w-full px-2 py-1 bg-transparent border-b-2 ${borderMain}
+    font-mono font-bold text-[11px] focus:outline-none`}
+                                    >
+                                       <option value="" disabled>CHOOSE</option>
+                                       {POLICY_OPTIONS.map(p => (
+                                          <option key={p.id} value={p.id}>{p.name}</option>
+                                       ))}
                                     </select>
+
                                  </div>
 
 
@@ -796,29 +790,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                         </div>
                      </div>
 
-                     {/* <div className={`border-t-2 ${borderMain} pt-4 border-dashed`}>
-                        <h4 className={`text-xs font-black ${textSecondary} uppercase tracking-widest mb-3`}>Line Items</h4>
-                        <div className={`border-2 ${borderMain} p-3 space-y-2 bg-[rgba(0,0,0,0.02)]`}>
-                           {extractedData.items?.map((item, idx) => (
-                              <div key={idx} className={`flex items-center text-sm p-2 border-2 ${borderMain} ${bgPanel}`}>
-                                 <div className="w-2 h-2 bg-[#ccff00] border border-black mr-2.5"></div>
-                                 <input
-                                    type="text"
-                                    value={item}
-                                    onChange={(e) => {
-                                       const newItems = [...(extractedData.items || [])];
-                                       newItems[idx] = e.target.value;
-                                       setExtractedData({ ...extractedData, items: newItems });
-                                    }}
-                                    className={`w-full bg-transparent border-none focus:ring-0 font-bold font-mono uppercase ${textPrimary} p-0`}
-                                 />
-                              </div>
-                           ))}
-                           <button className={`text-xs font-black uppercase hover:text-[#ccff00] flex items-center mt-2 pl-1 ${textPrimary}`}>
-                              <Plus className="w-3 h-3 mr-1" /> Add Item
-                           </button>
-                        </div>
-                     </div> */}
 
                      {/* ================== Payment Terms Summary ================== */}
                      <div className="mt-6">
