@@ -138,6 +138,8 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
   const handleSave = async () => {
     try {
+      const ok = await savePaymentDrafts();
+      if (!ok) return;
       // 1. 组装要发给后端的 payload（只发你现在在 UI 里能改的字段）
       const payload = {
         contractNumber: editedContract.contractNumber,
@@ -223,7 +225,19 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   };
 
 
-  const handleSaveNewPayment = async () => {
+  const hasNewPaymentDraft = () => {
+    // 你可以按自己需求调整“什么算draft”
+    return (
+      (newPayment.stage_name && newPayment.stage_name.trim() !== '') ||
+      (newPayment.amount && Number(newPayment.amount) !== 0) ||
+      !!newPayment.invoice_date ||
+      !!newPayment.payment_policy_id ||
+      !!newPayment.due_date ||
+      !!newPaymentInvoiceFile
+    );
+  };
+
+  const handleSaveNewPayment = async (): Promise<boolean> => {
     try {
       const payload = {
         sortOrder: paymentsToShow.length + 1,
@@ -232,15 +246,13 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         invoiceDate: newPayment.invoice_date || null,
         invoiceUrl: newPayment.invoice_url || null,
         paymentPolicyId: newPayment.payment_policy_id || null,
-        paymentPolicyName: newPayment.payment_policy_name || null, // ✅ 必传
-        // 现在 UI 没有 customDaysOffset，就先不传
+        paymentPolicyName: newPayment.payment_policy_name || null,
         dueDate: newPayment.due_date || null,
         paidDate: newPayment.paid_date || null,
         status: normalizePaymentStatusForApi(newPayment.status),
         paidAmount: newPayment.paid_amount ?? 0,
       };
 
-      // 1) 先创建 payment term（JSON）
       const res = await fetch(`/api/contract/${contract.id}/payment-terms`, {
         method: 'POST',
         headers: await getAuthHeaders(),
@@ -251,37 +263,31 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         const msg = await res.text();
         console.error('❌ Failed to create payment term:', msg);
         alert('Failed to add payment term');
-        return;
+        return false;
       }
 
       let createdTerm: PaymentTerm = await res.json();
 
-      // 2) 如果新建时选择了 invoice 文件，则创建后再上传（需要 termId）
       if (newPaymentInvoiceFile) {
         const token = await getAuthToken();
-
         const fd = new FormData();
         fd.append('file', newPaymentInvoiceFile);
 
         const up = await fetch(
           `/api/contract/${contract.id}/payment-terms/${createdTerm.id}/invoice`,
-          {
-            method: 'POST',
-            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-            body: fd,
-          }
+          { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : undefined, body: fd }
         );
 
         if (!up.ok) {
           const msg = await up.text();
           console.error('❌ Invoice upload after create failed:', msg);
           alert('Payment created, but invoice upload failed.');
+          // 这里：payment 已经创建成功，所以仍然算 true（避免你 Done 卡死）
         } else {
-          createdTerm = await up.json(); // ✅ 后端返回更新后的 term（含 invoice_url）
+          createdTerm = await up.json();
         }
       }
 
-      // 3) 更新列表
       setDbPayments(prev => {
         const base = prev ?? paymentsToShow;
         const updatedList = [...base, createdTerm];
@@ -289,7 +295,6 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         return updatedList;
       });
 
-      // 4) 收尾：清空新建表单 & 文件缓存
       setIsAddingPayment(false);
       setNewPaymentInvoiceFile(null);
       setNewPayment({
@@ -302,10 +307,36 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         status: PaymentStatus.PENDING,
         paid_amount: 0,
       } as any);
+
+      return true;
     } catch (err) {
       console.error('❌ Failed to create payment term:', err);
       alert('Failed to add payment term');
+      return false;
     }
+  };
+
+  const savePaymentDrafts = async (): Promise<boolean> => {
+    // 1) 正在编辑某条 payment
+    if (editingPaymentIndex !== null) {
+      const ok = await handleSavePaymentEdit(editingPaymentIndex);
+      if (!ok) return false;
+    }
+
+    // 2) 正在新增 payment
+    if (isAddingPayment) {
+      if (!hasNewPaymentDraft()) {
+        // 空表单就直接收起，不打 API
+        setIsAddingPayment(false);
+        setNewPaymentInvoiceFile(null);
+        return true;
+      }
+
+      const ok = await handleSaveNewPayment();
+      if (!ok) return false;
+    }
+
+    return true;
   };
 
   const handleCancelNewPayment = () => {
@@ -336,51 +367,42 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     });
   };
 
-  const handleSavePaymentEdit = async (index: number) => {
-    if (!editedPayment) return;
+  const handleSavePaymentEdit = async (index: number): Promise<boolean> => {
+    if (!editedPayment) return true; // 没有draft就当成功
 
     try {
       if (!editedPayment.id) {
-        console.error('Payment term has no id, cannot update');
         alert('This payment term cannot be updated because it has no id.');
-        return;
+        return false;
       }
 
       const payload = {
-        // 部分更新，哪些字段在 UI 里可改就带哪些
         sortOrder: editedPayment.sort_order,
         stageName: editedPayment.stage_name,
         invoiceDate: editedPayment.invoice_date || null,
         invoiceUrl: editedPayment.invoice_url || null,
         paymentPolicyId: editedPayment.payment_policy_id || null,
-        paymentPolicyName: editedPayment.payment_policy_name || null, // ✅ 必传
-        // customDaysOffset 先不管
+        paymentPolicyName: editedPayment.payment_policy_name || null,
         dueDate: editedPayment.due_date || null,
         paidDate: editedPayment.paid_date || null,
         status: normalizePaymentStatusForApi(editedPayment.status),
         paidAmount: editedPayment.paid_amount ?? 0,
-        // direction / organizationId 不传就用原来的
       };
 
       const res = await fetch(
         `/api/contract/${contract.id}/payment-terms/${editedPayment.id}`,
-        {
-          method: 'PUT',
-          headers: await getAuthHeaders(),
-          body: JSON.stringify(payload),
-        }
+        { method: 'PUT', headers: await getAuthHeaders(), body: JSON.stringify(payload) }
       );
 
       if (!res.ok) {
         const msg = await res.text();
         console.error('❌ Failed to update payment term:', msg);
         alert('Failed to save payment changes');
-        return;
+        return false;
       }
 
       const updated: PaymentTerm = await res.json();
 
-      // 更新本地 dbPayments & 父组件的 contract.payments
       setDbPayments(prev => {
         const base = prev ?? paymentsToShow;
         const updatedList = base.map((p, i) => (i === index ? updated : p));
@@ -390,11 +412,14 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
       setEditingPaymentIndex(null);
       setEditedPayment(null);
+      return true;
     } catch (err) {
       console.error('❌ Failed to update payment term:', err);
       alert('Failed to save payment changes');
+      return false;
     }
   };
+
 
   // ⚠️ 删除现在还是只改前端，不改数据库（后端目前没写 delete API）
   const handleDeletePayment = (index: number) => {
@@ -571,6 +596,12 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     } catch (e: any) {
       alert(e?.message || 'Download failed');
     }
+  };
+
+  const handleDone = async () => {
+    const ok = await savePaymentDrafts();
+    if (!ok) return; // payment 没保存成功就别关，让用户修
+    onClose();
   };
 
   const getPaymentStatusColor = (status?: PaymentStatus) => {
@@ -1274,7 +1305,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                 Delete
               </button>
               <button
-                onClick={onClose}
+                onClick={handleDone}
                 className="flex-1 py-4 bg-[#ccff00] text-black border-2 border-black font-black uppercase tracking-wider text-sm hover:bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
               >
                 Done
