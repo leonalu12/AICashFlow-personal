@@ -51,7 +51,7 @@ export const getCashflowInsight = async (
 };
 
 export const getCashflowMonthlyInsight = async (
-  options?: { strict?: boolean }
+  options?: { strict?: boolean; force?: boolean }
 ): Promise<CashflowInsightResponse> => {
   return getCashflowInsight('month', options);
 };

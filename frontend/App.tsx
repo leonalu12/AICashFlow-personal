@@ -391,6 +391,16 @@ const App: React.FC = () => {
     setIsLoginModalOpen(false);
   };
 
+  const handleSessionTimeoutClose = () => {
+    setIsSessionTimeoutModalOpen(false);
+    // Redirect to landing page if not already there
+    if (currentView !== 'landing') {
+      setCurrentView('landing');
+      localStorage.removeItem('currentView');
+      window.location.hash = '';
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await supabase.auth.signOut();
