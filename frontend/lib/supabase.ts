@@ -12,8 +12,10 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: true,
-    // Extend session timeout - token will auto-refresh before expiry
-    // This will keep the session alive as long as the user is active
+    // Supabase will auto-refresh access tokens using the refresh token
+    // Access tokens typically expire in 1 hour, but refresh tokens last much longer (default 7+ days)
+    // This keeps users logged in for extended periods without re-authentication
+    storage: typeof window !== 'undefined' ? window.localStorage : undefined,
   }
 });
 

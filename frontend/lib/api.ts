@@ -22,42 +22,56 @@ export const authenticatedFetch = async (
     const { data: { session }, error: sessionError } = await supabase.auth.getSession();
 
     if (sessionError || !session) {
-      console.warn('[API] No valid session found');
+      console.log('[API] Token expired - triggering silent logout');
       if (onSessionTimeout) {
         onSessionTimeout();
       }
-      throw new Error('Authentication required');
+      // Return a 401 response instead of throwing
+      return new Response(JSON.stringify({ error: 'Session expired' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
-    // Check if token is about to expire (within 5 minutes)
+    // Check if token is about to expire (within 30 minutes)
+    // Being proactive ensures we always have a fresh token
     const expiresAt = session.expires_at || 0;
     const now = Math.floor(Date.now() / 1000);
     const timeUntilExpiry = expiresAt - now;
 
-    // If token expires in less than 5 minutes, refresh it
-    if (timeUntilExpiry < 300) {
-      console.log('[API] Token expiring soon, refreshing...');
+    // If token expires in less than 30 minutes, refresh it proactively
+    if (timeUntilExpiry < 1800) {
+      console.log(`[API] Token expiring in ${Math.floor(timeUntilExpiry / 60)} minutes, refreshing...`);
       const { data: { session: newSession }, error: refreshError } = await supabase.auth.refreshSession();
 
       if (refreshError || !newSession) {
-        console.error('[API] Token refresh failed:', refreshError);
+        console.log('[API] Token refresh failed - triggering silent logout');
         if (onSessionTimeout) {
           onSessionTimeout();
         }
-        throw new Error('Session expired. Please login again.');
+        // Return a 401 response instead of throwing
+        return new Response(JSON.stringify({ error: 'Session expired' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' }
+        });
       }
 
-      console.log('[API] Token refreshed successfully');
+      console.log('[API] Token refreshed successfully, new expiry:', new Date(newSession.expires_at! * 1000).toLocaleString());
     }
 
     // Get fresh token after potential refresh
     const { data: { session: currentSession } } = await supabase.auth.getSession();
 
     if (!currentSession) {
+      console.log('[API] No session after refresh - triggering silent logout');
       if (onSessionTimeout) {
         onSessionTimeout();
       }
-      throw new Error('Authentication required');
+      // Return a 401 response instead of throwing
+      return new Response(JSON.stringify({ error: 'Session expired' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     // Add authentication header
@@ -76,18 +90,23 @@ export const authenticatedFetch = async (
 
     // Handle 401 Unauthorized
     if (response.status === 401) {
-      console.warn('[API] 401 Unauthorized - session expired');
+      console.log('[API] 401 Unauthorized - triggering silent logout');
       if (onSessionTimeout) {
         onSessionTimeout();
       }
-      throw new Error('Session expired. Please login again.');
+      // Return the 401 response to let callers handle it silently
+      return response;
     }
 
     return response;
   } catch (error) {
-    // If it's a network error or other error, log and rethrow
-    console.error('[API] Request failed:', error);
-    throw error;
+    // If it's a network error or other error, log it but don't show to user
+    console.log('[API] Request failed (suppressed):', error);
+    // Return a generic error response instead of throwing
+    return new Response(JSON.stringify({ error: 'Request failed' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
   }
 };
 
@@ -104,6 +123,12 @@ export const getApiBaseUrl = (): string => {
 export const apiGet = async (endpoint: string): Promise<any> => {
   const url = `${getApiBaseUrl()}${endpoint}`;
   const response = await authenticatedFetch(url, { method: 'GET' });
+
+  // If 401, session expired and user is being logged out - return null silently
+  if (response.status === 401) {
+    console.log('[API] GET request blocked - session expired');
+    return null;
+  }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
@@ -123,6 +148,12 @@ export const apiPost = async (endpoint: string, data: any): Promise<any> => {
     body: JSON.stringify(data),
   });
 
+  // If 401, session expired and user is being logged out - return null silently
+  if (response.status === 401) {
+    console.log('[API] POST request blocked - session expired');
+    return null;
+  }
+
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
     throw new Error(error.error || error.message || `HTTP error! status: ${response.status}`);
@@ -141,6 +172,12 @@ export const apiPut = async (endpoint: string, data: any): Promise<any> => {
     body: JSON.stringify(data),
   });
 
+  // If 401, session expired and user is being logged out - return null silently
+  if (response.status === 401) {
+    console.log('[API] PUT request blocked - session expired');
+    return null;
+  }
+
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
     throw new Error(error.error || error.message || `HTTP error! status: ${response.status}`);
@@ -155,6 +192,12 @@ export const apiPut = async (endpoint: string, data: any): Promise<any> => {
 export const apiDelete = async (endpoint: string): Promise<any> => {
   const url = `${getApiBaseUrl()}${endpoint}`;
   const response = await authenticatedFetch(url, { method: 'DELETE' });
+
+  // If 401, session expired and user is being logged out - return null silently
+  if (response.status === 401) {
+    console.log('[API] DELETE request blocked - session expired');
+    return null;
+  }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));

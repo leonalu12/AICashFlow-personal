@@ -144,19 +144,14 @@ const App: React.FC = () => {
     setTheme(prev => prev === 'light' ? 'dark' : 'light');
   };
 
-  // Handle session timeout - show modal and prepare to redirect
-  const handleSessionTimeout = () => {
-    console.log('[App] Session timeout detected - showing modal');
-    setIsSessionTimeoutModalOpen(true);
-  };
-
-  // When user closes the timeout modal, log out and redirect to landing
-  const handleSessionTimeoutClose = async () => {
-    setIsSessionTimeoutModalOpen(false);
+  // Handle session timeout - silently log out user without showing any error
+  const handleSessionTimeout = async () => {
+    console.log('[App] Token expired - logging out user silently');
     try {
       await supabase.auth.signOut();
     } catch (error) {
-      console.error('Error signing out after timeout:', error);
+      // Silently handle sign out errors
+      console.log('[App] Sign out error (suppressed):', error);
     }
     setIsLoggedIn(false);
     setCurrentView('landing');
@@ -219,6 +214,13 @@ const App: React.FC = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       console.log('[App] Auth state change:', event, session ? 'has session' : 'no session');
 
+      // Log token refresh events for debugging
+      if (event === 'TOKEN_REFRESHED' && session) {
+        const expiresAt = session.expires_at || 0;
+        const expiryTime = new Date(expiresAt * 1000).toLocaleString();
+        console.log(`[App] ✅ Token auto-refreshed successfully, new expiry: ${expiryTime}`);
+      }
+
       if (session) {
         setIsLoggedIn(true);
         // ✅ If user just signed in while still on landing, go to home.
@@ -230,7 +232,7 @@ const App: React.FC = () => {
       } else {
         // No session - user needs to log out
         if (event === 'TOKEN_REFRESHED' && !session) {
-          console.log('[App] Token refresh failed - session expired');
+          console.log('[App] ⚠️ Token refresh failed - session expired');
           handleSessionTimeout();
         } else if (event === 'SIGNED_OUT') {
           console.log('[App] User signed out');
@@ -246,38 +248,37 @@ const App: React.FC = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run once on mount
 
-  // Periodic token validation check - verify token every 30 seconds
+  // Periodic session check - verify session exists (rely on Supabase auto-refresh for token renewal)
   useEffect(() => {
     if (!isLoggedIn) return;
 
-    const validateToken = async () => {
+    const validateSession = async () => {
       try {
         const { data: { session }, error } = await supabase.auth.getSession();
 
+        // Only log out if there's no session at all (not just expired token)
+        // Supabase auto-refresh will handle token renewal automatically
         if (error || !session) {
-          console.log('[App] Token validation failed - logging out');
+          console.log('[App] No active session found - logging out');
           handleSessionTimeout();
           return;
         }
 
-        // Check if token is expired
+        // Log session status for debugging
         const expiresAt = session.expires_at || 0;
         const now = Math.floor(Date.now() / 1000);
-
-        if (expiresAt <= now) {
-          console.log('[App] Token expired - logging out');
-          handleSessionTimeout();
-        }
+        const minutesUntilExpiry = Math.floor((expiresAt - now) / 60);
+        console.log(`[App] Session valid, token expires in ${minutesUntilExpiry} minutes`);
       } catch (error) {
-        console.error('[App] Error validating token:', error);
+        console.log('[App] Error checking session:', error);
       }
     };
 
     // Check immediately
-    validateToken();
+    validateSession();
 
-    // Then check every 30 seconds
-    const intervalId = setInterval(validateToken, 30000);
+    // Then check every 10 minutes (trust auto-refresh to handle token renewal)
+    const intervalId = setInterval(validateSession, 600000);
 
     return () => clearInterval(intervalId);
   }, [isLoggedIn]);
@@ -291,9 +292,13 @@ const App: React.FC = () => {
         console.log('✅ Customers fetched from API:', data);
         setCustomers(data);
       } catch (error) {
-        console.error('❌ Failed to fetch customers from API:', error);
+        console.log('❌ Failed to fetch customers from API:', error);
         setCustomers([]);
-        alert(`获取 Customers 失败：${error instanceof Error ? error.message : 'Unknown error'}。请确认后端已启动且你已完成登录鉴权。`);
+        // Don't show alert if it's a 401 error (token expired) - user is being logged out silently
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        if (!errorMessage.includes('401')) {
+          alert(`获取 Customers 失败：${errorMessage}。请确认后端已启动且你已完成登录鉴权。`);
+        }
       } finally {
         setIsLoadingCustomers(false);
       }
@@ -313,9 +318,13 @@ const App: React.FC = () => {
         console.log('✅ Projects fetched from API:', data);
         setProjects(data);
       } catch (error) {
-        console.error('❌ Failed to fetch projects from API:', error);
+        console.log('❌ Failed to fetch projects from API:', error);
         setProjects([]);
-        alert(`获取 Projects 失败：${error instanceof Error ? error.message : 'Unknown error'}。请确认后端已启动且你已完成登录鉴权。`);
+        // Don't show alert if it's a 401 error (token expired) - user is being logged out silently
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        if (!errorMessage.includes('401')) {
+          alert(`获取 Projects 失败：${errorMessage}。请确认后端已启动且你已完成登录鉴权。`);
+        }
       } finally {
         setIsLoadingProjects(false);
       }
