@@ -10,10 +10,12 @@ import { NewProjectPage } from './pages/NewProjectPage';
 import { NewCustomerPage } from './pages/NewCustomerPage';
 import { AnalysisPage } from './pages/AnalysisPage';
 import { LoginModal } from './components/LoginModal';
+import { SessionTimeoutModal } from './components/SessionTimeoutModal';
 import { getCustomers, createCustomer } from './services/customerService';
 import { getProjects, createProject } from './services/projectService';
 import { supabase } from './lib/supabase';
 import { getAuthHeaders } from './lib/auth';
+import { setSessionTimeoutCallback } from './lib/api';
 import { Contract, Project, Customer, ContractStatus, PaymentStatus, Theme } from './types';
 import { MobileUploadPage } from './pages/MobileUploadPage';
 
@@ -123,6 +125,7 @@ const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<string>(getInitialView());
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isSessionTimeoutModalOpen, setIsSessionTimeoutModalOpen] = useState(false);
 
   // Theme State
   const [theme, setTheme] = useState<Theme>('light');
@@ -140,6 +143,35 @@ const App: React.FC = () => {
   const toggleTheme = () => {
     setTheme(prev => prev === 'light' ? 'dark' : 'light');
   };
+
+  // Handle session timeout - show modal and prepare to redirect
+  const handleSessionTimeout = () => {
+    console.log('[App] Session timeout detected - showing modal');
+    setIsSessionTimeoutModalOpen(true);
+  };
+
+  // When user closes the timeout modal, log out and redirect to landing
+  const handleSessionTimeoutClose = async () => {
+    setIsSessionTimeoutModalOpen(false);
+    try {
+      await supabase.auth.signOut();
+    } catch (error) {
+      console.error('Error signing out after timeout:', error);
+    }
+    setIsLoggedIn(false);
+    setCurrentView('landing');
+    localStorage.removeItem('currentView');
+    window.location.hash = '';
+  };
+
+  // Set up session timeout callback on mount
+  useEffect(() => {
+    setSessionTimeoutCallback(handleSessionTimeout);
+
+    return () => {
+      setSessionTimeoutCallback(() => {});
+    };
+  }, []);
 
   // Sync currentView with URL hash and localStorage
   useEffect(() => {
@@ -185,6 +217,8 @@ const App: React.FC = () => {
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      console.log('[App] Auth state change:', event, session ? 'has session' : 'no session');
+
       if (session) {
         setIsLoggedIn(true);
         // ✅ If user just signed in while still on landing, go to home.
@@ -194,6 +228,13 @@ const App: React.FC = () => {
           setCurrentView(prev => (prev === 'landing' ? 'home' : prev));
         }
       } else {
+        // No session - user needs to log out
+        if (event === 'TOKEN_REFRESHED' && !session) {
+          console.log('[App] Token refresh failed - session expired');
+          handleSessionTimeout();
+        } else if (event === 'SIGNED_OUT') {
+          console.log('[App] User signed out');
+        }
         setIsLoggedIn(false);
         setCurrentView('landing');
       }
@@ -204,6 +245,42 @@ const App: React.FC = () => {
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run once on mount
+
+  // Periodic token validation check - verify token every 30 seconds
+  useEffect(() => {
+    if (!isLoggedIn) return;
+
+    const validateToken = async () => {
+      try {
+        const { data: { session }, error } = await supabase.auth.getSession();
+
+        if (error || !session) {
+          console.log('[App] Token validation failed - logging out');
+          handleSessionTimeout();
+          return;
+        }
+
+        // Check if token is expired
+        const expiresAt = session.expires_at || 0;
+        const now = Math.floor(Date.now() / 1000);
+
+        if (expiresAt <= now) {
+          console.log('[App] Token expired - logging out');
+          handleSessionTimeout();
+        }
+      } catch (error) {
+        console.error('[App] Error validating token:', error);
+      }
+    };
+
+    // Check immediately
+    validateToken();
+
+    // Then check every 30 seconds
+    const intervalId = setInterval(validateToken, 30000);
+
+    return () => clearInterval(intervalId);
+  }, [isLoggedIn]);
 
   // Fetch customers from API on mount
   useEffect(() => {
@@ -269,7 +346,9 @@ const App: React.FC = () => {
             // ignore non-json
           }
           if (res.status === 401) {
-            throw new Error(`未授权(401)：${message}。请重新登录后再试。`);
+            console.log('[App] 401 error fetching contracts - session expired');
+            handleSessionTimeout();
+            return;
           }
           throw new Error(message);
         }
@@ -282,7 +361,6 @@ const App: React.FC = () => {
       } catch (error) {
         console.error('❌ Failed to fetch contracts from API:', error);
         setContracts([]);
-        alert(`获取 Contracts 失败：${error instanceof Error ? error.message : 'Unknown error'}。请确认后端已启动且你已完成登录鉴权。`);
       }
     };
 
@@ -397,6 +475,10 @@ const App: React.FC = () => {
           onClose={handleCloseLoginModal}
           onLoginSuccess={handleLoginSuccess}
         />
+        <SessionTimeoutModal
+          isOpen={isSessionTimeoutModalOpen}
+          onClose={handleSessionTimeoutClose}
+        />
       </>
     );
   }
@@ -481,6 +563,11 @@ const App: React.FC = () => {
           />
         )}
       </main>
+
+      <SessionTimeoutModal
+        isOpen={isSessionTimeoutModalOpen}
+        onClose={handleSessionTimeoutClose}
+      />
     </div>
   );
 };
