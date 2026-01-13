@@ -1,9 +1,5 @@
 const { uploadBufferToS3 } = require('./s3service');
-// 引入 AWS SDK 和其他依赖
-const {
-  BedrockRuntimeClient,
-  ConverseCommand
-} = require('@aws-sdk/client-bedrock-runtime');
+const { geminiGenerateContent } = require('./ai/geminiText');
 
 // const {
 //   S3Client,
@@ -16,11 +12,58 @@ require('dotenv').config();
 
 const schemaPrompt = require('./AIPromptContract');
 
+function normalizeModelJsonText(text) {
+  let t = String(text || '');
+  // remove markdown fences if any
+  t = t.replace(/```json/gi, '').replace(/```/g, '');
+  // normalize “smart quotes” that sometimes appear in model output
+  t = t.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  return t.trim();
+}
 
-// 初始化 AWS 客户端
-const bedrockClient = new BedrockRuntimeClient({
-  region: process.env.AWS_REGION
-});
+function tryParseJsonLenient(text) {
+  const cleaned = normalizeModelJsonText(text);
+
+  const tryParse = (candidate) => {
+    if (!candidate) return null;
+    let s = String(candidate).trim();
+    // remove trailing commas: { "a": 1, } or [1,2,]
+    s = s.replace(/,\s*([}\]])/g, '$1');
+    // remove leading junk before first {/[ and after last }/]
+    return JSON.parse(s);
+  };
+
+  // 1) direct
+  try {
+    return tryParse(cleaned);
+  } catch {}
+
+  // 2) extract the outermost object/array
+  const firstObj = cleaned.indexOf('{');
+  const lastObj = cleaned.lastIndexOf('}');
+  if (firstObj !== -1 && lastObj !== -1 && lastObj > firstObj) {
+    const slice = cleaned.slice(firstObj, lastObj + 1);
+    try {
+      return tryParse(slice);
+    } catch {}
+  }
+
+  const firstArr = cleaned.indexOf('[');
+  const lastArr = cleaned.lastIndexOf(']');
+  if (firstArr !== -1 && lastArr !== -1 && lastArr > firstArr) {
+    const slice = cleaned.slice(firstArr, lastArr + 1);
+    try {
+      return tryParse(slice);
+    } catch {}
+  }
+
+  // 3) give a better error for debugging
+  const preview = cleaned.length > 900 ? `${cleaned.slice(0, 900)}...` : cleaned;
+  const err = new Error('AI returned content is not legal JSON');
+  err.preview = preview;
+  err.length = cleaned.length;
+  throw err;
+}
 
 // const s3Client = new S3Client({
 //   region: process.env.AWS_REGION
@@ -32,7 +75,7 @@ async function extractContract(files, options = {}) {
   console.log('🟦 extract.service.js: extractContract() called.');
 
   // 1. MOCK 模式：不调用真实 AI，用静态 JSON 方便测试
-  if (!process.env.BEDROCK_MODEL_ID || process.env.MOCK_EXTRACT === 'true') {
+  if (!process.env.GEMINI_API_KEY || process.env.MOCK_EXTRACT === 'true') {
     console.log('MOCK mode enabled（return mock-output.json）');
 
     const mockPath = path.join(__dirname, './mock-output.json');
@@ -56,8 +99,8 @@ async function extractContract(files, options = {}) {
   }
 
 
-  // 2. 构造 Claude Vision content blocks
-  const contentBlocks = [];
+  // 2. 构造 Gemini 多模态 parts（支持 PDF / 图片）
+  const parts = [];
   const uploaded_files = [];
 
   for (const file of files) {
@@ -90,72 +133,60 @@ async function extractContract(files, options = {}) {
 
     // 识别 pdf / 图片
 
-    //1) PDF 文件名处理
-    function sanitizeDocumentName(fileName) {
-      const base = fileName.replace(/\.[^/.]+$/, '');
-      let safe = base.replace(/[^A-Za-z0-9\s\-\(\)\[\]]+/g, ' ');
-      safe = safe.replace(/\s+/g, ' ').trim();
-      if (!safe) safe = 'contract';
-      if (safe.length > 80) safe = safe.slice(0, 80);
-      return safe;
-    }
-
-    //2) 构造 content blocks
+    //2) 构造 parts
     if (mimetype === 'application/pdf') {
-      const safeName = sanitizeDocumentName(originalname);
-      contentBlocks.push({
-        document: {
-          name: safeName,
-          format: 'pdf',
-          source: { bytes: buffer }
+      parts.push({
+        inlineData: {
+          mimeType: 'application/pdf',
+          data: buffer.toString('base64')
         }
       });
     } else if (mimetype.startsWith('image/')) {
-      contentBlocks.push({
-        image: {
-          format: mimetype.includes('png') ? 'png' : 'jpeg',
-          source: { bytes: buffer }
+      parts.push({
+        inlineData: {
+          mimeType: mimetype.includes('png') ? 'image/png' : 'image/jpeg',
+          data: buffer.toString('base64')
         }
       });
     }
   }
 
   // 加入 prompt
-  contentBlocks.push({ text: schemaPrompt });
+  parts.push({ text: schemaPrompt });
 
-  console.log('Prepare to send Claude 的 contentBlocks：', contentBlocks.length);
+  console.log('Prepare to send Gemini parts:', parts.length);
 
-  // 3. 调用 Claude Vision API
-  const command = new ConverseCommand({
-    modelId: process.env.BEDROCK_MODEL_ID,
-    messages: [{ role: 'user', content: contentBlocks }],
-    inferenceConfig: { temperature: 0, maxTokens: 2048 }
-  });
-
+  // 3. 调用 Gemini API
   let response;
   try {
-    response = await bedrockClient.send(command);
+    response = await geminiGenerateContent({
+      model: process.env.GEMINI_VISION_MODEL || process.env.GEMINI_TEXT_MODEL || 'gemini-1.5-flash',
+      temperature: 0,
+      maxTokens: 4096,
+      contents: [{ role: 'user', parts }]
+    });
   } catch (err) {
-    console.error('❌ Claude request failed:', err);
-    throw new Error('Claude API called failed');
+    console.error('❌ Gemini request failed:', err);
+    throw new Error('Gemini API call failed');
   }
 
-
   // 4. 清洗 JSON 输出
-  let text = response.output?.message?.content?.[0]?.text || '';
+  let text =
+    response?.candidates?.[0]?.content?.parts?.map((p) => p?.text || '').join('') || '';
 
-  text = text.replace(/```json/gi, '').replace(/```/g, '').trim();
+  text = normalizeModelJsonText(text);
 
-  console.log('Claude return：', text);
+  console.log('Gemini return:', text);
 
   try {
-    const extracted = JSON.parse(text);
+    const extracted = tryParseJsonLenient(text);
     return {
       uploaded_files,     // ✅ 包含 s3_key & original_name
-      extracted           // ✅ Claude 的 JSON
+      extracted           // ✅ Gemini 的 JSON
     };
   } catch (err) {
     console.error('❌ JSON.parse failed:', err);
+    if (err?.preview) console.error('❌ Model output preview:', err.preview);
     throw new Error('AI returned content is not legal JSON');
   }
 }

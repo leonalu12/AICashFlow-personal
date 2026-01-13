@@ -11,24 +11,26 @@ export interface CashflowInsightResponse {
     orgId: string;
     timeframe: AnalysisTimeframe;
     generatedAt: string;
-    mode: 'mock' | 'bedrock';
+    mode: 'mock' | 'gemini';
   };
 }
 
 export const getCashflowInsight = async (
   timeframe: AnalysisTimeframe,
-  options?: { strict?: boolean }
+  options?: { strict?: boolean; force?: boolean }
 ): Promise<CashflowInsightResponse> => {
   let url = `${API_BASE_URL}/api/analytics/cashflow/insight`;
   const params = new URLSearchParams();
   params.append('period', timeframe);
   if (options?.strict) params.append('strict', 'true');
+  if (options?.force) params.append('force', 'true');
   url += `?${params.toString()}`;
 
   const response = await fetch(url, {
     method: 'GET',
     headers: await getAuthHeaders(),
     credentials: 'include',
+    cache: 'no-store',
   });
 
   if (!response.ok) {

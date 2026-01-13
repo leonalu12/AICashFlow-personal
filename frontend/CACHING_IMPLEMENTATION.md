@@ -1,7 +1,7 @@
 # AI Performance Insight（Cashflow Insight）缓存实现（统一 14 天）
 
 ## 目标
-减少「AI PERFORMANCE INSIGHT」相关接口的重复调用，同时避免 Bedrock 429 频控导致体验不稳定。
+减少「AI PERFORMANCE INSIGHT」相关接口的重复调用，同时避免 Gemini 429 频控导致体验不稳定。
 
 ## 当前策略（前后端一致）
 - **缓存 TTL：14 天**
@@ -10,7 +10,6 @@
 ## 相关文件
 - **前端缓存工具**：`frontend/utils/cashflowInsightLocalCache.ts`
 - **分析页（展示/重试）**：`frontend/pages/AnalysisPage.tsx`
-- **首页预热（warm）**：`frontend/pages/HomePage.tsx`
 - **后端服务端缓存**：`backend/services/ai/cashflowInsight.service.js`
 
 ## 前端缓存结构
@@ -20,7 +19,7 @@
 ### Value（新格式）
 ```json
 {
-  "data": { "text": "...", "meta": { "generatedAt": "...", "mode": "bedrock", "timeframe": "month", "orgId": "..." } },
+  "data": { "text": "...", "meta": { "generatedAt": "...", "mode": "gemini", "timeframe": "month", "orgId": "..." } },
   "cachedAt": 1734473829000,
   "expiresAt": 1735683429000
 }

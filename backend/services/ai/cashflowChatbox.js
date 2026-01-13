@@ -1,5 +1,5 @@
 const { getFinancialContext } = require('./financialDataService');
-const { bedrockChat } = require('./bedrockText'); 
+const { geminiChat } = require('./geminiText');
 const { supabase } = require('../../config/supabase');
 
 /**
@@ -27,7 +27,8 @@ async function handleFinancialChat(orgId, userMessage, history = []) {
         });
         console.log(`[System] User updated balance to ${newBal}` + (newSafe !== null ? ` and safe limit to ${newSafe}` : ''));
       }
-    }} catch (error) {
+    }
+  } catch (error) {
     console.error("Balance/Safe Update Failed:", error);
   }
 
@@ -84,10 +85,10 @@ async function handleFinancialChat(orgId, userMessage, history = []) {
   const allMessages = [...formattedHistory, currentMessage];
 
   try {
-    const response = await bedrockChat(allMessages, systemPrompt);
+    const response = await geminiChat(allMessages, systemPrompt);
     return response;
   } catch (error) {
-    console.error("Bedrock Call Failed:", error);
+    console.error("Gemini Call Failed:", error);
     throw new Error("AI service is currently unavailable. Please try again later.");
   }
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Upload, FileText, CheckCircle, AlertTriangle, History, QrCode, Smartphone, Plus, ChevronLeft, Sparkles, ArrowDownLeft, ArrowUpRight, X } from 'lucide-react';
 import { Contract, ContractStatus, Project, Theme } from '../types';
 //二维码
@@ -26,6 +26,8 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
    const [confidence, setConfidence] = useState<Record<string, number>>({});
    const [category, setCategory] = useState<'fixed' | 'variable' | undefined>(undefined);
    const [uploadedS3Key, setUploadedS3Key] = useState<string | null>(null);
+   const [isSaving, setIsSaving] = useState(false);
+   const saveOnceRef = useRef(false);
 
    // 手机Mobile Upload States
    const [mobileSessionId, setMobileSessionId] = useState<string | null>(null);
@@ -80,16 +82,18 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
    }, [fileUrl]);
 
    // --- MOBILE UPLOAD LOGIC START---
-   const API_BASE = "http://localhost:3001"; // 你前端3000/后端3001，先写死最稳
+   // ✅ 防止“旧 session 的定时器”继续发请求造成 404：只允许最新 sessionId 生效
+   const activeMobileSessionIdRef = useRef<string | null>(null);
 
    // ① 创建 session + 每25秒刷新 token（≈30秒变一次二维码）
    useEffect(() => {
       let refreshTimer: number | undefined;
 
-      (async () => {
+      const startSession = async () => {
          try {
             const s = await createMobileUploadSession();
             console.log("create session resp:", s);
+            activeMobileSessionIdRef.current = s.sessionId;
             setMobileSessionId(s.sessionId);
             setMobileToken(s.token);
             setMobileStatus("WAITING");
@@ -97,9 +101,20 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
             refreshTimer = window.setInterval(async () => {
                try {
+                  // 只允许最新的 sessionId 发起 refresh
+                  if (activeMobileSessionIdRef.current !== s.sessionId) return;
                   const r = await refreshMobileUploadToken(s.sessionId);
                   setMobileToken(r.token);
-               } catch (e) {
+               } catch (e: any) {
+                  // ✅ 后端是内存 session：如果服务重启/会话过期，会返回 404
+                  // 这里自动重建 session，避免前端不断刷 404
+                  if (e?.status === 404) {
+                     console.warn("refresh token 404 => recreate mobile upload session");
+                     if (refreshTimer) window.clearInterval(refreshTimer);
+                     refreshTimer = undefined;
+                     await startSession();
+                     return;
+                  }
                   console.error("refresh token failed:", e);
                }
             }, 25000);
@@ -109,9 +124,13 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
             setMobileStatus("FAILED");
          }
-      })();
+      };
+
+      startSession();
 
       return () => {
+         // 组件卸载/重跑 effect 时，阻止旧 session 再发请求
+         activeMobileSessionIdRef.current = null;
          if (refreshTimer) window.clearInterval(refreshTimer);
       };
    }, []);
@@ -165,7 +184,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                });
                setStep("review");
             }
-         } catch (e) {
+         } catch (e: any) {
+            // session 不存在/过期：UI 标记 EXPIRED，让二维码刷新逻辑重建
+            if (e?.status === 404) {
+               setMobileStatus("EXPIRED");
+               return;
+            }
             console.error("poll status failed:", e);
          }
       }, 10000);
@@ -276,6 +300,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
    const handleAIReviewSave = async () => {
       if (!extractedData) return;
+      if (isSaving || saveOnceRef.current) return;
 
       if (!extractedData.type) {
          alert('Please select IN or OUT before saving.');
@@ -310,6 +335,9 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
       };
 
       try {
+         setIsSaving(true);
+         saveOnceRef.current = true;
+
          // 1) create contract
          const contractResp = await fetch(`${API_BASE}/api/contract`, {
             method: 'POST',
@@ -324,32 +352,37 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
 
          const createdContract = await contractResp.json();
          const contractId = createdContract.id;
+         const alreadyExists = Boolean(createdContract?.alreadyExists);
 
          // 2) create payment terms
          const payments = extractedData.payments || [];
 
-         for (let i = 0; i < payments.length; i++) {
-            const p: any = payments[i];
+         // 如果合同已存在（幂等命中），不要重复插 payment terms
+         if (!alreadyExists) {
+            for (let i = 0; i < payments.length; i++) {
+               const p: any = payments[i];
 
-            const termPayload = {
-               sortOrder: i + 1,
-               stageName: p.stage_name || '',     // ✅ 对齐你现在 payment 的字段名
-               amount: Number(p.amount || 0),
-               dueDate: p.dueDate || null,        // ✅ 对齐你现在 payment 的字段名
-               direction: extractedData.type === 'receivable' ? 'RECEIVABLE' : 'PAYABLE',
-               paymentPolicyId: p.payment_policy_id || null, // ✅ 放这里
-               paymentPolicyName: p.payment_policy_name || null, // ✅ 同时发送 name，避免后端查找失败
-            };
+               const termPayload = {
+                  sortOrder: i + 1,
+                  stageName: p.stage_name || '',     // ✅ 对齐你现在 payment 的字段名
+                  amount: Number(p.amount || 0),
+                  dueDate: p.dueDate || null,        // ✅ 对齐你现在 payment 的字段名
+                  direction: extractedData.type === 'receivable' ? 'RECEIVABLE' : 'PAYABLE',
+                  // 可选：如果提取结果里带了 policy 信息，传给后端用于落库 payment_policy_name
+                  paymentPolicyId: p.payment_policy_id || null,
+                  paymentPolicyName: p.payment_policy_name || null,
+               };
 
-            const termResp = await fetch(`${API_BASE}/api/contract/${contractId}/payment-terms`, {
-               method: 'POST',
-               headers: await getAuthHeaders(),
-               body: JSON.stringify(termPayload),
-            });
+               const termResp = await fetch(`${API_BASE}/api/contract/${contractId}/payment-terms`, {
+                  method: 'POST',
+                  headers: await getAuthHeaders(),
+                  body: JSON.stringify(termPayload),
+               });
 
-            if (!termResp.ok) {
-               const errText = await termResp.text();
-               throw new Error(`Create payment term failed: ${termResp.status} ${errText}`);
+               if (!termResp.ok) {
+                  const errText = await termResp.text();
+                  throw new Error(`Create payment term failed: ${termResp.status} ${errText}`);
+               }
             }
          }
 
@@ -389,6 +422,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
       } catch (e: any) {
          console.error(e);
          alert(e?.message || 'Save failed');
+         // allow retry after failure
+         saveOnceRef.current = false;
+      } finally {
+         setIsSaving(false);
       }
    };
 
@@ -418,12 +455,14 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({ onSave, 
                   </button>
                   <button
                      onClick={handleAIReviewSave}
+                     disabled={isSaving}
                      className={`
                     px-6 py-2 bg-[#ccff00] text-black font-black uppercase tracking-widest 
                     border-2 border-black ${shadowStyle} hover:-translate-y-1 hover:shadow-none transition-all
+                    disabled:opacity-60 disabled:cursor-not-allowed
                 `}
                   >
-                     Confirm & Save
+                     {isSaving ? 'Saving...' : 'Confirm & Save'}
                   </button>
                </div>
             </div>

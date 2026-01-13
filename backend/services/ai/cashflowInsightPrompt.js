@@ -25,8 +25,10 @@ Rules:
 - Be specific, reference numbers from the input.
 - If data is insufficient, state assumptions clearly.
 - If cash_safety.base_cash_balance or cash_safety.min_safe_balance is null, treat it as unknown and do not assume it is 0.
-- Keep it short: 6-10 bullet points max.
-- Include 1 short "Action Plan" section (4 bullets).
+- You MUST output 6-10 bullet points (prefix each line with "* ").
+- You MUST include an "Action Plan:" section with exactly 4 bullet points (prefix each with "- ").
+- Do NOT leave any sentence unfinished. If you are running out of space, shorten bullets but still complete all required bullets and the Action Plan section.
+- If you cannot comply, output a single line: "ERROR: INCOMPLETE_OUTPUT".
 
 Timeframe: ${timeframe}
 Date range: ${startDate} to ${endDate}

@@ -10,7 +10,6 @@ import { NewProjectPage } from './pages/NewProjectPage';
 import { NewCustomerPage } from './pages/NewCustomerPage';
 import { AnalysisPage } from './pages/AnalysisPage';
 import { LoginModal } from './components/LoginModal';
-import { initializeGemini } from './services/geminiService';
 import { getCustomers, createCustomer } from './services/customerService';
 import { getProjects, createProject } from './services/projectService';
 import { supabase } from './lib/supabase';
@@ -141,10 +140,6 @@ const App: React.FC = () => {
   const toggleTheme = () => {
     setTheme(prev => prev === 'light' ? 'dark' : 'light');
   };
-
-  useEffect(() => {
-    initializeGemini();
-  }, []);
 
   // Sync currentView with URL hash and localStorage
   useEffect(() => {
@@ -330,7 +325,11 @@ const App: React.FC = () => {
 
   const handleAddContract = (newContract: Contract) => {
     // 目前还是前端直接往状态里插；之后你可以改成真正调 POST /api/contract
-    setContracts(prev => [newContract, ...prev]);
+    setContracts(prev => {
+      // ✅ 防重复插入：如果已经存在同 id 合同，直接忽略
+      if (prev.some(c => c.id === newContract.id)) return prev;
+      return [newContract, ...prev];
+    });
     setCurrentView('contracts');
   };
 

@@ -26,6 +26,7 @@ import {
   getCashflowInsightCooldownKey,
   isInCooldown,
   readCashflowInsightFromStorage,
+  removeCashflowInsightFromStorage,
   setCooldown,
   writeCashflowInsightToStorage
 } from '../utils/cashflowInsightLocalCache';
@@ -197,7 +198,9 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
       if (isInCooldown(insightCooldownKey)) {
         throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
       }
-      const data = await getCashflowMonthlyInsight({ strict: true });
+      // ✅ 强制重新生成：同时清掉前端 localStorage 缓存，避免读到旧的短内容
+      removeCashflowInsightFromStorage(insightStorageKey);
+      const data = await getCashflowMonthlyInsight({ strict: true, force: true });
       setInsight(data);
       writeCashflowInsightToStorage(insightStorageKey, data);
       clearCooldown(insightCooldownKey);
@@ -388,7 +391,7 @@ const chartData = useMemo(() => {
                       <h4 className="font-black uppercase tracking-wider text-base">AI Performance Insight</h4>
                       {insight?.meta && (
                         <div className={`font-mono text-[10px] uppercase ${textSecondary}`}>
-                          {insight.meta.mode === 'bedrock' ? 'MODEL: CLAUDE' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                          {insight.meta.mode === 'gemini' ? 'MODEL: GEMINI' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
                         </div>
                       )}
                     </div>
@@ -728,7 +731,7 @@ const chartData = useMemo(() => {
                 </div>
                 {insight?.meta && (
                   <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>
-                    {insight.meta.mode === 'bedrock' ? 'MODEL: CLAUDE' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                    {insight.meta.mode === 'gemini' ? 'MODEL: GEMINI' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
                   </div>
                 )}
                 {insightError && (

@@ -1,9 +1,16 @@
+import { getAuthHeaders } from "../lib/auth";
+
+// Prefer relative "/api" so Vite proxy works even if frontend port changes.
+// If you deploy frontend/backend separately, set VITE_API_URL / VITE_MOBILE_API_URL explicitly.
 const API_BASE =
   import.meta.env.VITE_MOBILE_API_URL ||
   import.meta.env.VITE_API_URL ||
-  "http://localhost:3001";
+  "";
 
-import { getAuthHeaders } from "../lib/auth";
+function apiUrl(path: string) {
+  if (!path.startsWith("/")) path = `/${path}`;
+  return API_BASE ? `${API_BASE}${path}` : path;
+}
 
 export type MobileSessionStatus =
   | "WAITING"
@@ -35,14 +42,34 @@ export interface SessionStatusResp {
   error?: string;
 }
 
-export async function createMobileUploadSession() {
-  const headers = await getAuthHeaders();
+async function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
 
-  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions`, {
+async function authedFetch(input: RequestInfo, init: RequestInit = {}, retry = true) {
+  const headers = await getAuthHeaders();
+  const res = await fetch(input, { ...init, headers: { ...(init.headers || {}), ...headers } });
+
+  // Supabase session 可能在页面刚加载时尚未就绪，偶发 401：重试一次通常即可
+  if (res.status === 401 && retry) {
+    await sleep(250);
+    const headers2 = await getAuthHeaders();
+    return fetch(input, { ...init, headers: { ...(init.headers || {}), ...headers2 } });
+  }
+
+  return res;
+}
+
+export async function createMobileUploadSession() {
+  const res = await authedFetch(apiUrl(`/api/mobile-upload/sessions`), {
     method: "POST",
-    headers
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) {
+    const text = await res.text();
+    const err: any = new Error(text || 'Failed to create mobile upload session');
+    err.status = res.status;
+    throw err;
+  }
 
   const json = await res.json();
 
@@ -54,13 +81,18 @@ export async function createMobileUploadSession() {
 }
 
 export async function refreshMobileUploadToken(sessionId: string) {
-  const headers = await getAuthHeaders();
-
-  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/refresh-token`, {
+  const res = await authedFetch(
+    apiUrl(`/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/refresh-token`),
+    {
     method: "POST",
-    headers
-  });
-  if (!res.ok) throw new Error(await res.text());
+    }
+  );
+  if (!res.ok) {
+    const text = await res.text();
+    const err: any = new Error(text || 'Failed to refresh mobile upload token');
+    err.status = res.status;
+    throw err;
+  }
 
   const json = await res.json();
   return {
@@ -70,12 +102,13 @@ export async function refreshMobileUploadToken(sessionId: string) {
 }
 
 export async function getMobileUploadSessionStatus(sessionId: string) {
-  const headers = await getAuthHeaders();
-
-  const res = await fetch(`${API_BASE}/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/status`, {
-    headers
-  });
-  if (!res.ok) throw new Error(await res.text());
+  const res = await authedFetch(apiUrl(`/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/status`));
+  if (!res.ok) {
+    const text = await res.text();
+    const err: any = new Error(text || 'Failed to get mobile upload session status');
+    err.status = res.status;
+    throw err;
+  }
 
   const json = await res.json();
 

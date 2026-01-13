@@ -70,7 +70,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
           
           <div className="flex flex-col justify-center">
             <h3 className="font-black uppercase tracking-wider text-sm">AI Assistant</h3>
-            <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>MODEL: Claude 3 sonnet</div>
+            <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>MODEL: Gemini</div>
           </div>
          </div>
         <button

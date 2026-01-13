@@ -4,12 +4,12 @@ dayjs.extend(isoWeek);
 
 const { supabase } = require('../../config/supabase');
 const { getCashflowStats } = require('../cashflowDashboard');
-const { bedrockConverseText } = require('./bedrockText');
+const { geminiConverseText, normalizeGeminiError } = require('./geminiText');
 const { buildCashflowInsightPrompt } = require('./cashflowInsightPrompt');
 
 const INSIGHT_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 
-// month+strict 的结果缓存 & 并发去重（降低 Bedrock 频控概率，保证“生成后稳定”）
+// month+strict 的结果缓存 & 并发去重（降低 Gemini 频控概率，保证“生成后稳定”）
 const monthInsightCache = new Map(); // key -> { value, expiresAt }
 const monthInsightInflight = new Map(); // key -> Promise
 
@@ -342,20 +342,7 @@ async function getCashflowInsightPrompt({ orgId, timeframe }) {
   };
 }
 
-function normalizeBedrockError(err) {
-  const msg = err?.message ? String(err.message) : String(err);
-  const e = new Error(msg);
-  if (/too many requests/i.test(msg)) {
-    e.code = 'BEDROCK_RATE_LIMIT';
-    e.statusCode = 429;
-  } else {
-    e.code = 'BEDROCK_FAILED';
-    e.statusCode = 503;
-  }
-  return e;
-}
-
-async function generateBedrockInsight({ orgId, timeframe }) {
+async function generateGeminiInsight({ orgId, timeframe }) {
   const {
     timeframeLabel,
     metrics,
@@ -370,12 +357,39 @@ async function generateBedrockInsight({ orgId, timeframe }) {
     lists
   });
 
+  const isTooShort = (t) => {
+    const s = String(t || '').trim();
+    if (!s) return true;
+    if (s === 'ERROR: INCOMPLETE_OUTPUT') return true;
+    // Must include Action Plan section and have some reasonable length
+    if (!/Action Plan:/i.test(s)) return true;
+    if (s.length < 400) return true;
+    return false;
+  };
+
   try {
-    const text = await bedrockConverseText({
+    // 1) fast + cheap attempt (flash)
+    let text = await geminiConverseText({
       prompt,
+      model: process.env.GEMINI_TEXT_MODEL || 'gemini-1.5-flash',
       temperature: 0.2,
-      maxTokens: 900
+      maxTokens: 1400
     });
+
+    // 2) If output is suspiciously short/incomplete, retry with a stronger model
+    if (isTooShort(text)) {
+      const retryPrompt =
+        `${prompt}\n\n` +
+        `Your previous answer was incomplete. Start over and fully comply with the Rules. ` +
+        `Make sure to include 6-10 "* " bullets and an "Action Plan:" with exactly 4 "- " bullets.`;
+
+      text = await geminiConverseText({
+        prompt: retryPrompt,
+        model: process.env.GEMINI_INSIGHT_MODEL || 'gemini-1.5-pro',
+        temperature: 0.2,
+        maxTokens: 2000
+      });
+    }
 
     return {
       text,
@@ -383,38 +397,43 @@ async function generateBedrockInsight({ orgId, timeframe }) {
         orgId,
         timeframe,
         generatedAt: new Date().toISOString(),
-        mode: 'bedrock'
+        mode: 'gemini'
       }
     };
   } catch (err) {
-    throw normalizeBedrockError(err);
+    throw normalizeGeminiError(err);
   }
 }
 
-async function getCashflowInsight({ orgId, timeframe }) {
+async function getCashflowInsight({ orgId, timeframe, force = false }) {
   const { start } = getDateRange(timeframe);
   const startDate = start.format('YYYY-MM-DD');
 
   // month：优先返回缓存/复用并发请求，避免多次击穿模型
   if (timeframe === 'month') {
     const cacheKey = `${orgId}:month:${startDate}`;
-    const cached = monthInsightCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.value;
-    }
-    const inflight = monthInsightInflight.get(cacheKey);
-    if (inflight) {
-      return await inflight;
+    if (!force) {
+      const cached = monthInsightCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.value;
+      }
+      const inflight = monthInsightInflight.get(cacheKey);
+      if (inflight) {
+        return await inflight;
+      }
     }
 
     const promise = (async () => {
       try {
-        const result = await generateBedrockInsight({ orgId, timeframe });
+        const result = await generateGeminiInsight({ orgId, timeframe });
         const expiresAt = Date.now() + INSIGHT_CACHE_TTL_MS; // 统一 14 天缓存
         monthInsightCache.set(cacheKey, { value: result, expiresAt });
         return result;
       } finally {
-        monthInsightInflight.delete(cacheKey);
+        // 避免并发覆盖时，旧 promise 把新 inflight 删掉
+        if (monthInsightInflight.get(cacheKey) === promise) {
+          monthInsightInflight.delete(cacheKey);
+        }
       }
     })();
 
@@ -423,7 +442,7 @@ async function getCashflowInsight({ orgId, timeframe }) {
   }
 
   // 其他 timeframe：不做缓存，但仍只走真实模型
-  return await generateBedrockInsight({ orgId, timeframe });
+  return await generateGeminiInsight({ orgId, timeframe });
 }
 
 module.exports = {

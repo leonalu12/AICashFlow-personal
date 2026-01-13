@@ -31,7 +31,7 @@ AI-powered contract and cash flow management platform that helps businesses trac
 ```
 cashflowai/
 │
-├── .env.local              # Environment variables (API keys)
+├── backend/.env            # Backend environment variables (API keys)
 ├── .gitignore              # Git ignore rules
 ├── index.html              # HTML entry point
 ├── index.tsx               # React app entry point
@@ -61,7 +61,7 @@ cashflowai/
 │   └── HelpPage.tsx              # Help and support
 │
 ├── services/               # External service integrations
-│   └── geminiService.ts    # Google Gemini AI service
+│   └── chatService.ts      # Calls backend AI endpoints (Gemini is server-side)
 │
 ├── types.ts                # TypeScript type definitions
 │   └── Contract, Customer, Project interfaces
@@ -120,9 +120,11 @@ User Actions → Update handlers → App.tsx updates state
    npm install
    ```
 
-2. Set the `GEMINI_API_KEY` in `.env.local`:
+2. Set the `GEMINI_API_KEY` in `backend/.env`:
    ```
    GEMINI_API_KEY=your_api_key_here
+   GEMINI_TEXT_MODEL=gemini-1.5-flash
+   GEMINI_VISION_MODEL=gemini-1.5-flash
    ```
 
 3. Run the development server:

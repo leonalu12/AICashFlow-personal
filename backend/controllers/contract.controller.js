@@ -353,7 +353,28 @@ const createContract = async (req, res) => {
       return res.status(400).json({ message: 'totalAmount is required' });
     }
 
-    // 2. 插入数据库（只插 contracts 一张表）
+    // 2) 幂等去重：如果同一 org 下已存在同 contract_number（优先再匹配 s3_key），直接返回已有记录
+    try {
+      let q = supabase
+        .from('contracts')
+        .select('*')
+        .eq('organization_id', orgId)
+        .eq('contract_number', contractNumber)
+        .limit(1);
+
+      if (s3Key) {
+        q = q.eq('s3_key', s3Key);
+      }
+
+      const { data: existing, error: existingErr } = await q.maybeSingle();
+      if (!existingErr && existing) {
+        return res.status(200).json({ ...existing, alreadyExists: true });
+      }
+    } catch (e) {
+      // ignore dedupe failures and continue to create
+    }
+
+    // 3. 插入数据库（只插 contracts 一张表）
     const { data, error } = await supabase
       .from('contracts')
       .insert([
@@ -392,7 +413,7 @@ const createContract = async (req, res) => {
     }
 
     // 返回新建成功的合同
-    return res.status(201).json(data);
+    return res.status(201).json({ ...data, alreadyExists: false });
   } catch (err) {
     console.error('Unexpected error creating contract:', err);
     return res.status(500).json({ message: 'Failed to create contract' });

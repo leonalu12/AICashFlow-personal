@@ -21,7 +21,7 @@ const sessions = new Map();
 const tokens = new Map();
 
 // ===== 可调参数 =====
-const SESSION_TTL_MS = 5 * 60 * 1000;  // 会话 5 分钟
+const SESSION_TTL_MS = 30 * 60 * 1000;  // 会话 30 分钟（开发环境避免频繁 404）
 const TOKEN_TTL_MS = 2 * 60 * 1000;  // token  2分钟
 
 function now() {

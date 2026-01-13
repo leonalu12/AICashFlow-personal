@@ -82,6 +82,14 @@ export function writeCashflowInsightToStorage(storageKey: string, data: Cashflow
   }
 }
 
+export function removeCashflowInsightFromStorage(storageKey: string) {
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    // ignore
+  }
+}
+
 export function isInCooldown(cooldownKey: string) {
   try {
     const cooldownUntilRaw = localStorage.getItem(cooldownKey);
