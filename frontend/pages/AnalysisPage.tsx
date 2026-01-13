@@ -256,15 +256,6 @@ const chartData = useMemo(() => {
     }).format(val || 0);
   };
 
-  const getTimeframeLabel = () => {
-    switch (timeframe) {
-      case 'week': return 'WEEKLY';
-      case 'month': return 'MONTHLY';
-      case 'year': return 'YEARLY';
-      default: return '';
-    }
-  };
-
   const getInsightText = () => {
     if (insightLoading) return 'ANALYZING FINANCIAL DATA...';
     if (insight?.text) return insight.text;
@@ -324,6 +315,16 @@ const chartData = useMemo(() => {
       setChatLoading(false);
     }
   };
+
+  // 根据字符串长度返回合适的字体大小 
+    const getDynamicFontSize = (text: string) => {
+      const len = text.length;
+      
+      if (len > 14) return 'text-sm md:text-lg';      // 极长数字 (e.g. $100,000,000.00)
+      if (len > 11) return 'text-base md:text-xl';    // 很长数字 (e.g. $10,000,000)
+      if (len > 8)  return 'text-lg md:text-2xl';     // 中等长度
+      return 'text-xl md:text-3xl';                   // 默认短数字
+    };
 
   // --- Render ---
   return (
@@ -485,7 +486,7 @@ const chartData = useMemo(() => {
 
                       {/* Center: Value */}
                       <div className="flex-1 flex items-center justify-center">
-                        <div className="text-xl md:text-3xl font-black text-[#10b981] break-all">
+                        <div className={`font-black text-[#10b981] whitespace-nowrap ${getDynamicFontSize(formatCurrency(summary.inflow))}`}>
                           {formatCurrency(summary.inflow)}
                         </div>
                       </div>
@@ -527,7 +528,7 @@ const chartData = useMemo(() => {
                   </div>
 
                   {/* Bottom: Value */}
-                  <div className="text-xl md:text-3xl font-black text-[#ff3366] break-all">
+                  <div className={`font-black text-[#ff3366] whitespace-nowrap ${getDynamicFontSize(formatCurrency(summary.outflow))}`}>
                     {formatCurrency(summary.outflow)}
                   </div>
                 </div>
@@ -567,7 +568,7 @@ const chartData = useMemo(() => {
                     </div>
 
                     {/* Bottom: Value */}
-                    <div className={`text-xl md:text-3xl font-black break-all ${summary.net >= 0 ? 'text-[#3b82f6]' : 'text-orange-500'}`}>
+                    <div className={`text-xl md:text-3xl font-black whitespace-nowrap ${getDynamicFontSize(formatCurrency(summary.net))} ${summary.net >= 0 ? 'text-[#3b82f6]' : 'text-orange-500'}`}>
                       {formatCurrency(summary.net)}
                     </div>
                   </div>
