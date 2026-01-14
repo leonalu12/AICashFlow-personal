@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import { Sparkles, TrendingUp, BarChart3, Activity } from 'lucide-react';
+import { Sparkles, TrendingUp, BarChart3, Activity, Maximize2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import { HomeChatWidget } from '../components/HomeChatWidget';
 import { ActionPlanCarousel } from '../components/ActionPlanCarousel';
@@ -706,9 +706,10 @@ const chartData = useMemo(() => {
           {/* AI Insight Section - Hide when expanded */}
           {!isInsightExpanded && (
             <div
-              className={`p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} cursor-pointer hover:${isDark ? 'bg-[#1a1a1a]' : 'bg-slate-100'} transition-colors`}
+              className={`relative p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} cursor-pointer hover:${isDark ? 'bg-[#1a1a1a]' : 'bg-slate-100'} transition-colors`}
               onClick={() => setIsInsightExpanded(true)}
             >
+            <Maximize2 className={`absolute top-3 right-3 w-4 h-4 ${textSecondary}`} title="Click to expand" />
             <div className="flex items-start gap-3">
               <div className={`w-8 h-8 border-2 ${borderMain} flex items-center justify-center shrink-0 ${isDark ? 'bg-[#222] text-[#ccff00]' : 'bg-black text-[#ccff00]'}`}>
                 <Sparkles className="w-4 h-4" />
