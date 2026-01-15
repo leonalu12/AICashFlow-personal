@@ -625,7 +625,7 @@ const chartData = useMemo(() => {
                       axisLine={false}
                       tickLine={false}
                       tick={{ fill: isDark ? '#888' : '#64748b', fontSize: 10, fontFamily: 'monospace', fontWeight: 'bold' }}
-                      tickFormatter={(val) => `$${val}`}
+                      tickFormatter={(val) => `$${val.toLocaleString()}`}
                     />
 
                     <Tooltip

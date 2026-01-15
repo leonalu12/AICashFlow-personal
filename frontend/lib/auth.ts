@@ -3,15 +3,28 @@ import { supabase } from './supabase';
 /**
  * Get the current session's access token
  * Returns null if user is not authenticated
+ *
+ * Note: We call getUser() first to validate the token with the server.
+ * This triggers an automatic token refresh if the current token is expired.
+ * Then we get the (potentially refreshed) session to extract the access_token.
  */
 export const getAuthToken = async (): Promise<string | null> => {
   try {
-    const { data: { session }, error } = await supabase.auth.getSession();
-    
-    if (error || !session) {
+    // Validate token with server (triggers refresh if expired)
+    const { error: userError } = await supabase.auth.getUser();
+
+    if (userError) {
+      console.warn('Token validation failed:', userError.message);
       return null;
     }
-    
+
+    // Get the (now validated/refreshed) session
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+    if (sessionError || !session) {
+      return null;
+    }
+
     return session.access_token;
   } catch (error) {
     console.error('Error getting auth token:', error);
