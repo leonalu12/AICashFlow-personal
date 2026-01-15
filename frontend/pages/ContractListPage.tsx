@@ -201,14 +201,14 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                         <thead className={`${isDark ? 'bg-[#111]' : 'bg-white'} ${textSecondary} font-black uppercase tracking-wider border-b-2 ${borderMain}`}>
                             <tr>
                                 <th className="px-4 py-3 text-xs">Title</th>
-                                <th className="px-4 py-3 cursor-pointer hover:text-[#ccff00] transition-colors text-xs" onClick={() => toggleSort('client')}>
+                                <th className="px-4 py-3 cursor-pointer transition-colors text-xs" onClick={() => toggleSort('client')}>
                                     Client {sortBy === 'client' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
                                 <th className="px-4 py-3 text-xs">Contract ID</th>
-                                <th className="px-4 py-3 cursor-pointer hover:text-[#ccff00] transition-colors text-xs" onClick={() => toggleSort('amount')}>
+                                <th className="px-4 py-3 cursor-pointer transition-colors text-xs" onClick={() => toggleSort('amount')}>
                                     Amount {sortBy === 'amount' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
-                                <th className="px-4 py-3 cursor-pointer hover:text-[#ccff00] transition-colors text-xs" onClick={() => toggleSort('date')}>
+                                <th className="px-4 py-3 cursor-pointer transition-colors text-xs" onClick={() => toggleSort('date')}>
                                     Due Date {sortBy === 'date' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
                                 <th className="px-4 py-3 text-xs">Status</th>
@@ -221,17 +221,13 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                 <tr
                                     key={contract.id}
                                     onClick={() => setSelectedContract(contract)}
-                                    className={`group cursor-pointer transition-all ${isDark ? 'hover:bg-[#222]' : 'hover:bg-[#f9f9f9]'}`}
+                                    className={`group cursor-pointer transition-all ${isDark ? 'hover:bg-[#333]' : 'hover:bg-[#e5e5e5]'}`}
                                 >
                                     <td className="px-4 py-3 font-bold uppercase text-sm">
-                                        <span className="group-hover:underline underline-offset-4 decoration-2 decoration-[#ccff00]">
-                                            {contract.contractTitle || 'UNTITLED'}
-                                        </span>
+                                        {contract.contractTitle || 'UNTITLED'}
                                     </td>
                                     <td className="px-4 py-3 font-bold uppercase text-sm">
-                                        <span className="group-hover:underline underline-offset-4 decoration-2 decoration-[#ccff00]">
-                                            {contract.clientName}
-                                        </span>
+                                        {contract.clientName}
                                     </td>
                                     <td className="px-4 py-3 font-mono text-xs font-bold opacity-70">
                                         {contract.contractNumber}
