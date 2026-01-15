@@ -6,7 +6,16 @@ const { getS3Url } = require('../services/s3service');
 /**
  * sessions: sessionId -> {
  *   createdAt, expiresAt,
- *   status: 'WAITING'|'UPLOADED'|'EXTRACTING'|'DONE'|'FAILED'|'EXPIRED',
+ *   status:
+  'WAITING'
+| 'RECEIVING'
+| 'STORING'
+| 'SUBMITTING'
+| 'EXTRACTING'
+| 'DONE'
+| 'FAILED'
+| 'EXPIRED'
+,
  *   lastUpload: { originalname, mimetype, size } | null,
  *   result: any | null,
  *   error: string | null
@@ -26,6 +35,10 @@ const TOKEN_TTL_MS = 2 * 60 * 1000;  // token  2分钟
 
 function now() {
   return Date.now();
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function randomId(prefix) {
@@ -243,6 +256,17 @@ exports.uploadFromMobile = async (req, res) => {
         message: 'No file uploaded. Please upload an image captured from camera.',
       });
     }
+    // ✅ 收到文件（Receiving image...)
+    session.status = 'RECEIVING';
+    session.lastUpload = {
+      originalname: req.file.originalname,
+      mimetype: req.file.mimetype,
+      size: req.file.size,
+    };
+    session.error = null;
+    session.result = null;
+    sessions.set(sessionId, session);
+
 
     // ✅ 最后再标记一次性 token 已使用（避免失败导致无法重试）
     tokenMeta.used = true;
@@ -252,15 +276,15 @@ exports.uploadFromMobile = async (req, res) => {
     console.log(`Received file: ${req.file.originalname} (${req.file.mimetype}), size=${req.file.size}`);
 
     // 3) 更新 session 状态为已上传
-    session.status = 'UPLOADED';
-    session.lastUpload = {
-      originalname: req.file.originalname,
-      mimetype: req.file.mimetype,
-      size: req.file.size,
-    };
-    session.error = null;
-    session.result = null;
-    sessions.set(sessionId, session);
+    // session.status = 'UPLOADED';
+    // session.lastUpload = {
+    //   originalname: req.file.originalname,
+    //   mimetype: req.file.mimetype,
+    //   size: req.file.size,
+    // };
+    // session.error = null;
+    // session.result = null;
+    // sessions.set(sessionId, session);
 
     // 4) 立刻返回给手机：上传成功（不阻塞手机等待 AI）
     res.status(200).json({
@@ -273,6 +297,15 @@ exports.uploadFromMobile = async (req, res) => {
       try {
         const current = requireSession(sessionId);
         if (!current) return;
+
+        current.status = 'STORING';
+        sessions.set(sessionId, current);
+        await sleep(800);
+
+        current.status = 'SUBMITTING';
+        sessions.set(sessionId, current);
+        console.log(`[mobileUpload.controller] starting extraction for session=${sessionId}`);
+        await sleep(800);
 
         current.status = 'EXTRACTING';
         sessions.set(sessionId, current);
@@ -333,12 +366,13 @@ exports.getSessionStatus = async (req, res) => {
       status: 'success',
       data: {
         sessionId,
-        sessionStatus: session.status,
+        status: session.status,
         sessionExpiresInSec: Math.floor((session.expiresAt - now()) / 1000),
         lastUpload: session.lastUpload,
-        result: session.result,  // DONE 时有值
-        error: session.error,    // FAILED 时有值
-        fileUrl: session.s3Key ? await getS3Url(session.s3Key) : null,  // 添加文件 URL
+        extracted: session.result?.extracted || null,
+        result: session.result || null,
+        error: session.error,
+        fileUrl: session.s3Key ? await getS3Url(session.s3Key) : null,
       },
     });
   } catch (err) {

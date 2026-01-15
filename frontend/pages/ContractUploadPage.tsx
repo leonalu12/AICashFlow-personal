@@ -26,6 +26,8 @@ import {
 
 import { getAuthHeaders } from '../lib/auth';
 
+
+
 interface ContractUploadPageProps {
   onSave: (contract: Contract) => void;
   onCancel: () => void;
@@ -402,6 +404,44 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
   const isDark = theme === 'dark';
 
+  const STATUS_FLOW = [
+    {
+      key: "RECEIVING",
+      title: "Receiving image...",
+      done: "Image received successfully.",
+    },
+    {
+      key: "STORING",
+      title: "Storing image securely...",
+      done: "Image storage completed.",
+    },
+    {
+      key: "SUBMITTING",
+      title: "Submitting to the AI model...",
+      done: "AI analysis in progress.",
+    },
+    {
+      key: "EXTRACTING",
+      title: "Extracting key contract information...",
+      done: "Almost done.",
+    },
+    {
+      key: "DONE",
+      title: "Complete!",
+      done: "Please check the identification results.",
+    },
+  ] as const;
+
+  function getFlowIndex(status: string) {
+    const idx = STATUS_FLOW.findIndex(s => s.key === status);
+    return idx === -1 ? -1 : idx;
+  }
+
+  const flowIndex = getFlowIndex(mobileStatus);
+  const progress =
+    flowIndex <= 0 ? 0 : Math.round((flowIndex / (STATUS_FLOW.length - 1)) * 100);
+
+
   // --- REVIEW VIEW ---
   if (step === 'review' && extractedData) {
     return (
@@ -617,22 +657,20 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setCategory('fixed')}
-                      className={`cupToggleBtn ${
-                        category === 'fixed'
-                          ? (isDark ? 'cupToggleActiveFixedDark' : 'cupToggleActiveFixedLight')
-                          : ''
-                      }`}
+                      className={`cupToggleBtn ${category === 'fixed'
+                        ? (isDark ? 'cupToggleActiveFixedDark' : 'cupToggleActiveFixedLight')
+                        : ''
+                        }`}
                     >
                       Fixed
                     </button>
                     <button
                       type="button"
                       onClick={() => setCategory('variable')}
-                      className={`cupToggleBtn ${
-                        category === 'variable'
-                          ? (isDark ? 'cupToggleActiveVarDark' : 'cupToggleActiveVarLight')
-                          : ''
-                      }`}
+                      className={`cupToggleBtn ${category === 'variable'
+                        ? (isDark ? 'cupToggleActiveVarDark' : 'cupToggleActiveVarLight')
+                        : ''
+                        }`}
                     >
                       Variable
                     </button>
@@ -842,14 +880,80 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                   )}
                 </div>
 
-                <p className="cupQrStatus">Status: {mobileStatus}</p>
+                {/* <p className="cupQrStatus">Status: {mobileStatus}</p> */}
 
                 <div className="cupQrTitle">
                   <Smartphone size={20} />
                   Mobile Upload
                 </div>
 
-                <p className="cupQrDesc">Scan to upload via phone</p>
+                {/* <p className="cupQrDesc">Scan to upload via phone</p> */}
+                {/* <p className="cupQrStatus">Status: {mobileStatus}</p> */}
+
+                <div className="cupQrStatus">
+                  {mobileStatus === "WAITING" ? (
+                    <div style={{ fontSize: 12, opacity: 0.85 }}>
+                      Waiting for upload...
+                    </div>
+                  ) : mobileStatus === "FAILED" ? (
+                    <div style={{ fontSize: 12, color: "#ef4444" }}>
+                      Failed. Please try again.
+                    </div>
+                  ) : mobileStatus === "EXPIRED" ? (
+                    <div style={{ fontSize: 12, color: "#f59e0b" }}>
+                      Session expired. Refresh the QR code.
+                    </div>
+                  ) : (
+                    <>
+                      {/* Progress bar */}
+                      <div style={{ height: 6, background: "rgba(255,255,255,0.12)", borderRadius: 999, overflow: "hidden", marginBottom: 10 }}>
+                        <div
+                          style={{
+                            height: "100%",
+                            width: `${progress}%`,
+                            background: "var(--accent)",
+                            transition: "width 300ms ease",
+                          }}
+                        />
+                      </div>
+
+                      {/* Messages */}
+                      <div style={{ display: "grid", gap: 8, fontSize: 12, lineHeight: 1.35 }}>
+                        {STATUS_FLOW.map((s, idx) => {
+                          const isDone = flowIndex > idx;
+                          const isCurrent = flowIndex === idx;
+
+                          return (
+                            <div key={s.key} style={{ opacity: isDone ? 0.9 : isCurrent ? 1 : 0.55 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                {/* left dot */}
+                                <span
+                                  style={{
+                                    width: 8,
+                                    height: 8,
+                                    borderRadius: 999,
+                                    background: isDone ? "#22c55e" : isCurrent ? "var(--accent)" : "rgba(255,255,255,0.25)",
+                                    display: "inline-block",
+                                  }}
+                                />
+                                <span>{s.title}</span>
+                              </div>
+
+                              {(isDone || isCurrent) && (
+                                <div style={{ marginLeft: 16, opacity: 0.9 }}>
+                                  {isDone ? s.done : s.done}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+
+
               </div>
             </div>
           )}

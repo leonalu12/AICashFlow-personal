@@ -14,11 +14,14 @@ function apiUrl(path: string) {
 
 export type MobileSessionStatus =
   | "WAITING"
-  | "UPLOADED"
+  | "RECEIVING"
+  | "STORING"
+  | "SUBMITTING"
   | "EXTRACTING"
   | "DONE"
   | "FAILED"
-  | "EXPIRED";
+  | "EXPIRED"
+  | "UNKNOWN";
 
 export interface CreateSessionResp {
   sessionId: string;
@@ -84,7 +87,7 @@ export async function refreshMobileUploadToken(sessionId: string) {
   const res = await authedFetch(
     apiUrl(`/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/refresh-token`),
     {
-    method: "POST",
+      method: "POST",
     }
   );
   if (!res.ok) {
@@ -102,10 +105,12 @@ export async function refreshMobileUploadToken(sessionId: string) {
 }
 
 export async function getMobileUploadSessionStatus(sessionId: string) {
-  const res = await authedFetch(apiUrl(`/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/status`));
+  const res = await authedFetch(
+    apiUrl(`/api/mobile-upload/sessions/${encodeURIComponent(sessionId)}/status`)
+  );
   if (!res.ok) {
     const text = await res.text();
-    const err: any = new Error(text || 'Failed to get mobile upload session status');
+    const err: any = new Error(text || "Failed to get mobile upload session status");
     err.status = res.status;
     throw err;
   }
@@ -113,9 +118,14 @@ export async function getMobileUploadSessionStatus(sessionId: string) {
   const json = await res.json();
 
   return {
-    status: json?.data?.sessionStatus || "UNKNOWN",
-    extracted: json?.data?.result?.extracted,
-    fileUrl: json?.data?.fileUrl,  // 添加 fileUrl
+    // ✅ 改这里：读 data.status（你后端现在就是这么返回的）
+    status: (json?.data?.status || "UNKNOWN") as MobileSessionStatus,
+
+    // ✅ 直接读 extracted（你后端也返回了 extracted）
+    extracted: json?.data?.extracted ?? json?.data?.result?.extracted ?? null,
+
+    fileUrl: json?.data?.fileUrl || null,
+    error: json?.data?.error || null,
   };
 }
 
