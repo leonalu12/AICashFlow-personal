@@ -37,6 +37,37 @@ export interface Customer {
   trend?: 'improving' | 'worsening' | 'stable';
 }
 
+// Level 1: 基础统计单元
+export interface BaseMetric {
+  count: number;
+  amount: number; 
+}
+
+// Level 2: 逾期统计单元
+export interface OverdueMetric extends BaseMetric {
+  avgOverdueDays: number;
+  maxOverdueDays: number;
+}
+
+// Level 3: 单方向统计 (收款 或 付款)
+export interface DirectionStats {
+  total: BaseMetric;
+  onTime: BaseMetric;
+  overdue: OverdueMetric;
+  onTimeRate: number; // 0-1 (e.g. 0.95)
+}
+
+// Level 4: 客户完整画像
+export interface ClientBehaviorStats {
+  clientId: string;
+  clientName: string;
+  creditScore: number; // 0-100
+  lastTransactionDate: string;
+  
+  receivables: DirectionStats; // 收款 (Inbound)
+  payables: DirectionStats;    // 付款 (Outbound)
+}
+
 export enum PaymentStatus {
   PENDING = 'PENDING',
   PAID = 'PAID',
@@ -141,3 +172,4 @@ export interface ReminderLog {
 }
 
 export type Theme = 'light' | 'dark';
+

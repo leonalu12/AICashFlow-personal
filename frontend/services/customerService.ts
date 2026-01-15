@@ -58,3 +58,35 @@ export const createCustomer = async (customerData: CustomerCreateData): Promise<
     throw error;
   }
 };
+
+
+import { ClientBehaviorStats } from '../types'; 
+
+export interface CustomerCreateData {
+  customer_name: string;
+  identity_number: string;
+  contact_email: string;
+  contact_person?: string;
+  organization_id?: string;
+}
+
+export const getCustomerBehavior = async (clientId: string): Promise<ClientBehaviorStats> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/customers/${clientId}/behavior`, {
+      method: 'GET',
+      headers: await getAuthHeaders(),
+      credentials: 'include',
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+    }
+
+    const result: ClientBehaviorStats = await response.json();
+    return result;
+  } catch (error) {
+    console.error(`Error fetching behavior for customer ${clientId}:`, error);
+    throw error;
+  }
+};

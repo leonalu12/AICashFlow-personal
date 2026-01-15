@@ -40,7 +40,23 @@ const createCustomer = async (customer) => {
     }
 }
 
+const getCustomerBehavior = async (id, orgId) => {
+    const { data, error } = await supabase
+        .from('view_customer_behavior_stats')
+        .select('*')
+        .eq('customer_id', id)         
+        .eq('organization_id', orgId)  
+        .maybeSingle();
+
+    if (error) {
+        throw new Error(`Database error: ${error.message}`);
+    }
+
+    return data;
+};
+
 module.exports = {
     getCustomers,
-    createCustomer
-}
+    createCustomer,
+    getCustomerBehavior
+};

@@ -549,6 +549,7 @@ const App: React.FC = () => {
         {currentView === 'customers' && (
           <CustomerInsightsPage
             customers={customers}
+            isLoading={isLoadingCustomers}
             contracts={contracts}
             setContracts={setContracts}
             onNavigate={setCurrentView}

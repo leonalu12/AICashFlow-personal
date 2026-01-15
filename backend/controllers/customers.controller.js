@@ -1,4 +1,4 @@
-const { getCustomers, createCustomer } = require('../services/customers.services');
+const { getCustomers, createCustomer, getCustomerBehavior } = require('../services/customers.services');
 
 const getCustomersController = async (req, res) => {
     try {
@@ -18,7 +18,113 @@ const createCustomerController = async (req, res) => {
     }
 }
 
+
+const getCustomerBehaviorController = async (req, res) => {
+  const { id } = req.params;
+  const { orgId } = req.auth;
+
+  try {
+    const data = await getCustomerBehavior(id, orgId);
+        if (!data) {
+            return res.json(createEmptyStats(id));
+        }
+
+    // 计算信用分 (Trust Score)
+    // 逻辑：满分100。每发生一笔 Overdue 扣 5 分，每平均逾期 1 天扣 1 分。
+    let trustScore = 100;
+    const inTotal = Number(data.in_total_count || 0);
+    const inOverdueCount = Number(data.in_overdue_count || 0);
+    const inAvgDays = Number(data.in_avg_overdue_days || 0);
+
+    // 只有当有收款行为时才进行评分，否则默认为 100 (或 N/A)
+    if (inTotal > 0) {
+        trustScore -= (inOverdueCount * 5); // 频次惩罚
+        trustScore -= Math.floor(inAvgDays); // 程度惩罚
+    }
+    
+    // 限制分数区间 [0, 100]
+    trustScore = Math.max(0, Math.min(100, trustScore));
+
+    // 4. 格式化数据返回给前端
+    const responseData = {
+      clientId: data.customer_id,
+      clientName: data.customer_name,
+      creditScore: trustScore,
+      lastTransactionDate: data.last_transaction_date ? data.last_transaction_date.split('T')[0] : 'N/A',
+
+      // INCOMING (资金入账)
+      receivables: {
+        total: {
+          count: Number(data.in_total_count),
+          amount: Number(data.in_total_amount)
+        },
+        onTime: {
+          count: Number(data.in_ontime_count),
+          amount: Number(data.in_ontime_amount)
+        },
+        overdue: {
+          count: Number(data.in_overdue_count),
+          amount: Number(data.in_overdue_amount),
+          avgOverdueDays: Math.round(Number(data.in_avg_overdue_days)),
+          maxOverdueDays: Number(data.in_max_overdue_days)
+        },
+        // 准时率：OnTime / Total
+        onTimeRate: inTotal > 0 ? (Number(data.in_ontime_count) / inTotal) : 1.0
+      },
+
+      // OUTGOING (资金出账)
+      payables: {
+        total: {
+          count: Number(data.out_total_count),
+          amount: Number(data.out_total_amount)
+        },
+        onTime: {
+          count: Number(data.out_ontime_count),
+          amount: Number(data.out_ontime_amount)
+        },
+        overdue: {
+          count: Number(data.out_overdue_count),
+          amount: Number(data.out_overdue_amount),
+          avgOverdueDays: Math.round(Number(data.out_avg_overdue_days)),
+          maxOverdueDays: Number(data.out_max_overdue_days)
+        },
+        onTimeRate: Number(data.out_total_count) > 0 
+            ? (Number(data.out_ontime_count) / Number(data.out_total_count)) 
+            : 1.0
+      }
+    };
+
+    return res.json(responseData);
+
+  } catch (err) {
+    console.error('Unexpected error:', err);
+    return res.status(500).json({ message: 'Server Error' });
+  }
+};
+
+
+const createEmptyStats = (id) => ({
+  clientId: id,
+  clientName: '',
+  creditScore: 100, // 默认满分
+  lastTransactionDate: 'N/A',
+  receivables: {
+    total: { count: 0, amount: 0 },
+    onTime: { count: 0, amount: 0 },
+    overdue: { count: 0, amount: 0, avgOverdueDays: 0, maxOverdueDays: 0 },
+    onTimeRate: 1
+  },
+  payables: {
+    total: { count: 0, amount: 0 },
+    onTime: { count: 0, amount: 0 },
+    overdue: { count: 0, amount: 0, avgOverdueDays: 0, maxOverdueDays: 0 },
+    onTimeRate: 1
+  }
+});
+
+
 module.exports = {
     getCustomersController,
-    createCustomerController
+    createCustomerController,
+    getCustomerBehaviorController
 }

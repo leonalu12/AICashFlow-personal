@@ -1,17 +1,32 @@
 
 import React, { useState } from 'react';
-import { Search, Plus, Building, Mail, User, Hash } from 'lucide-react';
+import { Search, Plus, Building, Mail, User, Hash, Loader2 } from 'lucide-react';
 import { Customer, Contract, Theme } from '../types';
+import { BarChart2 } from 'lucide-react';
+import { CustomerBehaviorSidebar } from '../components/CustomerBehaviorSidebar';
 
 interface CustomerInsightsPageProps {
   customers: Customer[];
+  isLoadingCustomers?: boolean;
   contracts: Contract[];
   setContracts: React.Dispatch<React.SetStateAction<Contract[]>>;
   onNavigate: (view: string) => void;
   theme: Theme;
 }
 
-export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ customers, onNavigate, theme }) => {
+// 定义客户统计数据的类型 
+export interface ClientStats {
+  clientId: string;
+  clientName: string;
+  totalPayments: number;
+  onTimeCount: number;
+  overdueCount: number;
+  avgOverdueDays: number;
+  totalAmount: number;
+  creditScore: number; // 假设 0-100
+}
+
+export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ customers, isLoadingCustomers, onNavigate, theme }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
   // Theme Helpers
@@ -31,6 +46,8 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
       (c.contact_email || c.email || '').toLowerCase().includes(searchTerm.toLowerCase());
     return matchesSearch;
   });
+
+  const [analyzingCustomer, setAnalyzingCustomer] = useState<{id: string, name: string} | null>(null);
 
   return (
     <div className={`h-full ${bgMain} ${textPrimary} font-sans flex flex-col p-6 gap-6`}>
@@ -90,60 +107,104 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
                 <th className="px-4 py-3 text-xs">Registration ID</th>
                 <th className="px-4 py-3 text-xs">Contact Person</th>
                 <th className="px-4 py-3 text-xs">Email</th>
+                <th className="px-4 py-3 text-xs">Behavior Stats</th>
               </tr>
             </thead>
             <tbody className={`divide-y-2 ${isDark ? 'divide-[#333]' : 'divide-black'}`}>
-              {filteredCustomers.map((customer) => (
-                <tr
-                  key={customer.id}
-                  className={`group cursor-pointer transition-all ${isDark ? 'hover:bg-[#333]' : 'hover:bg-[#e5e5e5]'}`}
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-start gap-2">
-                      <div className={`mt-0.5 ${textSecondary}`}>
-                        <Building className="w-3.5 h-3.5" />
-                      </div>
-                      <div>
-                        <div className={`font-bold text-sm uppercase ${textPrimary}`}>{customer.customer_name || customer.company}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className={`inline-flex items-center font-mono font-bold text-xs px-1.5 py-0.5 border border-current ${isDark ? 'text-[#ccff00] border-[#ccff00]/30' : 'text-black border-black/20 bg-slate-100'}`}>
-                      <Hash className="w-3 h-3 mr-1 opacity-50" />
-                      {customer.identity_number || customer.taxId}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    {(customer.contact_person || customer.name) ? (
-                      <div className={`flex items-center font-bold uppercase text-xs ${textSecondary}`}>
-                        <User className="w-3 h-3 mr-1 opacity-70" />
-                        {customer.contact_person || customer.name}
-                      </div>
-                    ) : (
-                      <span className={`font-mono text-xs opacity-50 ${textSecondary}`}>N/A</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className={`flex items-center font-mono font-bold text-xs ${isDark ? 'text-[#ccff00]' : 'text-blue-600'}`}>
-                      <Mail className="w-3 h-3 mr-1" />
-                      {(customer.contact_email || customer.email || '').toUpperCase()}
-                    </div>
-                  </td>
-                </tr>
-              ))}
 
-              {filteredCustomers.length === 0 && (
+              {isLoadingCustomers ? (
                 <tr>
-                  <td colSpan={4} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
-                    No customers found matching search.
+                  <td colSpan={5} className="px-6 py-20 text-center">
+                    <div className="flex flex-col items-center justify-center gap-3 opacity-50">
+                      <Loader2 className={`w-8 h-8 animate-spin ${textPrimary}`} />
+                      <span className={`font-mono font-bold uppercase tracking-widest text-xs ${textSecondary}`}>
+                        Loading Customers...
+                      </span>
+                    </div>
                   </td>
                 </tr>
+              ) : (
+                <>
+                  {filteredCustomers.map((customer) => (
+                    <tr
+                      key={customer.id}
+                      className={`group cursor-pointer transition-all ${isDark ? 'hover:bg-[#333]' : 'hover:bg-[#e5e5e5]'}`}
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-start gap-2">
+                          {/* ... Identity Details ... */}
+                          <div className={`mt-0.5 ${textSecondary}`}>
+                            <Building className="w-3.5 h-3.5" />
+                          </div>
+                          <div>
+                            <div className={`font-bold text-sm uppercase ${textPrimary}`}>{customer.customer_name || customer.company}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className={`inline-flex items-center font-mono font-bold text-xs px-1.5 py-0.5 border border-current ${isDark ? 'text-[#ccff00] border-[#ccff00]/30' : 'text-black border-black/20 bg-slate-100'}`}>
+                          <Hash className="w-3 h-3 mr-1 opacity-50" />
+                          {customer.identity_number || customer.taxId}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                          {(customer.contact_person || customer.name) ? (
+                            <div className={`flex items-center font-bold uppercase text-xs ${textSecondary}`}>
+                              <User className="w-3 h-3 mr-1 opacity-70" />
+                              {customer.contact_person || customer.name}
+                            </div>
+                          ) : (
+                            <span className={`font-mono text-xs opacity-50 ${textSecondary}`}>N/A</span>
+                          )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className={`flex items-center font-mono font-bold text-xs ${isDark ? 'text-[#ccff00]' : 'text-blue-600'}`}>
+                          <Mail className="w-3 h-3 mr-1" />
+                          {(customer.contact_email || customer.email || '').toUpperCase()}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setAnalyzingCustomer({ 
+                                id: customer.id, 
+                                name: customer.customer_name || customer.company 
+                              });
+                            }}
+                            className={`
+                              p-2 border-2 ${borderMain} 
+                              hover:bg-[#ccff00] hover:text-black hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]
+                              transition-all active:translate-y-0.5
+                            `}
+                            title="View Behavior Analysis"
+                          >
+                            <BarChart2 className="w-4 h-4" />
+                          </button>
+                      </td>
+                    </tr>
+                  ))}
+
+                  {filteredCustomers.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
+                        No customers found matching search.
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>
         </div>
       </div>
+      <CustomerBehaviorSidebar
+          isOpen={!!analyzingCustomer}
+          onClose={() => setAnalyzingCustomer(null)}
+          clientId={analyzingCustomer?.id || null}
+          clientName={analyzingCustomer?.name || ''}
+          theme={theme}
+      />
     </div>
   );
 };
