@@ -18,6 +18,7 @@ const {
   getOriginalContractDownloadUrl,
   uploadPaymentInvoice,
   getPaymentInvoicePreviewUrl,
+  deletePaymentTerm,
 } = require('../controllers/contract.controller');
 
 // 如果需要登录校验，可以参考 transaction.routes.js 把中间件加上
@@ -47,6 +48,9 @@ router.post('/:id/payment-terms', createPaymentTerm);
 // 编辑某条 Payment Term
 // PUT /api/contract/:id/payment-terms/:termId
 router.put('/:id/payment-terms/:termId', updatePaymentTerm);
+
+// ✅ 删除某条 Payment Term
+router.delete('/:id/payment-terms/:termId', deletePaymentTerm);
 
 // Daily Status Recalculation - for cron job or manual trigger
 // POST /api/contract/recalculate-statuses

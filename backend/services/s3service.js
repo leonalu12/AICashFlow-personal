@@ -1,5 +1,5 @@
 // backend/services/s3service.js
-const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 const s3 = new S3Client({ region: process.env.AWS_REGION });
@@ -105,6 +105,19 @@ const getSignedDownloadUrl = async (s3Key, filename = 'Original_Contract.pdf', e
   return getSignedUrl(s3, cmd, { expiresIn: expiresInSeconds });
 };
 
+async function deleteObjectFromS3(s3Key) {
+  if (!process.env.S3_BUCKET_NAME) throw new Error('Missing env: S3_BUCKET_NAME');
+  if (!s3Key) return;
+
+  const client = getS3Client();
+  await client.send(
+    new DeleteObjectCommand({
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: s3Key,
+    })
+  );
+}
+
 module.exports = {
   getS3Client,
   buildS3Key,
@@ -112,4 +125,5 @@ module.exports = {
   getS3Url,
   getSignedPreviewUrl,
   getSignedDownloadUrl,
+  deleteObjectFromS3,
 };

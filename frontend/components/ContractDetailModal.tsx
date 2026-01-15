@@ -420,17 +420,39 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     }
   };
 
+  // ContractDetailModal.tsx
+  const handleDeletePayment = async (index: number) => {
+    const base = dbPayments ?? contract.payments ?? [];
+    const term = base[index];
 
-  // ⚠️ 删除现在还是只改前端，不改数据库（后端目前没写 delete API）
-  const handleDeletePayment = (index: number) => {
-    if (confirm('Are you sure you want to delete this payment?')) {
-      const base = dbPayments ?? contract.payments ?? [];
+    if (!term) return;
+
+    if (!confirm('Are you sure you want to delete this payment?')) return;
+
+    // ✅ 如果这条还没入库（没有 id），只删前端
+    if (!term.id) {
       const updatedPayments = base.filter((_, i) => i !== index);
       setDbPayments(updatedPayments);
       onUpdate({ ...contract, payments: updatedPayments });
+      return;
     }
-  };
 
+    const res = await fetch(
+      `/api/contract/${contract.id}/payment-terms/${term.id}`,
+      { method: 'DELETE', headers: await getAuthHeaders() }
+    );
+
+    if (!res.ok) {
+      const msg = await res.text();
+      console.error('❌ Failed to delete payment term:', msg);
+      alert('Failed to delete payment');
+      return;
+    }
+
+    const updatedPayments = base.filter((_, i) => i !== index);
+    setDbPayments(updatedPayments);
+    onUpdate({ ...contract, payments: updatedPayments });
+  };
 
   const handleInvoiceUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,

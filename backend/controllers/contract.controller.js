@@ -33,7 +33,7 @@ function mapContractRow(row) {
 
 // 1. 引入 supabase
 const { supabase } = require('../config/supabase');
-const { uploadBufferToS3, getSignedPreviewUrl, getSignedDownloadUrl } = require('../services/s3service');
+const { uploadBufferToS3, getSignedPreviewUrl, getSignedDownloadUrl, deleteObjectFromS3 } = require('../services/s3service');
 
 const VALID_DIRECTIONS = ['RECEIVABLE', 'PAYABLE'];
 const VALID_CASHFLOW_TYPES = ['FIXED', 'VARIABLE'];
@@ -840,6 +840,57 @@ const updatePaymentTerm = async (req, res) => {
   }
 };
 
+// ✅ DELETE /api/contract/:id/payment-terms/:termId
+const deletePaymentTerm = async (req, res) => {
+  const { id: contractId, termId } = req.params;
+
+  try {
+    const { orgId } = req.auth;
+
+    // 1) 找到 term，确认归属，并拿 invoice_url（里面存的是 s3_key）
+    const { data: term, error: termError } = await supabase
+      .from('payment_terms')
+      .select('id, invoice_url')
+      .eq('id', termId)
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId)
+      .single();
+
+    if (termError || !term) {
+      return res.status(404).json({ message: 'Payment term not found for this contract' });
+    }
+
+    // 2) 先删 S3 invoice（如果有）
+    if (term.invoice_url) {
+      try {
+        await deleteObjectFromS3(term.invoice_url);
+      } catch (e) {
+        // 这里我建议：不要因为 S3 删除失败就阻塞 DB 删除（否则用户永远删不掉）
+        console.warn('[deletePaymentTerm] failed to delete invoice from S3:', e?.message || e);
+      }
+    }
+
+    // 3) 删 DB 行
+    const { error: delErr } = await supabase
+      .from('payment_terms')
+      .delete()
+      .eq('id', termId)
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId);
+
+    if (delErr) {
+      return res.status(500).json({ message: 'Failed to delete payment term' });
+    }
+
+    // 4) 更新合同状态（因为 payment 少了，是否 abnormal 可能变化）
+    await updateContractStatus(contractId, orgId);
+
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('[deletePaymentTerm] error:', err);
+    return res.status(500).json({ message: 'Failed to delete payment term' });
+  }
+};
 
 // ✅ Daily Status Recalculation - Call this from a cron job/scheduled task
 const recalculateAllStatuses = async (req, res) => {
@@ -1073,4 +1124,5 @@ module.exports = {
   getOriginalContractDownloadUrl,
   uploadPaymentInvoice,
   getPaymentInvoicePreviewUrl,
+  deletePaymentTerm,
 };
