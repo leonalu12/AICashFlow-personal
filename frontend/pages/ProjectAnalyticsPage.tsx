@@ -203,7 +203,7 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
                 const paidPercent = totalPayable > 0 ? Math.min((paidAmount / totalPayable) * 100, 100) : 0;
 
                 return (
-                  <tr key={project.id} className={`group transition-colors ${isDark ? 'hover:bg-[#222]' : 'hover:bg-yellow-50'}`}>
+                  <tr key={project.id} className={`group cursor-pointer transition-all ${isDark ? 'hover:bg-[#333]' : 'hover:bg-[#e5e5e5]'}`}>
                     <td className="px-4 py-3">
                       <span className={`text-sm font-bold uppercase ${textPrimary}`}>
                         {project.name}

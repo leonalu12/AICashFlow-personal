@@ -96,7 +96,7 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
               {filteredCustomers.map((customer) => (
                 <tr
                   key={customer.id}
-                  className={`group transition-colors ${isDark ? 'hover:bg-[#222]' : 'hover:bg-yellow-50'}`}
+                  className={`group cursor-pointer transition-all ${isDark ? 'hover:bg-[#333]' : 'hover:bg-[#e5e5e5]'}`}
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-start gap-2">
