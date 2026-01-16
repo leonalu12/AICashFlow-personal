@@ -1,21 +1,21 @@
-const { getCustomers, createCustomer, getCustomerBehavior } = require('../services/customers.services');
+const { getCustomers, getCustomersByOrgId, createCustomer, getCustomerBehavior } = require('../services/customers.services');
 
 const getCustomersController = async (req, res) => {
-    try {
-        const customers = await getCustomers();
-        res.status(200).json(customers);
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
+  try {
+    const customers = await getCustomers();
+    res.status(200).json(customers);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 }
 
 const createCustomerController = async (req, res) => {
-    try {
-        const customer = await createCustomer(req.body);
-        res.status(201).json(customer);
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
+  try {
+    const customer = await createCustomer(req.body);
+    res.status(201).json(customer);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 }
 
 
@@ -25,9 +25,9 @@ const getCustomerBehaviorController = async (req, res) => {
 
   try {
     const data = await getCustomerBehavior(id, orgId);
-        if (!data) {
-            return res.json(createEmptyStats(id));
-        }
+    if (!data) {
+      return res.json(createEmptyStats(id));
+    }
 
     // 计算信用分 (Trust Score)
     // 逻辑：满分100。每发生一笔 Overdue 扣 5 分，每平均逾期 1 天扣 1 分。
@@ -38,10 +38,10 @@ const getCustomerBehaviorController = async (req, res) => {
 
     // 只有当有收款行为时才进行评分，否则默认为 100 (或 N/A)
     if (inTotal > 0) {
-        trustScore -= (inOverdueCount * 5); // 频次惩罚
-        trustScore -= Math.floor(inAvgDays); // 程度惩罚
+      trustScore -= (inOverdueCount * 5); // 频次惩罚
+      trustScore -= Math.floor(inAvgDays); // 程度惩罚
     }
-    
+
     // 限制分数区间 [0, 100]
     trustScore = Math.max(0, Math.min(100, trustScore));
 
@@ -88,9 +88,9 @@ const getCustomerBehaviorController = async (req, res) => {
           avgOverdueDays: Math.round(Number(data.out_avg_overdue_days)),
           maxOverdueDays: Number(data.out_max_overdue_days)
         },
-        onTimeRate: Number(data.out_total_count) > 0 
-            ? (Number(data.out_ontime_count) / Number(data.out_total_count)) 
-            : 1.0
+        onTimeRate: Number(data.out_total_count) > 0
+          ? (Number(data.out_ontime_count) / Number(data.out_total_count))
+          : 1.0
       }
     };
 
@@ -122,9 +122,64 @@ const createEmptyStats = (id) => ({
   }
 });
 
+// ---------- Customer Name Matching (for AI extraction) ----------
+
+function normName(s) {
+  return String(s || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[.,]/g, '')
+    .replace(/\b(ltd|limited|co|company|pty)\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const matchCustomerController = async (req, res) => {
+  try {
+    const extractedName = req.body?.extractedName;
+
+    if (!extractedName || !String(extractedName).trim()) {
+      return res.status(400).json({
+        matched: false,
+        suggested_name: null,
+        reason: 'missing extractedName',
+      });
+    }
+
+    const { orgId } = req.auth;
+    const customers = await getCustomersByOrgId(orgId);
+
+    const target = normName(extractedName);
+
+    const hit = customers.find(c => normName(c.customer_name) === target);
+
+    if (hit) {
+      return res.json({
+        matched: true,
+        customer: { id: hit.id, customer_name: hit.customer_name },
+        confidence: 1.0,
+      });
+    }
+
+    return res.json({
+      matched: false,
+      suggested_name: extractedName.trim(),
+    });
+
+  } catch (error) {
+    console.error('[matchCustomerController]', error);
+    return res.status(500).json({
+      matched: false,
+      error: 'Server error',
+    });
+  }
+};
+
+
 
 module.exports = {
-    getCustomersController,
-    createCustomerController,
-    getCustomerBehaviorController
-}
+  getCustomersController,
+  createCustomerController,
+  getCustomerBehaviorController,
+  matchCustomerController // ✅ 新增
+};

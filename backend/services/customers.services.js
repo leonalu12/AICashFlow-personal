@@ -5,13 +5,32 @@ const getCustomers = async () => {
         const { data, error } = await supabase
             .from('customers')
             .select('*');
+
         if (error) throw error;
         return data;
     } catch (error) {
         console.error('Error fetching customer list:', error);
         throw error;
     }
-}
+};
+
+// ✅ 新增：按 orgId 过滤 customers
+const getCustomersByOrgId = async (orgId) => {
+    try {
+        if (!orgId) throw new Error('Missing orgId');
+
+        const { data, error } = await supabase
+            .from('customers')
+            .select('*')
+            .eq('organization_id', orgId); // ⚠️ 如果你表里叫 org_id，就改成 'org_id'
+
+        if (error) throw error;
+        return data || [];
+    } catch (error) {
+        console.error('Error fetching customer list by org:', error);
+        throw error;
+    }
+};
 
 const createCustomer = async (customer) => {
     try {
@@ -38,14 +57,14 @@ const createCustomer = async (customer) => {
         console.error('Error adding customer:', error);
         throw error;
     }
-}
+};
 
 const getCustomerBehavior = async (id, orgId) => {
     const { data, error } = await supabase
         .from('view_customer_behavior_stats')
         .select('*')
-        .eq('customer_id', id)         
-        .eq('organization_id', orgId)  
+        .eq('customer_id', id)
+        .eq('organization_id', orgId)
         .maybeSingle();
 
     if (error) {
@@ -57,6 +76,7 @@ const getCustomerBehavior = async (id, orgId) => {
 
 module.exports = {
     getCustomers,
+    getCustomersByOrgId, // ✅ 记得导出
     createCustomer,
     getCustomerBehavior
 };

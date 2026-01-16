@@ -194,6 +194,31 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     };
   }, [mobileSessionId, mobileHandledDone]);
 
+  async function matchCustomer(extractedName: string) {
+    const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3001";
+
+    const resp = await fetch(`${API_BASE}/api/customers/match`, {
+      method: "POST",
+      headers: await getAuthHeaders(),
+      body: JSON.stringify({ extractedName }),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`Customer match failed: ${resp.status} ${errText}`);
+    }
+
+    return resp.json() as Promise<{
+      matched: boolean;
+      customer?: { id: string; customer_name: string };
+      confidence?: number;
+      suggested_name?: string;
+      reason?: string;
+    }>;
+  }
+
+
+
   const processFile = async (uploadedFile: File) => {
     setFile(uploadedFile);
     const url = URL.createObjectURL(uploadedFile);
@@ -251,6 +276,26 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
           payment_policy_name: p.payment_policy_name || null,
         })),
       };
+
+      const extractedClientName =
+        extracted?.customer_name || extracted?.organization_name || "";
+
+      if (extractedClientName) {
+        try {
+          const r = await matchCustomer(extractedClientName);
+          if (r.matched && r.customer) {
+            mapped.clientName = r.customer.customer_name;
+            mapped.customerId = r.customer.id as any;
+          } else {
+            alert(`Customer not found: "${extractedClientName}". Please create a new customer.`);
+          }
+        } catch (e: any) {
+          console.warn("match customer error:", e?.message || e);
+          // 不阻断保存流程也行：你也可以选择 alert
+        }
+      }
+
+
 
       setExtractedData(mapped);
 
