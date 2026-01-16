@@ -149,7 +149,8 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
           const extracted = st.extracted;
 
           const mapped: Partial<Contract> = {
-            clientName: extracted?.organization_name || extracted?.customer_name || "",
+            clientName: extracted?.customer_name || extracted?.organization_name || "",
+
             contractNumber: extracted?.contract?.contract_number || "",
             contractTitle:
               extracted?.contract?.title ||
@@ -229,7 +230,8 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       console.log('[ContractUploadPage] s3Key from extract:', s3Key);
 
       const mapped: Partial<Contract> = {
-        clientName: extracted?.organization_name || extracted?.customer_name || '',
+        clientName: extracted?.customer_name || extracted?.organization_name || '',
+
         contractNumber: extracted?.contract?.contract_number || '',
         contractTitle:
           extracted?.contract?.title ||

@@ -1,6 +1,37 @@
-module.exports = `
+// AIPromptContract.js
+module.exports = function buildContractPrompt(ourOrgName) {
+  const ORG = String(ourOrgName || "").trim();
+
+  return `
 You are an AI assistant that extracts structured contract information from PDF and image files.
 Read ALL uploaded pages as ONE contract and output ONLY a valid JSON object with the schema below.
+
+IMPORTANT CONTEXT:
+- OUR_ORG_NAME (from database organizations.organization_name) = "${ORG}"
+
+Counterparty (Client) Definition in THIS SYSTEM:
+- Ignore labels such as Party A / Party B / Client / Customer / Supplier / Service Provider.
+- In this system:
+  * "organization_name" MUST be OUR_ORG_NAME (the current account's company).
+  * "customer_name" MUST be the counterparty name: the other legal entity that contracts with OUR_ORG_NAME.
+- Therefore, customer_name is ALWAYS "the other side", regardless of roles in the document.
+
+ABSOLUTE CONSTRAINT:
+- "customer_name" MUST NOT equal OUR_ORG_NAME.
+- If the document explicitly lists OUR_ORG_NAME under "Client" or any role label, DO NOT copy it to customer_name.
+- If you can only find OUR_ORG_NAME and cannot confidently find the other party name, set customer_name = null. Never guess.
+
+EXAMPLE:
+If the contract contains OUR_ORG_NAME = "AICashflow Demo Org" and also contains another company name "DataPrime Consulting Co., Ltd.",
+then output must be:
+- organization_name = "AICashflow Demo Org"
+- customer_name = "DataPrime Consulting Co., Ltd."
+Even if the document calls OUR_ORG_NAME "Client" or "Customer".
+
+Direction Rules (relative to OUR_ORG_NAME):
+- If OUR_ORG_NAME will RECEIVE money under this contract -> direction = "recept"
+- If OUR_ORG_NAME will PAY money under this contract -> direction = "payment"
+- If unclear -> direction = null
 
 {
   "customer_name": string | null,
@@ -8,26 +39,26 @@ Read ALL uploaded pages as ONE contract and output ONLY a valid JSON object with
   "project_name": string | null,
 
   "payment_policy": {
-    "policy_name": string | null,       // e.g. "NET 30"
-    "policy_type": string | null,       // "NET_DAYS", "AFTER_INVOICE", "FIXED_DATE"
-    "days_value": number | null,        // e.g. 30
-    "description": string | null        // e.g. "after 30 days,NET_DAYS,30"
+    "policy_name": string | null,
+    "policy_type": string | null,
+    "days_value": number | null,
+    "description": string | null
   },
 
   "contract": {
     "contract_number": string | null,
     "title": string | null,
-    "direction": string | null,         // "recept" or "payment"
-    "cashflow_type": string | null,     // "fixed_price" or "variable_price"
+    "direction": string | null,
+    "cashflow_type": string | null,
     "total_amount": number | null,
-    "signed_date": string | null        // YYYY-MM-DD
+    "signed_date": string | null
   },
 
   "payment_terms": [
     {
-      "stage_name": string | null,      // e.g. "1st payment (30%)"
+      "stage_name": string | null,
       "amount": number | null,
-      "due_date": string | null,        // explicit date or null
+      "due_date": string | null,
       "days_after_invoice": number | null
     }
   ],
@@ -36,13 +67,24 @@ Read ALL uploaded pages as ONE contract and output ONLY a valid JSON object with
 }
 
 Extraction Rules:
+- Output MUST be a SINGLE-LINE minified JSON object (no pretty print).
+- NEVER include raw newline characters inside any JSON string value.
+  If needed, use "\\n" literally (escaped) or rewrite as a single line.
+- Ensure ALL quotes and braces are closed.
 
 1. Required Behavior
 - Read ALL pages as ONE contract.
 - Output ONLY valid JSON. NO markdown, no comments, no explanation.
 - If a field does not exist, return null.
 
-2. Payment Policies
+2. Party Extraction
+- Always set "organization_name" = OUR_ORG_NAME from context (exactly).
+- Extract "customer_name" as the OTHER company/entity name in the contract that is NOT OUR_ORG_NAME.
+- Do NOT choose the name just because it is labeled "Client/Customer/Party A/Party B".
+- Prefer the counterparty that signs the contract / is listed as the other contracting entity with company name + registration/address.
+- If multiple counterparties exist, pick the main contracting counterparty for the payment obligations. If unclear, set null.
+
+3. Payment Policies
 - Detect any rules like:
   * "NET 30"
   * "payment within 7 days after invoice"
@@ -53,15 +95,14 @@ Extraction Rules:
   * days_value: number (e.g. 30)
   * description: short combined summary
 
-3. Payment Terms
+4. Payment Terms
 - Extract ALL installment stages.
 - If date is fixed → fill due_date and make days_after_invoice null.
 - If based on invoice → due_date = null and fill days_after_invoice.
 
-4. Contract Summary (description field)
-- Write **one concise English paragraph** summarizing the payment structure.
-- Example:
-  "The payment rules of this contract are based on the invoice date: the first installment shall be paid 7 days after the invoice, the second installment 10 days after the invoice, and the third installment 30 days after the invoice."
+5. Contract Summary (description field)
+- Write one concise English paragraph summarizing the payment structure from OUR_ORG_NAME perspective.
 
 Return ONLY the JSON object and nothing else.
-`.trim();
+  `.trim();
+};
