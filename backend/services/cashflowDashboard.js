@@ -2,8 +2,11 @@ const { supabase } = require("../config/supabase");
 const dayjs = require('dayjs');
 const isoWeek = require('dayjs/plugin/isoWeek');
 const quarterOfYear = require('dayjs/plugin/quarterOfYear'); 
+const advancedFormat = require('dayjs/plugin/advancedFormat');
+//注册插件
 dayjs.extend(isoWeek);
 dayjs.extend(quarterOfYear);
+dayjs.extend(advancedFormat);
 
 /**
  * 计算增长率 (Current - Previous) / |Previous| * 100
@@ -48,18 +51,19 @@ async function getCashflowStats({ org_id, timeframe }) {
     unit = 'day';
     labelFormat = 'D';
   } else if (timeframe === 'quarter') {
-    // 本季度
-    chartStart = now.startOf('quarter');
-    chartEnd = now.endOf('quarter');
+    // 范围是整年
+    chartStart = now.startOf('year'); 
+    chartEnd = now.endOf('year');
     // 上季度
-    prevStart = chartStart.subtract(1, 'quarter');
-    prevEnd = chartEnd.subtract(1, 'quarter');
+    const lastQuarter = now.subtract(1, 'quarter');
+    prevStart = lastQuarter.startOf('quarter');
+    prevEnd = lastQuarter.endOf('quarter');
 
-    // 季度视图通常按“月”展示柱状图
-    sqlPeriodType = 'month';
+    // 季度视图通常按季度展示
+    sqlPeriodType = 'quarter';
     dateFormat = 'YYYY-MM';
-    unit = 'month';
-    labelFormat = 'MMM';
+    unit = 'quarter';
+    labelFormat = '[Q]Q';
   } else if (timeframe === 'year') {
     // 本年
     chartStart = now.startOf('year');
@@ -126,8 +130,17 @@ async function getCashflowStats({ org_id, timeframe }) {
     const valNet = match ? Number(match.net_flow) : 0;
 
     // 累加本期总数
-    totalInflow += valInflow;
-    totalOutflow += valOutflow;
+    // 如果是 Quarter 视图，我们只想显示“本季度”的总数，而不是图表上所有季度的总和
+    if (timeframe === 'quarter') {
+      if (current.isSame(now, 'quarter')) { // 只有当循环到“本季度”时，才累加到左侧面板
+        totalInflow += valInflow;
+        totalOutflow += valOutflow;
+      }
+    } else {
+      // 其他视图（Week/Month/Year）保持原逻辑，累加图表上的所有点
+      totalInflow += valInflow;
+      totalOutflow += valOutflow;
+    }
 
     // --- 图表连线逻辑  ---
     let netActual = null;

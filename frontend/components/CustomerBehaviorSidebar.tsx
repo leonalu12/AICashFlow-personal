@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ArrowDownLeft, ArrowUpRight, Clock, AlertTriangle, CheckCircle, TrendingUp, Calendar, RefreshCw } from 'lucide-react';
+import { X, ArrowDownLeft, ArrowUpRight, Clock, AlertTriangle, CheckCircle, TrendingUp, Calendar, RefreshCw, DollarSign } from 'lucide-react';
 import { Theme } from '../types'; 
 import { ClientBehaviorStats, DirectionStats } from '../types'; 
 import { getCustomerBehavior } from '../services/customerService';
@@ -147,7 +147,7 @@ export const CustomerBehaviorSidebar: React.FC<CustomerBehaviorSidebarProps> = (
     new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD' }).format(amount);
 
   const StatCard = ({ label, value, subValue, icon: Icon, colorClass }: any) => (
-    <div className={`p-4 border-2 ${borderMain} ${isDark ? 'bg-[#1a1a1a]' : 'bg-gray-50'} relative group hover:-translate-y-1 transition-transform`}>
+    <div className={`p-4 border-2 ${borderMain} ${isDark ? 'bg-[#1a1a1a]' : 'bg-gray-50'} relative group `}>
       <div className="flex justify-between items-start mb-2">
         <span className={`font-mono text-[10px] font-bold uppercase tracking-wider ${textSecondary}`}>{label}</span>
         <Icon className={`w-4 h-4 ${colorClass}`} />
@@ -309,7 +309,7 @@ export const CustomerBehaviorSidebar: React.FC<CustomerBehaviorSidebarProps> = (
                         label="Total Volume" 
                         value={fmtMoney(currentStats.total.amount)} 
                         subValue={`${currentStats.total.count} transactions`}
-                        icon={TrendingUp}
+                        icon={DollarSign}
                         colorClass="text-blue-500"
                       />
                       <StatCard 
