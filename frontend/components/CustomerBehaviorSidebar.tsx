@@ -272,7 +272,7 @@ export const CustomerBehaviorSidebar: React.FC<CustomerBehaviorSidebarProps> = (
                       INCOMING
                     </div>
                     <span className={`font-mono text-[10px] font-bold uppercase z-10 ${activeTab === 'receivables' ? 'opacity-100' : 'opacity-60'}`}>
-                      // Customer Pays Us
+                      - Customer Pays Us
                     </span>
                   </button>
 
@@ -291,7 +291,7 @@ export const CustomerBehaviorSidebar: React.FC<CustomerBehaviorSidebarProps> = (
                        <ArrowUpRight className={`w-4 h-4 ${activeTab === 'payables' ? 'text-[#ccff00]' : ''}`} />
                      </div>
                      <span className={`font-mono text-[10px] font-bold uppercase z-10 ${activeTab === 'payables' ? 'opacity-100' : 'opacity-60'}`}>
-                      // We Pay Customer
+                      - We Pay Customer
                     </span>
                   </button>
                 </div>

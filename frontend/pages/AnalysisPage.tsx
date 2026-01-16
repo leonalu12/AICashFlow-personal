@@ -4,6 +4,8 @@ import {
 } from 'recharts';
 import { Sparkles, TrendingUp, BarChart3, Activity, Maximize2 } from 'lucide-react';
 import dayjs from 'dayjs';
+import advancedFormat from 'dayjs/plugin/advancedFormat'; 
+dayjs.extend(advancedFormat); 
 import { HomeChatWidget } from '../components/HomeChatWidget';
 import { ActionPlanCarousel } from '../components/ActionPlanCarousel';
 import { FinancialCardTooltip } from '../components/FinancialCardTooltip';
@@ -12,6 +14,7 @@ import { FinancialCardDetail } from '../components/FinancialCardDetail';
 import { parseActionPlan } from '../utils/parseActionPlan';
 import { parseInflowBreakdown, parseOutflowBreakdown, parseNetFlowBreakdown } from '../utils/parseInsightBreakdown';
 import { Theme } from '../types';
+
 
 import {
   getCashflowStats,
@@ -645,7 +648,12 @@ const chartData = useMemo(() => {
 
                         const dateObj = dayjs(dataItem.payload.date);
                         
-                        const dateFormat = timeframe === 'year' ? 'MMM YYYY' : 'DD/MM/YYYY'; 
+                        let dateFormat = 'DD/MM/YYYY'; // 默认：周/月视图
+                        if (timeframe === 'year') {
+                          dateFormat = 'MMM YYYY';    // 年视图：Jan 2026
+                        } else if (timeframe === 'quarter') {
+                          dateFormat = '[Q]Q YYYY';   // 季度视图：Q1 2026
+                        }
                         const formattedDate = dateObj.format(dateFormat);
 
                         return (
