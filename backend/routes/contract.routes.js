@@ -19,6 +19,7 @@ const {
   uploadPaymentInvoice,
   getPaymentInvoicePreviewUrl,
   deletePaymentTerm,
+  deleteContract,
 } = require('../controllers/contract.controller');
 
 // 如果需要登录校验，可以参考 transaction.routes.js 把中间件加上
@@ -40,6 +41,9 @@ router.post('/', createContract);
 
 // PUT /api/contract/:id
 router.put('/:id', updateContract);
+
+// ✅ 删除合同（DB + S3 + 相关 payment）
+router.delete('/:id', deleteContract);
 
 // 为合同新增一条 Payment Term
 // POST /api/contract/:id/payment-terms

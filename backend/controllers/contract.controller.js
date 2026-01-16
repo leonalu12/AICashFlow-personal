@@ -513,6 +513,83 @@ const updateContract = async (req, res) => {
   }
 };
 
+// ✅ DELETE /api/contract/:id  删除合同（DB + S3 原合同 + S3 invoices + 相关 payment_terms）
+const deleteContract = async (req, res) => {
+  const { id: contractId } = req.params;
+
+  try {
+    const { orgId } = req.auth;
+
+    // 1) 先查合同（确认归属 + 拿原合同 s3_key）
+    const { data: contract, error: contractErr } = await supabase
+      .from('contracts')
+      .select('id, s3_key')
+      .eq('id', contractId)
+      .eq('organization_id', orgId)
+      .single();
+
+    if (contractErr || !contract) {
+      return res.status(404).json({ message: 'Contract not found' });
+    }
+
+    // 2) 查出该合同所有 payment_terms 的 invoice_url（里面存 s3_key）
+    const { data: terms, error: termsErr } = await supabase
+      .from('payment_terms')
+      .select('id, invoice_url')
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId);
+
+    if (termsErr) {
+      return res.status(500).json({ message: 'Failed to load related payment terms' });
+    }
+
+    // 3) 先删 S3：所有 invoices（尽力删，失败不阻塞）
+    for (const t of terms || []) {
+      if (!t?.invoice_url) continue;
+      try {
+        await deleteObjectFromS3(t.invoice_url);
+      } catch (e) {
+        console.warn('[deleteContract] failed to delete invoice from S3:', e?.message || e);
+      }
+    }
+
+    // 4) 再删 S3：原合同文件（尽力删，失败不阻塞）
+    if (contract.s3_key) {
+      try {
+        await deleteObjectFromS3(contract.s3_key);
+      } catch (e) {
+        console.warn('[deleteContract] failed to delete original contract from S3:', e?.message || e);
+      }
+    }
+
+    // 5) 删 DB：先删 payment_terms，再删 contracts（避免外键约束问题）
+    const { error: delTermsErr } = await supabase
+      .from('payment_terms')
+      .delete()
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId);
+
+    if (delTermsErr) {
+      return res.status(500).json({ message: 'Failed to delete related payment terms' });
+    }
+
+    const { error: delContractErr } = await supabase
+      .from('contracts')
+      .delete()
+      .eq('id', contractId)
+      .eq('organization_id', orgId);
+
+    if (delContractErr) {
+      return res.status(500).json({ message: 'Failed to delete contract' });
+    }
+
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('[deleteContract] error:', err);
+    return res.status(500).json({ message: 'Failed to delete contract' });
+  }
+};
+
 // ✅ POST /api/contract/:id/payment-terms → 为某合同新增一条付款条款
 const createPaymentTerm = async (req, res) => {
   const { id: contractId } = req.params;
@@ -1125,4 +1202,5 @@ module.exports = {
   uploadPaymentInvoice,
   getPaymentInvoicePreviewUrl,
   deletePaymentTerm,
+  deleteContract,
 };

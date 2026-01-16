@@ -123,13 +123,22 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     { id: '6', name: 'Next Month 20th', policy_type: 'FIXED_DATE', days_value: 20 }
   ];
 
-  const handleDelete = () => {
-    if (confirm('Are you sure you want to delete this contract? This action cannot be undone.')) {
-      if (onDelete) {
-        onDelete(contract.id);
-      }
-      onClose();
-    }
+  const handleDelete = async () => {
+    if (!onDelete) return;
+
+    const ok = confirm(
+      'Are you sure you want to delete this contract?\n\n' +
+      'This will permanently delete:\n' +
+      '• the contract record\n' +
+      '• all related payments\n' +
+      '• all uploaded files\n\n' +
+      'This action cannot be undone.'
+    );
+
+    if (!ok) return;
+
+    await onDelete(contract.id);
+    onClose();
   };
 
   const handleEdit = () => {

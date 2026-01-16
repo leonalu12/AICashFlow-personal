@@ -5,6 +5,8 @@ import { Contract, ContractStatus, Theme } from '../types';
 import { ContractDetailModal } from '../components/ContractDetailModal';
 import { CircularProgress } from '../components/CircularProgress';
 
+import { getAuthHeaders } from '../lib/auth';
+
 interface ContractListPageProps {
     contracts: Contract[];
     setContracts: React.Dispatch<React.SetStateAction<Contract[]>>;
@@ -72,10 +74,28 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
         setSelectedContract(updated);
     };
 
-    const handleDeleteContract = (id: string) => {
-        setContracts(prev => prev.filter(c => c.id !== id));
-        setSelectedContract(null);
-    };
+    const handleDeleteContract = async (id: string) => {
+        try {
+            const res = await fetch(`/api/contract/${id}`, {
+            method: 'DELETE',
+            headers: await getAuthHeaders(),
+            });
+
+            if (!res.ok) {
+            const msg = await res.text();
+            console.error('❌ Failed to delete contract:', msg);
+            alert('Failed to delete contract');
+            return;
+            }
+
+            // ✅ 删除成功后再更新前端列表
+            setContracts(prev => prev.filter(c => c.id !== id));
+            setSelectedContract(null);
+        } catch (e) {
+            console.error('❌ Failed to delete contract:', e);
+            alert('Failed to delete contract');
+        }
+        };
 
     // Calculate payment completion percentage for a contract
     const getPaymentProgress = (contract: Contract): number => {
@@ -282,6 +302,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                     contract={selectedContract}
                     onClose={handleCloseModal}
                     onUpdate={handleUpdateContract}
+                    onDelete={handleDeleteContract}
                     theme={theme}
                 />
             )}
