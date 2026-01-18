@@ -2,11 +2,13 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import { Sparkles, TrendingUp, BarChart3, Activity, Maximize2 } from 'lucide-react';
+import { Sparkles, TrendingUp, BarChart3, Activity, Maximize2, Minimize2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import advancedFormat from 'dayjs/plugin/advancedFormat'; 
 dayjs.extend(advancedFormat); 
 import { HomeChatWidget } from '../components/HomeChatWidget';
+import { InsightMiniCards } from '../components/InsightMiniCards';
+import { InsightItemsPanel } from '../components/InsightItemsPanel';
 import { ActionPlanCarousel } from '../components/ActionPlanCarousel';
 import { FinancialCardTooltip } from '../components/FinancialCardTooltip';
 import { FinancialCardDetail } from '../components/FinancialCardDetail';
@@ -22,7 +24,13 @@ import {
   PeriodSummary,
   AnalysisTimeframe,
 } from '../services/analysisChartService';
-import { getCashflowMonthlyInsight, CashflowInsightResponse } from '../services/cashflowInsightService';
+import {
+  getCashflowMonthlyInsight,
+  CashflowInsightResponse,
+  getCashflowInsightItems,
+  getCashflowInsightItemsSummary,
+  InsightItemsResponse
+} from '../services/cashflowInsightService';
 import { sendCashflowChat, ChatMessage } from '../services/chatService';
 import {
   clearCooldown,
@@ -34,6 +42,7 @@ import {
   writeCashflowInsightToStorage
 } from '../utils/cashflowInsightLocalCache';
 import { renderHighlightedInsightText } from '../utils/highlightInsightText';
+import { parseInsightModules, type InsightModuleKey } from '../utils/parseInsightModules';
 
 interface AnalysisPageProps {
   theme?: Theme;
@@ -78,6 +87,11 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [isInsightExpanded, setIsInsightExpanded] = useState(false);
+  const [itemsSummary, setItemsSummary] = useState<Record<string, { invoiceCount: number; contractCount: number }> | null>(null);
+  const [itemsPanel, setItemsPanel] = useState<{ moduleKey: InsightModuleKey; title: string } | null>(null);
+  const [itemsLoading, setItemsLoading] = useState(false);
+  const [itemsError, setItemsError] = useState<string | null>(null);
+  const [itemsByModule, setItemsByModule] = useState<Record<string, InsightItemsResponse>>({});
 
   const [rawData, setRawData] = useState<ChartDataPoint[]>([]);
   
@@ -229,6 +243,19 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    // Non-blocking: load item counts for buttons
+    (async () => {
+      try {
+        const insightTimeframe: AnalysisTimeframe = 'month';
+        const s = await getCashflowInsightItemsSummary(insightTimeframe);
+        setItemsSummary(s?.modules || null);
+      } catch {
+        // ignore
+      }
+    })();
+  }, []);
+
   // --- Data Processing ---
 const chartData = useMemo(() => {
       if (!rawData || !Array.isArray(rawData) || rawData.length === 0) return [];
@@ -277,6 +304,34 @@ const chartData = useMemo(() => {
       return renderHighlightedInsightText(insight.text, isDark);
     }
     return <span>{getInsightText()}</span>;
+  };
+
+  const insightModules = useMemo(() => parseInsightModules(insight?.text || ''), [insight?.text]);
+
+  const openItemsPanel = async (moduleKey: InsightModuleKey) => {
+    const titles: Record<InsightModuleKey, string> = {
+      ar_overdue: 'AR Overdue',
+      ap_next30: 'AP & Next 30 Days',
+      aging_ar: 'Overdue Aging (AR only)',
+      fixed_variable: 'Fixed vs Variable (Paid Payables)',
+      action_plan: 'Action Plan + Risk Watchlist'
+    };
+    setItemsPanel({ moduleKey, title: titles[moduleKey] });
+    setItemsError(null);
+
+    const insightTimeframe: AnalysisTimeframe = 'month';
+
+    if (!itemsByModule[moduleKey]) {
+      try {
+        setItemsLoading(true);
+        const data = await getCashflowInsightItems(insightTimeframe, moduleKey);
+        setItemsByModule((prev) => ({ ...prev, [moduleKey]: data }));
+      } catch (e: any) {
+        setItemsError(e?.message || 'Failed to load items');
+      } finally {
+        setItemsLoading(false);
+      }
+    }
   };
 
   // Interaction: Hide Carousel when mouse is over Chart
@@ -385,39 +440,44 @@ const chartData = useMemo(() => {
             {isInsightExpanded && (
               <div className={`absolute inset-0 z-30 flex flex-col ${bgPanel} border-2 ${borderMain}`}>
                 {/* Header */}
-                <div className={`p-4 border-b-2 ${borderMain} flex justify-between items-center ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
-                  <div className="flex items-center gap-3">
+                <div className={`p-4 border-b-2 ${borderMain} ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
+                  <div className="flex items-start gap-3">
                     <div className={`w-8 h-8 border-2 ${borderMain} flex items-center justify-center ${isDark ? 'bg-[#222] text-[#ccff00]' : 'bg-black text-[#ccff00]'}`}>
                       <Sparkles className="w-5 h-5" />
                     </div>
-                    <div>
-                      <h4 className="font-black uppercase tracking-wider text-base">AI Performance Insight</h4>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-black uppercase tracking-wider text-base">AI Performance Insight</h4>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              regenerateMonthlyInsight();
+                            }}
+                            disabled={insightLoading}
+                            className={`px-3 py-1.5 text-xs font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
+                            title="Refresh monthly insight and cache"
+                          >
+                            Refresh
+                          </button>
+
+                          <button
+                            onClick={() => setIsInsightExpanded(false)}
+                            className={`p-1.5 border-2 border-transparent hover:border-current transition-all ${textSecondary} hover:${textPrimary}`}
+                            aria-label="Minimize"
+                            title="Minimize"
+                          >
+                            <Minimize2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
                       {insight?.meta && (
                         <div className={`font-mono text-[10px] uppercase ${textSecondary}`}>
                           {insight.meta.mode === 'gemini' ? 'MODEL: GEMINI' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
                         </div>
                       )}
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        regenerateMonthlyInsight();
-                      }}
-                      disabled={insightLoading}
-                      className={`px-3 py-1.5 text-xs font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
-                      title="Refresh monthly insight and cache"
-                    >
-                      Refresh
-                    </button>
-                    <button
-                      onClick={() => setIsInsightExpanded(false)}
-                      className={`px-3 py-1.5 text-xs font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#ff3366] hover:text-white' : 'bg-white hover:bg-black hover:text-white'} transition-colors`}
-                    >
-                      Close
-                    </button>
                   </div>
                 </div>
 
@@ -437,9 +497,19 @@ const chartData = useMemo(() => {
                       </button>
                     </div>
                   )}
-                  <div className={`font-mono text-sm font-bold leading-relaxed ${textSecondary} whitespace-pre-wrap`}>
-                    {renderInsightBody()}
-                  </div>
+                  <InsightMiniCards
+                    modules={insightModules}
+                    isDark={isDark}
+                    compact={false}
+                    itemCounts={{
+                      ar_overdue: (itemsSummary?.ar_overdue?.invoiceCount || 0) + (itemsSummary?.ar_overdue?.contractCount || 0),
+                      ap_next30: (itemsSummary?.ap_next30?.invoiceCount || 0) + (itemsSummary?.ap_next30?.contractCount || 0),
+                      aging_ar: (itemsSummary?.aging_ar?.invoiceCount || 0) + (itemsSummary?.aging_ar?.contractCount || 0),
+                      fixed_variable: (itemsSummary?.fixed_variable?.invoiceCount || 0) + (itemsSummary?.fixed_variable?.contractCount || 0),
+                      action_plan: (itemsSummary?.action_plan?.invoiceCount || 0) + (itemsSummary?.action_plan?.contractCount || 0)
+                    }}
+                    onOpenItems={(k) => openItemsPanel(k)}
+                  />
                 </div>
               </div>
             )}
@@ -714,10 +784,8 @@ const chartData = useMemo(() => {
           {/* AI Insight Section - Hide when expanded */}
           {!isInsightExpanded && (
             <div
-              className={`relative p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} cursor-pointer hover:${isDark ? 'bg-[#1a1a1a]' : 'bg-slate-100'} transition-colors`}
-              onClick={() => setIsInsightExpanded(true)}
+              className={`relative p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} transition-colors`}
             >
-            <Maximize2 className={`absolute top-3 right-3 w-4 h-4 ${textSecondary}`} title="Click to expand" />
             <div className="flex items-start gap-3">
               <div className={`w-8 h-8 border-2 ${borderMain} flex items-center justify-center shrink-0 ${isDark ? 'bg-[#222] text-[#ccff00]' : 'bg-black text-[#ccff00]'}`}>
                 <Sparkles className="w-4 h-4" />
@@ -736,6 +804,18 @@ const chartData = useMemo(() => {
                     title="Refresh monthly insight and cache"
                   >
                     Refresh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsInsightExpanded(true);
+                    }}
+                    className={`p-1.5 border-2 border-transparent hover:border-current transition-all ${textSecondary} hover:${textPrimary}`}
+                    title="Maximize"
+                    aria-label="Maximize"
+                  >
+                    <Maximize2 className={`w-3.5 h-3.5 ${textSecondary}`} />
                   </button>
                 </div>
                 {insight?.meta && (
@@ -760,8 +840,20 @@ const chartData = useMemo(() => {
                     </button>
                   </div>
                 )}
-                <div className={`font-mono text-xs font-bold leading-snug ${textSecondary}`}>
-                  {renderInsightBody()}
+                <div className="mt-3">
+                  <InsightMiniCards
+                    modules={insightModules}
+                    isDark={isDark}
+                    compact
+                    itemCounts={{
+                      ar_overdue: (itemsSummary?.ar_overdue?.invoiceCount || 0) + (itemsSummary?.ar_overdue?.contractCount || 0),
+                      ap_next30: (itemsSummary?.ap_next30?.invoiceCount || 0) + (itemsSummary?.ap_next30?.contractCount || 0),
+                      aging_ar: (itemsSummary?.aging_ar?.invoiceCount || 0) + (itemsSummary?.aging_ar?.contractCount || 0),
+                      fixed_variable: (itemsSummary?.fixed_variable?.invoiceCount || 0) + (itemsSummary?.fixed_variable?.contractCount || 0),
+                      action_plan: (itemsSummary?.action_plan?.invoiceCount || 0) + (itemsSummary?.action_plan?.contractCount || 0)
+                    }}
+                    onOpenItems={(k) => openItemsPanel(k)}
+                  />
                 </div>
               </div>
             </div>
@@ -769,15 +861,50 @@ const chartData = useMemo(() => {
           )}
         </div>
 
-        {/* Chat Widget */}
+        {/* Right Panel: Chat or Items */}
         <div className={`flex flex-col transition-all duration-300 ${isFullScreen ? 'w-[70%]' : 'w-full lg:w-[350px] shrink-0'}`}>
-          <HomeChatWidget 
-          isFullScreen={isFullScreen} onToggleFullScreen={() => setIsFullScreen(!isFullScreen)} theme={theme} 
-          messages={messages.map(m => ({ 
-            role: m.role === 'assistant' ? 'ai' : 'user', 
-            text: m.content 
-            }))}
-          input={input} setInput={setInput} onSendMessage={handleSendMessage} isLoading={chatLoading} />
+          {itemsPanel ? (
+            <div className="h-full">
+              {itemsError ? (
+                <div className={`p-3 border-2 ${isDark ? 'border-white/20 bg-[#0a0a0a] text-white' : 'border-black/20 bg-white'}`}>
+                  <div className={`font-mono text-xs ${isDark ? 'text-[#ff3366]' : 'text-red-600'}`}>{itemsError}</div>
+                  <button
+                    type="button"
+                    className={`mt-2 px-2 py-1 text-[10px] font-black uppercase border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'}`}
+                    onClick={() => openItemsPanel(itemsPanel.moduleKey)}
+                    disabled={itemsLoading}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : itemsLoading && !itemsByModule[itemsPanel.moduleKey] ? (
+                <div className={`p-3 border-2 ${isDark ? 'border-white/20 bg-[#0a0a0a] text-white' : 'border-black/20 bg-white'}`}>
+                  <div className={`font-mono text-xs ${isDark ? 'text-white/70' : 'text-slate-600'}`}>Loading items…</div>
+                </div>
+              ) : itemsByModule[itemsPanel.moduleKey] ? (
+                <InsightItemsPanel
+                  title={itemsPanel.title}
+                  data={itemsByModule[itemsPanel.moduleKey]}
+                  theme={theme}
+                  onClose={() => setItemsPanel(null)}
+                />
+              ) : null}
+            </div>
+          ) : (
+            <HomeChatWidget
+              isFullScreen={isFullScreen}
+              onToggleFullScreen={() => setIsFullScreen(!isFullScreen)}
+              theme={theme}
+              messages={messages.map((m) => ({
+                role: m.role === 'assistant' ? 'ai' : 'user',
+                text: m.content
+              }))}
+              input={input}
+              setInput={setInput}
+              onSendMessage={handleSendMessage}
+              isLoading={chatLoading}
+            />
+          )}
         </div>
 
       </div>

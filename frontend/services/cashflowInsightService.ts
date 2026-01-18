@@ -15,6 +15,54 @@ export interface CashflowInsightResponse {
   };
 }
 
+export interface InsightItemsSummaryResponse {
+  timeframe: AnalysisTimeframe;
+  today: string;
+  modules: Record<
+    string,
+    {
+      invoiceCount: number;
+      contractCount: number;
+    }
+  >;
+}
+
+export interface InsightInvoiceItem {
+  id: string;
+  direction: string | null;
+  status: string | null;
+  stageName: string | null;
+  invoiceDate: string | null;
+  dueDate: string | null;
+  paidDate: string | null;
+  amount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  overdueDays: number | null;
+  daysUntilDue: number | null;
+}
+
+export interface InsightContractItem {
+  contractId: string | null;
+  contractNumber: string | null;
+  contractTitle: string | null;
+  customerName: string | null;
+  customerId: string | null;
+  projectName: string | null;
+  invoiceCount: number;
+  totalOutstanding: number;
+  invoices: InsightInvoiceItem[];
+}
+
+export interface InsightItemsResponse {
+  moduleKey: string;
+  timeframe: AnalysisTimeframe;
+  today: string;
+  invoiceCount: number;
+  contractCount: number;
+  contracts: InsightContractItem[];
+}
+
 export const getCashflowInsight = async (
   timeframe: AnalysisTimeframe,
   options?: { strict?: boolean; force?: boolean }
@@ -54,5 +102,39 @@ export const getCashflowMonthlyInsight = async (
   options?: { strict?: boolean; force?: boolean }
 ): Promise<CashflowInsightResponse> => {
   return getCashflowInsight('month', options);
+};
+
+export const getCashflowInsightItemsSummary = async (
+  timeframe: AnalysisTimeframe
+): Promise<InsightItemsSummaryResponse> => {
+  const url = `${API_BASE_URL}/api/analytics/cashflow/insight/items/summary?period=${timeframe}`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: await getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store'
+  });
+  if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+  const result = await response.json();
+  return result?.data || result;
+};
+
+export const getCashflowInsightItems = async (
+  timeframe: AnalysisTimeframe,
+  moduleKey: string
+): Promise<InsightItemsResponse> => {
+  const params = new URLSearchParams();
+  params.append('period', timeframe);
+  params.append('module', moduleKey);
+  const url = `${API_BASE_URL}/api/analytics/cashflow/insight/items?${params.toString()}`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: await getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store'
+  });
+  if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+  const result = await response.json();
+  return result?.data || result;
 };
 
