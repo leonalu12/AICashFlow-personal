@@ -51,6 +51,9 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const saveOnceRef = useRef(false);
 
+  const [customerMatchModalMsg, setCustomerMatchModalMsg] = useState<string | null>(null);
+
+
   // Mobile upload states
   const [mobileSessionId, setMobileSessionId] = useState<string | null>(null);
   const [mobileToken, setMobileToken] = useState<string | null>(null);
@@ -287,7 +290,9 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
             mapped.clientName = r.customer.customer_name;
             mapped.customerId = r.customer.id as any;
           } else {
-            alert(`Customer not found: "${extractedClientName}". Please create a new customer.`);
+            setCustomerMatchModalMsg(
+              `Customer not found: "${extractedClientName}". Please create a new customer.`
+            );
           }
         } catch (e: any) {
           console.warn("match customer error:", e?.message || e);
@@ -855,6 +860,30 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
             </div>
           </div>
         </div>
+
+        {customerMatchModalMsg && (
+          <div className="cupModalOverlay" role="dialog" aria-modal="true">
+            <div className="cupModal">
+              <div className="cupModalMessage">
+                {customerMatchModalMsg}
+              </div>
+
+              <button
+                type="button"
+                className="cupModalBtn"
+                onClick={() => {
+                  setCustomerMatchModalMsg(null);
+                  window.location.hash = "#/customers-new";
+                }}
+              >
+                Create Customer
+              </button>
+
+            </div>
+          </div>
+        )}
+
+
       </div>
     );
   }
