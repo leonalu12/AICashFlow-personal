@@ -170,8 +170,8 @@ export const CustomerBehaviorSidebar: React.FC<CustomerBehaviorSidebarProps> = (
         fixed inset-y-0 right-0 z-50 w-full sm:w-[450px]
         ${bgMain} ${textPrimary} border-l-4 ${borderMain}
         transform transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)]
-        ${isOpen ? 'translate-x-0' : 'translate-x-full'}
-        flex flex-col shadow-[-20px_0px_50px_rgba(0,0,0,0.3)]
+        ${isOpen ? 'translate-x-0 shadow-[-20px_0px_50px_rgba(0,0,0,0.3)]' : 'translate-x-full shadow-none'}
+        flex flex-col
       `}>
         
         {/* 1. Header Area */}

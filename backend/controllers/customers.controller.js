@@ -2,7 +2,12 @@ const { getCustomers, getCustomersByOrgId, createCustomer, getCustomerBehavior }
 
 const getCustomersController = async (req, res) => {
   try {
-    const customers = await getCustomers();
+    // Use organization_id from authenticated user
+    const orgId = req.auth?.orgId;
+    if (!orgId) {
+      return res.status(403).json({ error: 'No organization associated with user' });
+    }
+    const customers = await getCustomersByOrgId(orgId);
     res.status(200).json(customers);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -11,7 +16,15 @@ const getCustomersController = async (req, res) => {
 
 const createCustomerController = async (req, res) => {
   try {
-    const customer = await createCustomer(req.body);
+    // Use organization_id from authenticated user
+    const orgId = req.auth?.orgId;
+    if (!orgId) {
+      return res.status(403).json({ error: 'No organization associated with user' });
+    }
+    const customer = await createCustomer({
+      ...req.body,
+      organization_id: orgId  // Always use the authenticated user's org
+    });
     res.status(201).json(customer);
   } catch (error) {
     res.status(500).json({ error: error.message });
