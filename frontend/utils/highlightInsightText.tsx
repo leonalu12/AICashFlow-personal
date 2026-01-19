@@ -16,7 +16,7 @@ function getHighlightClass(isDark: boolean) {
 
 function tokenizeLine(line: string) {
   const tokenRegex =
-    /(\bNZ\$[\d,]+(?:\.\d+)?\b|\$[\d,]+(?:\.\d+)?|\b\d+%\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}\b|"[^"]+")/g;
+    /(\bNZ\$(?:\d{1,3}(?:,\d{3})*|\d+)(?:\.\d+)?\b|\$(?:\d{1,3}(?:,\d{3})*|\d+)(?:\.\d+)?|\b\d+%\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}\b|"[^"]+")/g;
   return line.split(tokenRegex).filter((t) => t !== '');
 }
 

@@ -82,6 +82,14 @@ const GrowthIndicator = ({
     </div>
   );
 };
+
+const LoadingOverlay = ({ zIndexClass = 'z-20' }: { zIndexClass?: string }) => {
+  return (
+    <div className={`absolute inset-0 bg-black/50 ${zIndexClass} flex items-center justify-center backdrop-blur-sm`}>
+      <div className="w-8 h-8 border-4 border-[#ccff00] border-t-transparent animate-spin"></div>
+    </div>
+  );
+};
 export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) => {
   // --- State Management ---
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
@@ -439,6 +447,7 @@ const chartData = useMemo(() => {
             {/* Expanded AI Insight - In-Place */}
             {isInsightExpanded && (
               <div className={`absolute inset-0 z-30 flex flex-col ${bgPanel} border-2 ${borderMain}`}>
+                {insightLoading && <LoadingOverlay zIndexClass="z-40" />}
                 {/* Header */}
                 <div className={`p-4 border-b-2 ${borderMain} ${isDark ? 'bg-[#151515]' : 'bg-slate-50'}`}>
                   <div className="flex items-start gap-3">
@@ -786,6 +795,7 @@ const chartData = useMemo(() => {
             <div
               className={`relative p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} transition-colors`}
             >
+              {insightLoading && <LoadingOverlay zIndexClass="z-10" />}
             <div className="flex items-start gap-3">
               <div className={`w-8 h-8 border-2 ${borderMain} flex items-center justify-center shrink-0 ${isDark ? 'bg-[#222] text-[#ccff00]' : 'bg-black text-[#ccff00]'}`}>
                 <Sparkles className="w-4 h-4" />
