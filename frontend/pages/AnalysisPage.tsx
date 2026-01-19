@@ -118,6 +118,26 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadingMsg, setLoadingMsg] = useState('');
+
+  const loadingMessages = [
+    'Crunching numbers...',
+    'Counting your money...',
+    'Brewing financial magic...',
+    'Cooking the books (legally)...',
+    'Analyzing cash flow patterns...',
+    'Summoning spreadsheet wizards...',
+    'Making sense of your data...',
+    'Almost there...',
+  ];
+
+  // Pick a random message when loading starts
+  useEffect(() => {
+    if (loading) {
+      const randomIndex = Math.floor(Math.random() * loadingMessages.length);
+      setLoadingMsg(loadingMessages[randomIndex]);
+    }
+  }, [loading]);
 
   const [hoveredCard, setHoveredCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
   const [clickedCard, setClickedCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
@@ -537,8 +557,11 @@ const chartData = useMemo(() => {
             )}
 
             {loading && (
-              <div className="absolute inset-0 bg-black/50 z-20 flex items-center justify-center backdrop-blur-sm">
-                <div className="w-8 h-8 border-4 border-[#ccff00] border-t-transparent animate-spin"></div>
+              <div className="absolute inset-0 bg-black/50 z-20 flex flex-col items-center justify-center backdrop-blur-sm gap-4">
+                <div className="w-10 h-10 border-4 border-[#ccff00] border-t-transparent animate-spin"></div>
+                <span className="font-mono font-bold text-sm text-white uppercase tracking-wider animate-pulse">
+                  {loadingMsg}
+                </span>
               </div>
             )}
 
