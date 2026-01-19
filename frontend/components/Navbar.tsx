@@ -115,7 +115,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onL
 
             {/* Brutalist Profile Dropdown */}
             {isProfileOpen && (
-              <div className={`absolute top-full right-4 mt-0 w-80 border-x-2 border-b-2 border-black z-50 animate-in fade-in slide-in-from-top-2 duration-200 ${isDark ? 'bg-[#111] border-[#333] shadow-none' : 'bg-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]'}`}>
+              <div className={`absolute top-full right-4 mt-0 w-80 border-2 border-black z-50 animate-in fade-in slide-in-from-top-2 duration-200 ${isDark ? 'bg-[#111] border-[#333] shadow-none' : 'bg-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]'}`}>
 
                 {/* Header */}
                 <div className={`p-6 border-b-2 ${isDark ? 'border-[#333] bg-[#0a0a0a]' : 'border-black bg-[#f0f0f0]'}`}>
