@@ -360,6 +360,12 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
       return;
     }
 
+    // Ensure payment has an ID (required for saving to database)
+    if (!current.id) {
+      alert('Cannot edit: payment data is still loading. Please wait and try again.');
+      return;
+    }
+
     // 确保 payment_policy_id 存在，如果只有 name，通过 name 查找 id
     let paymentPolicyId = current.payment_policy_id;
     if (!paymentPolicyId && current.payment_policy_name) {
@@ -377,27 +383,29 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   };
 
   const handleSavePaymentEdit = async (index: number): Promise<boolean> => {
-    if (!editedPayment) return true; // 没有draft就当成功
+    if (!editedPayment) {
+      return true;
+    }
+
+    if (!editedPayment.id) {
+      alert('Cannot update: payment has no ID');
+      return false;
+    }
+
+    const payload = {
+      sortOrder: editedPayment.sort_order,
+      stageName: editedPayment.stage_name,
+      invoiceDate: editedPayment.invoice_date || null,
+      invoiceUrl: editedPayment.invoice_url || null,
+      paymentPolicyId: editedPayment.payment_policy_id || null,
+      paymentPolicyName: editedPayment.payment_policy_name || null,
+      dueDate: editedPayment.due_date || null,
+      paidDate: editedPayment.paid_date || null,
+      paidAmount: editedPayment.paid_amount ?? 0,
+      amount: editedPayment.amount,
+    };
 
     try {
-      if (!editedPayment.id) {
-        alert('This payment term cannot be updated because it has no id.');
-        return false;
-      }
-
-      const payload = {
-        sortOrder: editedPayment.sort_order,
-        stageName: editedPayment.stage_name,
-        invoiceDate: editedPayment.invoice_date || null,
-        invoiceUrl: editedPayment.invoice_url || null,
-        paymentPolicyId: editedPayment.payment_policy_id || null,
-        paymentPolicyName: editedPayment.payment_policy_name || null,
-        dueDate: editedPayment.due_date || null,
-        paidDate: editedPayment.paid_date || null,
-        status: normalizePaymentStatusForApi(editedPayment.status),
-        paidAmount: editedPayment.paid_amount ?? 0,
-      };
-
       const res = await fetch(
         `/api/contract/${contract.id}/payment-terms/${editedPayment.id}`,
         { method: 'PUT', headers: await getAuthHeaders(), body: JSON.stringify(payload) }
@@ -405,13 +413,13 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
       if (!res.ok) {
         const msg = await res.text();
-        console.error('❌ Failed to update payment term:', msg);
-        alert('Failed to save payment changes');
+        alert(`Failed to save: ${msg}`);
         return false;
       }
 
       const updated: PaymentTerm = await res.json();
 
+      // Update local state with response from server (includes auto-calculated status)
       setDbPayments(prev => {
         const base = prev ?? paymentsToShow;
         const updatedList = base.map((p, i) => (i === index ? updated : p));
@@ -423,7 +431,6 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
       setEditedPayment(null);
       return true;
     } catch (err) {
-      console.error('❌ Failed to update payment term:', err);
       alert('Failed to save payment changes');
       return false;
     }
@@ -1052,27 +1059,14 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                             )}
                           </div>
 
-                          {/* Payment Status */}
+                          {/* Payment Status - Auto-calculated, not editable */}
                           <div>
                             <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-1`}>
                               Status
                             </label>
-                            {isPaymentEditing ? (
-                              <select
-                                value={currentPayment.status || PaymentStatus.PENDING}
-                                onChange={(e) => setEditedPayment({ ...currentPayment, status: e.target.value as PaymentStatus })}
-                                className={inputClass}
-                              >
-                                <option value={PaymentStatus.PENDING}>Pending</option>
-                                <option value={PaymentStatus.PAID}>Paid</option>
-                                <option value={PaymentStatus.PARTIAL}>Partial</option>
-                                <option value={PaymentStatus.OVERDUE}>Overdue</option>
-                              </select>
-                            ) : (
-                              <span className={`px-2 py-0.5 text-xs font-black uppercase border-2 border-black ${getPaymentStatusColor(payment.status)}`}>
-                                {payment.status || PaymentStatus.PENDING}
-                              </span>
-                            )}
+                            <span className={`px-2 py-0.5 text-xs font-black uppercase border-2 border-black ${getPaymentStatusColor(payment.status)}`}>
+                              {payment.status || PaymentStatus.PENDING}
+                            </span>
                           </div>
                         </div>
 
