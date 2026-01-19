@@ -138,11 +138,58 @@ const App: React.FC = () => {
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
 
+  // User Profile State
+  const [userProfile, setUserProfile] = useState<{
+    name: string;
+    email: string;
+    role: string;
+    organizationName: string;
+  } | null>(null);
+
   // Shared state for navigating to a specific contract
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
 
   const toggleTheme = () => {
     setTheme(prev => prev === 'light' ? 'dark' : 'light');
+  };
+
+  // Fetch user profile (name and organization) from Supabase
+  const fetchUserProfile = async (userId: string, email: string) => {
+    try {
+      // Get user record with organization from database
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('username, role, organization_id, organizations(organization_name)')
+        .eq('id', userId)
+        .single();
+
+      if (userError || !userData) {
+        console.warn('[App] User profile not found, using email as fallback');
+        setUserProfile({
+          name: email.split('@')[0],
+          email,
+          role: '',
+          organizationName: ''
+        });
+        return;
+      }
+
+      const orgData = userData.organizations as { organization_name: string } | null;
+      setUserProfile({
+        name: userData.username || email.split('@')[0],
+        email,
+        role: userData.role || '',
+        organizationName: orgData?.organization_name || ''
+      });
+    } catch (error) {
+      console.error('[App] Error fetching user profile:', error);
+      setUserProfile({
+        name: email.split('@')[0],
+        email,
+        role: '',
+        organizationName: ''
+      });
+    }
   };
 
   // Handle session timeout - silently log out user without showing any error
@@ -199,6 +246,10 @@ const App: React.FC = () => {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
           setIsLoggedIn(true);
+          // Fetch user profile
+          if (session.user) {
+            fetchUserProfile(session.user.id, session.user.email || '');
+          }
           // If user is logged in but on landing page, redirect to home
           if (currentView === 'landing') {
             setCurrentView('home');
@@ -229,6 +280,10 @@ const App: React.FC = () => {
         // while the logged-in UI doesn't render the LandingPage.
         if (event === 'SIGNED_IN') {
           setCurrentView(prev => (prev === 'landing' ? 'home' : prev));
+          // Fetch user profile on sign in
+          if (session.user) {
+            fetchUserProfile(session.user.id, session.user.email || '');
+          }
         }
       } else {
         // No session - user needs to log out
@@ -406,6 +461,7 @@ const App: React.FC = () => {
     try {
       await supabase.auth.signOut();
       setIsLoggedIn(false);
+      setUserProfile(null);
       setCurrentView('landing');
       // Clear saved view from localStorage
       localStorage.removeItem('currentView');
@@ -415,6 +471,7 @@ const App: React.FC = () => {
       console.error('Error signing out:', error);
       // Still update UI even if signout fails
       setIsLoggedIn(false);
+      setUserProfile(null);
       setCurrentView('landing');
       localStorage.removeItem('currentView');
       window.location.hash = '';
@@ -511,6 +568,7 @@ const App: React.FC = () => {
         onLogout={handleLogout}
         theme={theme}
         toggleTheme={toggleTheme}
+        user={userProfile}
       />
 
       <main>

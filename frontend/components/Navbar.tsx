@@ -5,15 +5,33 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 
 export type Theme = 'light' | 'dark';
 
+interface UserProfile {
+  name: string;
+  email: string;
+  role: string;
+  organizationName: string;
+}
+
 interface NavbarProps {
   currentView: string;
   setCurrentView: (view: string) => void;
   onLogout: () => void;
   theme: Theme;
   toggleTheme: () => void;
+  user: UserProfile | null;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onLogout, theme }) => {
+// Get initials from user name (e.g., "John Doe" -> "JD")
+const getInitials = (name: string): string => {
+  if (!name) return '??';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) {
+    return parts[0].substring(0, 2).toUpperCase();
+  }
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
+export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onLogout, theme, user }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -78,10 +96,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onL
           {/* Right Side Utilities - Far Right */}
           <div className="flex-shrink-0 flex items-center gap-6 pl-8" ref={profileRef}>
 
-            {/* User Role Display */}
-            <div className={`hidden xl:block text-l font-black font-mono tracking-widest uppercase ${isDark ? 'text-[#666]' : 'text-slate-500'}`}>
-              FINANCE MANAGER
-            </div>
+            {/* Organization Name Display */}
+            {user?.organizationName && (
+              <div className={`hidden xl:block text-l font-black font-mono tracking-widest uppercase ${isDark ? 'text-[#666]' : 'text-slate-500'}`}>
+                {user.organizationName}
+              </div>
+            )}
 
             {/* Profile Trigger */}
             <div
@@ -89,7 +109,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onL
               className={`flex items-center cursor-pointer transition-all hover:scale-105 active:scale-95`}
             >
               <div className={`h-10 w-10 flex items-center justify-center font-black text-lg border-2 ${isDark ? 'bg-[#222] text-[#ccff00] border-[#333]' : 'bg-black text-white border-black hover:bg-[#ccff00] hover:text-black transition-colors'}`}>
-                AL
+                {getInitials(user?.name || '')}
               </div>
             </div>
 
@@ -101,26 +121,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onL
                 <div className={`p-6 border-b-2 ${isDark ? 'border-[#333] bg-[#0a0a0a]' : 'border-black bg-[#f0f0f0]'}`}>
                   <div className="flex items-center gap-4">
                     <div className={`h-12 w-12 flex items-center justify-center font-black text-xl border-2 ${isDark ? 'bg-[#ccff00] text-black border-transparent' : 'bg-black text-[#ccff00] border-black'}`}>
-                      AL
+                      {getInitials(user?.name || '')}
                     </div>
                     <div>
-                      <h3 className={`font-black uppercase italic tracking-tighter text-lg ${isDark ? 'text-white' : 'text-black'}`}>Alice L.</h3>
-                      <p className={`text-xs font-mono font-bold ${isDark ? 'text-[#666]' : 'text-slate-500'}`}>alice@acmecorp.com</p>
+                      <h3 className={`font-black uppercase italic tracking-tighter text-lg ${isDark ? 'text-white' : 'text-black'}`}>{user?.name || 'User'}</h3>
+                      <p className={`text-xs font-mono font-bold ${isDark ? 'text-[#666]' : 'text-slate-500'}`}>{user?.role || user?.organizationName || ''}</p>
                     </div>
                   </div>
                 </div>
 
                 {/* Menu Items */}
                 <div className="p-0">
-                  <div className={`px-6 py-4 border-b-2 ${isDark ? 'border-[#333] bg-[#1a1a1a]' : 'border-black bg-slate-50'} flex items-center justify-between group cursor-default`}>
-                    <div className="flex items-center gap-3">
-                      <Briefcase className={`w-5 h-5 ${isDark ? 'text-[#ccff00]' : 'text-black'}`} />
-                      <span className={`text-sm font-black uppercase tracking-wider ${isDark ? 'text-white' : 'text-black'}`}>Role</span>
-                    </div>
-                    <span className={`text-xs font-mono font-bold px-2 py-1 ${isDark ? 'bg-[#ccff00] text-black' : 'bg-black text-white'}`}>FINANCE_MGR</span>
-                  </div>
-
-                  <button 
+                  <button
                     onClick={() => {
                       setIsChangePasswordOpen(true);
                       setIsProfileOpen(false);
