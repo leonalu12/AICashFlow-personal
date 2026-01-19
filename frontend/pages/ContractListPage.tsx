@@ -63,11 +63,18 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
         })
         .sort((a, b) => {
             let cmp = 0;
-            if (sortBy === 'date') cmp = new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+
+            if (sortBy === 'date') {
+                const aDate = a.signedDate ? new Date(a.signedDate).getTime() : 0;
+                const bDate = b.signedDate ? new Date(b.signedDate).getTime() : 0;
+                cmp = aDate - bDate;
+            }
+
             if (sortBy === 'amount') cmp = a.amount - b.amount;
             if (sortBy === 'client') cmp = a.clientName.localeCompare(b.clientName);
+
             return sortOrder === 'asc' ? cmp : -cmp;
-        });
+            });
 
     const handleUpdateContract = (updated: Contract) => {
         setContracts(prev => prev.map(c => c.id === updated.id ? updated : c));
@@ -229,7 +236,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                     Amount {sortBy === 'amount' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
                                 <th className="px-4 py-3 cursor-pointer transition-colors text-xs" onClick={() => toggleSort('date')}>
-                                    Due Date {sortBy === 'date' && (sortOrder === 'asc' ? '↑' : '↓')}
+                                    Signed Date {sortBy === 'date' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
                                 <th className="px-4 py-3 text-xs">Status</th>
                                 <th className="px-4 py-3 text-center text-xs">Progress</th>
@@ -256,7 +263,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                         {contract.type === 'receivable' ? '+' : '-'}${contract.amount.toLocaleString()}
                                     </td>
                                     <td className="px-4 py-3 font-mono text-xs font-bold uppercase">
-                                        {contract.dueDate}
+                                        {contract.signedDate || '—'}
                                     </td>
                                     <td className="px-4 py-3">
                                         <span className={`

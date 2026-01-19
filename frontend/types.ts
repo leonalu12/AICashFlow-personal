@@ -114,6 +114,7 @@ export interface Contract {
   contractNumber: string;
 
   amount: number;
+  signedDate?: string;
   dueDate: string;
   issueDate: string;  //也就是sign date
   status: ContractStatus;

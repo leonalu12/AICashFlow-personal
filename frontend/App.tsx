@@ -60,7 +60,7 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
   const type: Contract['type'] =
     api.direction === 'RECEIVABLE' ? 'receivable' : 'payable';
 
-  const dueDate = api.expiration_date || api.signed_date || '';
+  const signedDate = api.signed_date || '';
 
   // Map backend status to frontend - contracts only have NORMAL/ABNORMAL
   let uiStatus: ContractStatus = ContractStatus.NORMAL;
@@ -87,7 +87,8 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
     clientName: api.title,
     type,
     amount,
-    dueDate,
+    signedDate,            // ✅ 新增
+    dueDate: '',           // ⛔ Contract List 不再用
     status: uiStatus,
     archived: false,
     issueDate: '',
