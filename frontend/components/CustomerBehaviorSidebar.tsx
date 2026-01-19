@@ -183,7 +183,7 @@ export const CustomerBehaviorSidebar: React.FC<CustomerBehaviorSidebarProps> = (
               {loading && !stats ? (
                  <div className="h-8 bg-black/10 w-3/4 animate-pulse mt-1 rounded-sm"></div>
               ) : (
-                 <h2 className="text-2xl font-black uppercase tracking-tight leading-none truncate max-w-[300px]">
+                 <h2 className="text-2xl font-black uppercase tracking-tight leading-none break-words">
                    {stats?.clientName || clientName}
                  </h2>
               )}
@@ -335,12 +335,37 @@ export const CustomerBehaviorSidebar: React.FC<CustomerBehaviorSidebarProps> = (
                         </div>
                      </div>
                      
-                     <div className="w-full h-4 bg-red-100 border-2 border-black flex overflow-hidden mb-4 relative">
-                        <div 
-                          className="h-full bg-[#ccff00] border-r-2 border-black transition-all duration-1000 ease-out" 
-                          style={{ width: `${currentStats.total.count > 0 ? (currentStats.onTimeRate * 100) : 0}%` }}
-                        />
-                     </div>
+                        {/* 1. 计算各种比例 */}
+                        {(() => {
+                          const totalCount = currentStats.total.count;
+                          // 避免分母为0
+                          if (totalCount === 0) return <div className="w-full h-4 bg-gray-100 border-2 border-black" />;
+
+                          const onTimePct = (currentStats.onTime.count / totalCount) * 100;
+                          const overduePct = (currentStats.overdue.count / totalCount) * 100;
+                          // 剩下的就是 Pending，自动留白即可
+                          
+                          return (
+                            // 2. 修改容器背景色：bg-red-100 改为 bg-gray-100 (灰色代表中性/待定)
+                            <div className="w-full h-4 bg-gray-100 border-2 border-black flex overflow-hidden mb-4 relative">
+                              
+                              {/* 3. 绿色条 (On Time) */}
+                              <div 
+                                className="h-full bg-[#ccff00] border-r-2 border-black transition-all duration-1000 ease-out z-10" 
+                                style={{ width: `${onTimePct}%` }}
+                              />
+
+                              {/* 4. 红色条 (Overdue) - 只有真正 Overdue 时才会出现 */}
+                              {overduePct > 0 && (
+                                <div 
+                                  className="h-full bg-red-500 border-r-2 border-black transition-all duration-1000 ease-out z-10" 
+                                  style={{ width: `${overduePct}%` }}
+                                />
+                              )}
+                              
+                            </div>
+                          );
+                        })()}
 
                      <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 text-red-600">

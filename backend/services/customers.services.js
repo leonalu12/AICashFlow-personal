@@ -60,11 +60,9 @@ const createCustomer = async (customer) => {
 };
 
 const getCustomerBehavior = async (id, orgId) => {
-    // Prefer recent window view (180d) for more actionable behavior analysis.
-    // Fallback to legacy all-time view if the new view is not deployed yet.
     try {
         const { data, error } = await supabase
-            .from('view_customer_behavior_stats_180d')
+            .from('view_customer_behavior_stats')
             .select('*')
             .eq('customer_id', id)
             .eq('organization_id', orgId)
