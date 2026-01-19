@@ -46,8 +46,8 @@ export function InsightMiniCards(props: {
   const { modules, isDark, compact = false, itemCounts, onOpenItems } = props;
 
   const cards: Array<{ key: InsightModuleKey; title: string; content: string }> = [
-    { key: 'ar_overdue', title: 'AR Overdue', content: modules.ar_overdue },
     { key: 'ap_next30', title: 'AP & Next 30 Days', content: modules.ap_next30 },
+    { key: 'ar_overdue', title: 'AR Overdue', content: modules.ar_overdue },
     { key: 'aging_ar', title: 'Overdue Aging (AR only)', content: modules.aging_ar },
     { key: 'fixed_variable', title: 'Fixed vs Variable', content: modules.fixed_variable },
     { key: 'action_plan', title: 'Action Plan + Risk', content: normalizeActionPlanForCard(modules.action_plan) }

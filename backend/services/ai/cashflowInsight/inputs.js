@@ -3,7 +3,13 @@ const dayjs = require('dayjs');
 const { getCashflowStats } = require('../../cashflowDashboard');
 const { getDateRange } = require('./dateRange');
 const { toNumber } = require('./numbers');
-const { fetchOrgSettings, fetchPaymentTermsForInsight, tryFetchAggregatesViaRpc } = require('./queries');
+const {
+  fetchOrgSettings,
+  fetchPaymentTermsForInsight,
+  tryFetchAggregatesViaRpc,
+  countMissingDueDatePayables,
+  fetchPaidPayablesInRange
+} = require('./queries');
 const { buildAggregatedListsFromPayments } = require('./aggregation');
 
 async function computeInsightInputs({ orgId, timeframe }) {
@@ -12,6 +18,12 @@ async function computeInsightInputs({ orgId, timeframe }) {
   const endDate = end.format('YYYY-MM-DD');
   const today = dayjs().format('YYYY-MM-DD');
   const upcomingEndDate = dayjs().add(30, 'day').format('YYYY-MM-DD');
+  const prevStart = start.subtract(1, timeframe === 'week' ? 'week' : timeframe === 'month' ? 'month' : 'year');
+  const prevEnd = end.subtract(1, timeframe === 'week' ? 'week' : timeframe === 'month' ? 'month' : 'year');
+  const prevStartDate = prevStart.format('YYYY-MM-DD');
+  const prevEndDate = prevEnd.format('YYYY-MM-DD');
+  const prePrevStartDate = prevStart.subtract(1, timeframe === 'week' ? 'week' : timeframe === 'month' ? 'month' : 'year').format('YYYY-MM-DD');
+  const prePrevEndDate = prevEnd.subtract(1, timeframe === 'week' ? 'week' : timeframe === 'month' ? 'month' : 'year').format('YYYY-MM-DD');
 
   // 1) 图表汇总（已有 RPC，复用）
   const stats = await getCashflowStats({ org_id: orgId, timeframe });
@@ -23,6 +35,7 @@ async function computeInsightInputs({ orgId, timeframe }) {
 
   // 2) 组织安全现金线
   const org = await fetchOrgSettings(orgId);
+  const missingPayableDueDateCount = await countMissingDueDatePayables(orgId);
 
   // 3) 聚合输入：优先 RPC（数据库侧聚合），否则回退到明细 + 后端聚合
   let agg = null;
@@ -51,7 +64,8 @@ async function computeInsightInputs({ orgId, timeframe }) {
     },
     upcoming_due: {
       definition: `not fully paid and due_date within [today, today+30d], upcoming_end=${upcomingEndDate}`,
-      ...(agg?.upcoming_due || {})
+      ...(agg?.upcoming_due || {}),
+      missing_due_date_payables_count: missingPayableDueDateCount
     },
     paid_late_in_period: {
       ...(agg?.paid_late_in_period || {})
@@ -61,6 +75,91 @@ async function computeInsightInputs({ orgId, timeframe }) {
     },
     terms: {
       ...(agg?.terms || {})
+    }
+  };
+
+  // Fixed vs Variable (paid payables): classify by supplier stability vs prior period (no category mapping)
+  const paidCash = (p) => {
+    const paid = Number(p?.paid_amount || 0);
+    const amt = Number(p?.amount || 0);
+    return paid > 0 ? paid : amt;
+  };
+  const supplierName = (p) => p?.contracts?.customers?.customer_name || 'UNMAPPED_COUNTERPARTY';
+  const sumBySupplier = (rows) => {
+    const m = new Map();
+    for (const r of rows || []) {
+      const name = supplierName(r);
+      m.set(name, (m.get(name) || 0) + paidCash(r));
+    }
+    return m;
+  };
+  const buildStability = (currMap, prevMap, thresholdPct = 20) => {
+    const out = [];
+    for (const [name, currAmt] of currMap.entries()) {
+      const prevAmt = Number(prevMap.get(name) || 0);
+      const denom = Math.max(prevAmt, 1);
+      const delta = currAmt - prevAmt;
+      const deltaPct = prevAmt > 0 ? (delta / denom) : null;
+      const isFixed = prevAmt > 0 && Math.abs(delta) / denom <= thresholdPct / 100;
+      out.push({ name, currAmt, prevAmt, delta, deltaPct, isFixed, isNew: prevAmt <= 0 });
+    }
+    return out;
+  };
+
+  const fvThresholdPct = 20;
+  const paidPayablesCurr = await fetchPaidPayablesInRange(orgId, startDate, endDate, { limit: 5000 });
+  const paidPayablesPrev = await fetchPaidPayablesInRange(orgId, prevStartDate, prevEndDate, { limit: 5000 });
+  const paidPayablesPrePrev = await fetchPaidPayablesInRange(orgId, prePrevStartDate, prePrevEndDate, { limit: 5000 });
+
+  const currMap = sumBySupplier(paidPayablesCurr);
+  const prevMap = sumBySupplier(paidPayablesPrev);
+  const prePrevMap = sumBySupplier(paidPayablesPrePrev);
+
+  const currRows = buildStability(currMap, prevMap, fvThresholdPct);
+  const prevRows = buildStability(prevMap, prePrevMap, fvThresholdPct);
+
+  const fixedTotal = currRows.filter((r) => r.isFixed).reduce((s, r) => s + r.currAmt, 0);
+  const variableTotal = currRows.filter((r) => !r.isFixed).reduce((s, r) => s + r.currAmt, 0);
+  const paidTotal = fixedTotal + variableTotal;
+  const fixedShare = paidTotal > 0 ? fixedTotal / paidTotal : 0;
+
+  const prevFixedTotal = prevRows.filter((r) => r.isFixed).reduce((s, r) => s + r.currAmt, 0);
+  const prevVariableTotal = prevRows.filter((r) => !r.isFixed).reduce((s, r) => s + r.currAmt, 0);
+  const prevTotal = prevFixedTotal + prevVariableTotal;
+  const prevFixedShare = prevTotal > 0 ? prevFixedTotal / prevTotal : 0;
+
+  const topFixedSuppliers = currRows
+    .filter((r) => r.isFixed)
+    .slice()
+    .sort((a, b) => b.currAmt - a.currAmt)
+    .slice(0, 3);
+  const topVariableSuppliers = currRows
+    .filter((r) => !r.isFixed)
+    .slice()
+    .sort((a, b) => b.currAmt - a.currAmt)
+    .slice(0, 3);
+
+  metrics.payables_paid_in_period = {
+    ...(metrics.payables_paid_in_period || {}),
+    fixed_variable_by_supplier: {
+      definition: `Fixed suppliers are suppliers paid in both current and prior period with <= ${fvThresholdPct}% change in cash paid; Variable includes new suppliers or > ${fvThresholdPct}% change.`,
+      threshold_pct: fvThresholdPct,
+      period: { startDate, endDate },
+      prev_period: { startDate: prevStartDate, endDate: prevEndDate },
+      totals: {
+        total_cash_paid: paidTotal,
+        fixed_cash_paid: fixedTotal,
+        variable_cash_paid: variableTotal,
+        fixed_share: fixedShare
+      },
+      prev_totals: {
+        total_cash_paid: prevTotal,
+        fixed_cash_paid: prevFixedTotal,
+        variable_cash_paid: prevVariableTotal,
+        fixed_share: prevFixedShare
+      },
+      top_fixed_suppliers: topFixedSuppliers,
+      top_variable_suppliers: topVariableSuppliers
     }
   };
 
@@ -86,25 +185,6 @@ async function computeInsightInputs({ orgId, timeframe }) {
     return `${(v * 100).toFixed(1)}%`;
   };
 
-  // Fixed vs Variable (paid payables, keyword-based category mapping)
-  const fixedCategories = new Set([
-    'RENT_LEASE',
-    'SALARY_WAGES',
-    'TAX',
-    'UTILITIES',
-    'INSURANCE',
-    'LOAN_INTEREST',
-    'SOFTWARE_SUBS'
-  ]);
-  const paidCats = lists.payables_paid_category_sums || [];
-  const paidFixedTotal = paidCats
-    .filter((x) => fixedCategories.has(String(x?.category || '').toUpperCase()))
-    .reduce((sum, x) => sum + Number(x?.cash_amount || 0), 0);
-  const paidVarTotal = paidCats
-    .filter((x) => !fixedCategories.has(String(x?.category || '').toUpperCase()))
-    .reduce((sum, x) => sum + Number(x?.cash_amount || 0), 0);
-  const paidTotal = paidFixedTotal + paidVarTotal;
-
   // Evidence lines are NOT shown in UI; only fed to the model to ground analysis (token-efficient).
   const evidenceLines = (() => {
     const out = [];
@@ -120,7 +200,7 @@ async function computeInsightInputs({ orgId, timeframe }) {
       out.push(`E2 Top-5 concentration (open overdue): all=${pct(top5.all)}, receivable=${pct(top5.receivable)}, payable=${pct(top5.payable)}.`);
     }
     if (riskShare != null) {
-      out.push(`E3 High-risk aging share (61–90 + 90+): ${pct(riskShare)} of open overdue.`);
+      out.push(`E3 High-risk aging share (61–90 + 90+): ${pct(riskShare)} of open overdue AR.`);
     }
 
     const topCust = (lists.open_overdue_top_customers || [])[0];
@@ -133,13 +213,6 @@ async function computeInsightInputs({ orgId, timeframe }) {
       out.push(
         `E5 Largest overdue item: ${topOverdueItem.contract_title || topOverdueItem.contract_number} (${fmtMoney(topOverdueItem.outstanding_amount)}; overdue_days=${topOverdueItem.overdue_days}).`
       );
-    }
-
-    const upPayCats = lists.upcoming_payables_category_sums || [];
-    if (upPayCats.length > 0) {
-      out.push(`E6 Upcoming payables (next 30d) top category: ${upPayCats[0].category} ${fmtMoney(upPayCats[0].outstanding_amount)}.`);
-    } else {
-      out.push(`E6 Upcoming payables (next 30d) top category: none.`);
     }
 
     const terms = (lists.terms_by_direction || []).find((x) => String(x?.direction || '').toUpperCase() === 'RECEIVABLE')
@@ -157,10 +230,14 @@ async function computeInsightInputs({ orgId, timeframe }) {
       );
     }
 
-    if (paidTotal > 0) {
+    const fv = metrics?.payables_paid_in_period?.fixed_variable_by_supplier;
+    if (fv?.totals?.total_cash_paid > 0) {
       out.push(
-        `E9 Paid payables split (this period, cash): fixed=${fmtMoney(paidFixedTotal)} (${pct(paidFixedTotal / paidTotal)}), variable=${fmtMoney(paidVarTotal)} (${pct(paidVarTotal / paidTotal)}).`
+        `E9 Paid payables split (this period, cash; supplier stability <= ${fv.threshold_pct}%): fixed=${fmtMoney(fv.totals.fixed_cash_paid)} (${pct(fv.totals.fixed_share)}), variable=${fmtMoney(fv.totals.variable_cash_paid)}.`
       );
+      if (fv?.prev_totals?.total_cash_paid > 0) {
+        out.push(`E10 Fixed share trend: current=${pct(fv.totals.fixed_share)}, prior=${pct(fv.prev_totals.fixed_share)}.`);
+      }
     } else {
       out.push(`E9 Paid payables split (this period, cash): unavailable (no payables paid in period).`);
     }

@@ -329,16 +329,29 @@ const chartData = useMemo(() => {
 
     const insightTimeframe: AnalysisTimeframe = 'month';
 
-    if (!itemsByModule[moduleKey]) {
-      try {
-        setItemsLoading(true);
-        const data = await getCashflowInsightItems(insightTimeframe, moduleKey);
-        setItemsByModule((prev) => ({ ...prev, [moduleKey]: data }));
-      } catch (e: any) {
-        setItemsError(e?.message || 'Failed to load items');
-      } finally {
-        setItemsLoading(false);
-      }
+    // If we already have cached data for this module, keep the mini-card count in sync immediately.
+    if (itemsByModule[moduleKey]) {
+      const cached = itemsByModule[moduleKey];
+      setItemsSummary((prev) => ({
+        ...(prev || {}),
+        [moduleKey]: { invoiceCount: cached.invoiceCount, contractCount: cached.contractCount }
+      }));
+      return;
+    }
+
+    try {
+      setItemsLoading(true);
+      const data = await getCashflowInsightItems(insightTimeframe, moduleKey);
+      setItemsByModule((prev) => ({ ...prev, [moduleKey]: data }));
+      // Keep the mini-card "ITEMS N" button count in sync with the actual panel data.
+      setItemsSummary((prev) => ({
+        ...(prev || {}),
+        [moduleKey]: { invoiceCount: data.invoiceCount, contractCount: data.contractCount }
+      }));
+    } catch (e: any) {
+      setItemsError(e?.message || 'Failed to load items');
+    } finally {
+      setItemsLoading(false);
     }
   };
 

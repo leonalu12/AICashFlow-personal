@@ -86,7 +86,6 @@ Task: Write the "Fixed vs Variable (Paid Payables)" section.
 - 4 to 6 sentences, one short paragraph, professional and clear.
 - Keep it concise (target 60–95 words).
 - Use the fixed vs variable split from evidence and interpret what it implies about controllability and forecasting.
-- Mention top paid categories if available; if not available, state that clearly in one sentence (no filler).
 `.trim();
 }
 

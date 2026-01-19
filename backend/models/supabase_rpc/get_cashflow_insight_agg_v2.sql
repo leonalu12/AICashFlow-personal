@@ -161,7 +161,7 @@ begin
   ),
   top_overdue_customers as (
     select
-      counterparty_label as customer_name,
+      customer_name,
       direction,
       sum(outstanding_amount) as outstanding_amount
     from base_open_overdue
@@ -171,6 +171,7 @@ begin
   ),
   top_overdue_items as (
     select
+      id,
       direction,
       status,
       due_date,
@@ -178,10 +179,28 @@ begin
       outstanding_amount,
       contract_number,
       contract_title,
-      counterparty_label as customer_name,
+      customer_name,
       stage_name
     from base_open_overdue
     order by outstanding_amount desc
+    limit 8
+  ),
+  top_overdue_items_by_overdue_days as (
+    -- AR-only: oldest overdue invoices (tie-breaker: larger outstanding first)
+    select
+      id,
+      direction,
+      status,
+      due_date,
+      overdue_days,
+      outstanding_amount,
+      contract_number,
+      contract_title,
+      customer_name,
+      stage_name
+    from base_open_overdue
+    where upper(coalesce(direction::text,'')) = 'RECEIVABLE'
+    order by overdue_days desc, outstanding_amount desc
     limit 8
   ),
   upcoming_dir as (
@@ -201,6 +220,24 @@ begin
       sum(outstanding_amount) as amt
     from base_upcoming_due
     group by 1,2
+  ),
+  upcoming_top_items_by_due_date as (
+    -- AP focus: earliest upcoming due (tie-breaker: larger outstanding first)
+    select
+      id,
+      direction,
+      status,
+      due_date,
+      days_until_due,
+      outstanding_amount,
+      contract_number,
+      contract_title,
+      customer_name,
+      stage_name
+    from base_upcoming_due
+    where upper(coalesce(direction::text,'')) = 'PAYABLE'
+    order by due_date asc, outstanding_amount desc
+    limit 8
   ),
   open_overdue_totals as (
     select
@@ -234,10 +271,24 @@ begin
       (select amt from top5_out) as top5_out_amt
   ),
   open_overdue_risk_bucket as (
-    -- 风险账龄占比：61-90 与 90+ 的金额（结构性风险信号）
+    -- 风险账龄占比（AR-only）：RECEIVABLE 的 61-90 与 90+ 金额（结构性风险信号）
     select
-      coalesce(sum(outstanding_amount) filter (where overdue_days between 61 and 90),0) as amt_61_90,
-      coalesce(sum(outstanding_amount) filter (where overdue_days > 90),0) as amt_90_plus
+      coalesce(
+        sum(outstanding_amount)
+        filter (
+          where overdue_days between 61 and 90
+            and upper(coalesce(direction::text,'')) = 'RECEIVABLE'
+        ),
+        0
+      ) as amt_61_90,
+      coalesce(
+        sum(outstanding_amount)
+        filter (
+          where overdue_days > 90
+            and upper(coalesce(direction::text,'')) = 'RECEIVABLE'
+        ),
+        0
+      ) as amt_90_plus
     from base_open_overdue
   ),
   paid_late_dir as (
@@ -378,15 +429,16 @@ begin
       'by_direction', (select coalesce(jsonb_object_agg(direction, amt), '{}'::jsonb) from open_overdue_dir),
       'aging_buckets', (select coalesce(jsonb_agg(jsonb_build_object('direction',direction,'bucket',bucket,'count',cnt,'amount',amt)), '[]'::jsonb) from open_overdue_aging),
       'top_customers', (select coalesce(jsonb_agg(jsonb_build_object('customer_name',customer_name,'direction',direction,'outstanding_amount',outstanding_amount)), '[]'::jsonb) from top_overdue_customers),
-      'top_items', (select coalesce(jsonb_agg(jsonb_build_object('direction',direction,'status',status,'due_date',due_date,'overdue_days',overdue_days,'outstanding_amount',outstanding_amount,'contract_number',contract_number,'contract_title',contract_title,'customer_name',customer_name,'stage_name',stage_name)), '[]'::jsonb) from top_overdue_items),
+      'top_items', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'direction',direction,'status',status,'due_date',due_date,'overdue_days',overdue_days,'outstanding_amount',outstanding_amount,'contract_number',contract_number,'contract_title',contract_title,'customer_name',customer_name,'stage_name',stage_name)), '[]'::jsonb) from top_overdue_items),
+      'top_items_by_overdue_days', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'direction',direction,'status',status,'due_date',due_date,'overdue_days',overdue_days,'outstanding_amount',outstanding_amount,'contract_number',contract_number,'contract_title',contract_title,'customer_name',customer_name,'stage_name',stage_name)), '[]'::jsonb) from top_overdue_items_by_overdue_days),
       'top5_concentration', jsonb_build_object(
         'all', case when (select total_all from open_overdue_totals) = 0 then 0 else (select top5_all_amt from open_overdue_top5_concentration) / (select total_all from open_overdue_totals) end,
         'receivable', case when (select total_in from open_overdue_totals) = 0 then 0 else (select top5_in_amt from open_overdue_top5_concentration) / (select total_in from open_overdue_totals) end,
         'payable', case when (select total_out from open_overdue_totals) = 0 then 0 else (select top5_out_amt from open_overdue_top5_concentration) / (select total_out from open_overdue_totals) end
       ),
       'risk_bucket_share_61_90_plus', case
-        when (select total_all from open_overdue_totals) = 0 then 0
-        else ((select amt_61_90 from open_overdue_risk_bucket) + (select amt_90_plus from open_overdue_risk_bucket)) / (select total_all from open_overdue_totals)
+        when (select total_in from open_overdue_totals) = 0 then 0
+        else ((select amt_61_90 from open_overdue_risk_bucket) + (select amt_90_plus from open_overdue_risk_bucket)) / (select total_in from open_overdue_totals)
       end
     ),
     'upcoming_due', jsonb_build_object(
@@ -411,6 +463,7 @@ begin
         ) t
       )
       ,
+      'top_items_by_due_date', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'direction',direction,'status',status,'due_date',due_date,'days_until_due',days_until_due,'outstanding_amount',outstanding_amount,'contract_number',contract_number,'contract_title',contract_title,'customer_name',customer_name,'stage_name',stage_name)), '[]'::jsonb) from upcoming_top_items_by_due_date),
       'payables_category_sums', (select coalesce(jsonb_agg(jsonb_build_object('category',category,'outstanding_amount',outstanding_amount)), '[]'::jsonb) from payable_upcoming_category_sum),
       'payables_top_counterparties', (select coalesce(jsonb_agg(jsonb_build_object('counterparty',counterparty,'outstanding_amount',outstanding_amount)), '[]'::jsonb) from payable_upcoming_vendor_sum)
     ),

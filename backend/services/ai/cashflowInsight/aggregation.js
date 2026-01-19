@@ -82,6 +82,30 @@ function buildAggregatedListsFromPayments({ openOverdue, upcomingDue, paidInPeri
     .sort((a, b) => getOutstandingAmount(b) - getOutstandingAmount(a))
     .slice(0, 8)
     .map((p) => ({
+      id: p?.id || null,
+      direction: p?.direction || null,
+      status: p?.status || null,
+      due_date: p?.due_date || null,
+      overdue_days: getOverdueDays(p?.due_date, today),
+      outstanding_amount: getOutstandingAmount(p),
+      contract_number: p?.contracts?.contract_number || null,
+      contract_title: p?.contracts?.title || null,
+      customer_name: counterpartyLabel(p),
+      stage_name: p?.stage_name || null
+    }));
+
+  const openOverdueOldestItems = (openOverdue || [])
+    .filter((p) => String(p?.direction || '').toUpperCase() === 'RECEIVABLE')
+    .slice()
+    .sort((a, b) => {
+      const da = getOverdueDays(a?.due_date, today) ?? -1;
+      const db = getOverdueDays(b?.due_date, today) ?? -1;
+      if (db !== da) return db - da;
+      return getOutstandingAmount(b) - getOutstandingAmount(a);
+    })
+    .slice(0, 8)
+    .map((p) => ({
+      id: p?.id || null,
       direction: p?.direction || null,
       status: p?.status || null,
       due_date: p?.due_date || null,
@@ -205,7 +229,8 @@ function buildAggregatedListsFromPayments({ openOverdue, upcomingDue, paidInPeri
       by_direction: summarizeOutstanding(openOverdue).byDirection,
       aging_buckets: openOverdueBuckets,
       top_customers: openOverdueTopCustomers,
-      top_items: openOverdueTopItems
+      top_items: openOverdueTopItems,
+      top_items_by_overdue_days: openOverdueOldestItems
     },
     upcoming_due: {
       count: upcomingDue?.length || 0,

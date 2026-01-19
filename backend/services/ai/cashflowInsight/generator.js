@@ -77,6 +77,305 @@ function hasRequiredEvidenceMarkers(text) {
   return hasTop5 && hasRiskBucket && hasTerms && hasUpcomingPayables;
 }
 
+function fmtMoney(n) {
+  return `$${Math.round(Number(n || 0)).toLocaleString('en-US')}`;
+}
+
+function buildArOverdueDeterministic({ metrics }) {
+  const ov = metrics?.open_overdue || {};
+  const byDir = ov?.by_direction || {};
+  const ovAR = byDir.RECEIVABLE ?? byDir.receivable ?? 0;
+
+  const topItems = Array.isArray(ov?.top_items) ? ov.top_items : [];
+  const topByAmount = topItems
+    .filter((it) => String(it?.direction || '').toUpperCase() === 'RECEIVABLE')
+    .slice()
+    .sort((a, b) => Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0))
+    .slice(0, 3);
+
+  const topByOverdue = (Array.isArray(ov?.top_items_by_overdue_days) ? ov.top_items_by_overdue_days : [])
+    .filter((it) => String(it?.direction || '').toUpperCase() === 'RECEIVABLE')
+    .slice()
+    .sort((a, b) => {
+      const da = Number(a?.overdue_days ?? 0);
+      const db = Number(b?.overdue_days ?? 0);
+      if (db !== da) return db - da;
+      return Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0);
+    })
+    .slice(0, 3);
+
+  const fmtItem = (it, idx) => {
+    const name = it?.customer_name || it?.contract_title || it?.contract_number || 'UNMAPPED_COUNTERPARTY';
+    const money = fmtMoney(it?.outstanding_amount);
+    const due = it?.due_date ? String(it.due_date) : 'n/a';
+    const days = it?.overdue_days != null ? `${Math.round(Number(it.overdue_days))} days` : 'n/a';
+    return `  - ${idx + 1}) ${name} — ${money} (due ${due}, overdue ${days})`;
+  };
+
+  const lines = [];
+  lines.push(`1. Open overdue: ${fmtMoney(ovAR)}`);
+
+  lines.push(`2. AR overdue top 3 invoices by outstanding:`);
+  if (topByAmount.length) lines.push(...topByAmount.map((it, i) => fmtItem(it, i)));
+  else lines.push('  - None identified from evidence.');
+
+  lines.push(`3. AR overdue oldest top 3 invoices:`);
+  if (topByOverdue.length) lines.push(...topByOverdue.map((it, i) => fmtItem(it, i)));
+  else lines.push('  - None identified from evidence.');
+
+  return lines.join('\n');
+}
+
+function buildApNext30Deterministic({ metrics }) {
+  const up = metrics?.upcoming_due || {};
+  const byDir = up?.by_direction || {};
+  const upAP = byDir.PAYABLE ?? byDir.payable ?? 0;
+  const missingDue = Number(up?.missing_due_date_payables_count || 0) || 0;
+
+  const topItems = Array.isArray(up?.top_items) ? up.top_items : [];
+  const topByAmount = topItems
+    .filter((it) => String(it?.direction || '').toUpperCase() === 'PAYABLE')
+    .filter((it) => it?.due_date) // defensive: missing due_date are excluded from the scope
+    .slice()
+    .sort((a, b) => Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0))
+    .slice(0, 3);
+
+  const urgentItems = (Array.isArray(up?.top_items_by_due_date) ? up.top_items_by_due_date : topItems)
+    .filter((it) => String(it?.direction || '').toUpperCase() === 'PAYABLE')
+    .filter((it) => it?.due_date)
+    .slice()
+    .sort((a, b) => {
+      const da = String(a?.due_date || '');
+      const db = String(b?.due_date || '');
+      const cmp = da.localeCompare(db);
+      if (cmp !== 0) return cmp;
+      return Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0);
+    })
+    .slice(0, 3);
+
+  const fmtItem = (it, idx) => {
+    // For AP cards, show only counterparty/company name (do not fall back to contract title/number).
+    const name = it?.customer_name || 'UNMAPPED_COUNTERPARTY';
+    const money = fmtMoney(it?.outstanding_amount);
+    const due = it?.due_date ? String(it.due_date) : 'n/a';
+    const days =
+      it?.days_until_due != null ? `${Math.round(Number(it.days_until_due))} days` : 'n/a';
+    return `  - ${idx + 1}) ${name} — ${money} (due ${due}, due in ${days})`;
+  };
+
+  const cash = metrics?.cash_safety || {};
+  const buffer = cash?.buffer;
+  const bufferMoney = buffer != null ? Number(buffer) : null;
+
+  const buckets = Array.isArray(up?.aging_buckets) ? up.aging_buckets : [];
+  const ap15 = buckets
+    .filter((b) => String(b?.direction || '').toUpperCase() === 'PAYABLE')
+    .filter((b) => String(b?.bucket || '') === '0-15')
+    .reduce((sum, b) => sum + Number(b?.amount ?? b?.amt ?? 0), 0);
+  const ap30 = Number(upAP || 0);
+
+  const fmtCoverage = (due) => {
+    if (bufferMoney == null) return { ratio: 'n/a', headroom: 'n/a' };
+    const d = Number(due || 0);
+    if (d <= 0) return { ratio: 'n/a', headroom: fmtMoney(bufferMoney) };
+    const ratio = bufferMoney / d;
+    const headroom = bufferMoney - d;
+    return { ratio: `${ratio.toFixed(1)}x`, headroom: fmtMoney(headroom) };
+  };
+  const c15 = fmtCoverage(ap15);
+  const c30 = fmtCoverage(ap30);
+
+  const lines = [];
+  const note = missingDue > 0 ? ` (excluded ${missingDue} unpaid AP invoices missing due_date)` : '';
+  lines.push(`1. Upcoming AP (next 30 days): ${fmtMoney(upAP)}${note}`);
+
+  lines.push(`2. AP top 3 invoices by outstanding:`);
+  if (topByAmount.length) lines.push(...topByAmount.map((it, i) => fmtItem(it, i)));
+  else lines.push('  - None identified from evidence.');
+
+  lines.push(`3. AP most urgent top 3 invoices (earliest due):`);
+  if (urgentItems.length) lines.push(...urgentItems.map((it, i) => fmtItem(it, i)));
+  else lines.push('  - None identified from evidence.');
+
+  if (bufferMoney == null) {
+    lines.push('4. Cash coverage (15 days / 30 days): unavailable (missing cash safety settings)');
+  } else {
+    lines.push(
+      `4. Cash coverage (using cash buffer): 15 days ${c15.ratio} (headroom ${c15.headroom}); 30 days ${c30.ratio} (headroom ${c30.headroom})`
+    );
+  }
+
+  return lines.join('\n');
+}
+
+function buildArAgingBucketsDeterministic({ metrics }) {
+  const ov = metrics?.open_overdue || {};
+  const byDir = ov?.by_direction || {};
+  const ovAR = Number(byDir.RECEIVABLE ?? byDir.receivable ?? 0) || 0;
+
+  const bucketOrder = ['0-15', '16-30', '31-45', '46-60', '61-90', '90+'];
+  const buckets = Array.isArray(ov?.aging_buckets) ? ov.aging_buckets : [];
+  const arBucketSums = new Map(bucketOrder.map((b) => [b, 0]));
+  for (const b of buckets) {
+    if (String(b?.direction || '').toUpperCase() !== 'RECEIVABLE') continue;
+    const key = String(b?.bucket || '').trim();
+    if (!arBucketSums.has(key)) continue;
+    arBucketSums.set(key, Number(arBucketSums.get(key) || 0) + Number(b?.amount ?? b?.amt ?? 0));
+  }
+
+  const lines = [];
+  lines.push('1. AR overdue aging buckets (amount):');
+  for (const k of bucketOrder) {
+    const label = k === '90+' ? '90+ days' : `${k} days`;
+    lines.push(`- ${label}: ${fmtMoney(arBucketSums.get(k) || 0)}`);
+  }
+
+  return {
+    text: lines.join('\n'),
+    bucketOrder,
+    arBucketSums,
+    ovAR
+  };
+}
+
+function buildArAgingRiskPrompt({ bucketOrder, arBucketSums, ovAR, thresholds }) {
+  const P = Number(thresholds?.highRiskSharePct ?? 20);
+  const Q = Number(thresholds?.largestBucketSharePct ?? 40);
+
+  const total = Math.max(Number(ovAR || 0), 0);
+  const amt61_90 = Number(arBucketSums.get('61-90') || 0);
+  const amt90 = Number(arBucketSums.get('90+') || 0);
+  const highRiskShare = total > 0 ? (amt61_90 + amt90) / total : 0;
+
+  let largestBucket = '0-15';
+  let largestAmt = -1;
+  for (const b of bucketOrder) {
+    const amt = Number(arBucketSums.get(b) || 0);
+    if (amt > largestAmt) {
+      largestAmt = amt;
+      largestBucket = b;
+    }
+  }
+  const largestShare = total > 0 ? largestAmt / total : 0;
+
+  const pct1 = `${(highRiskShare * 100).toFixed(1)}%`;
+  const pct2 = `${(largestShare * 100).toFixed(1)}%`;
+
+  const facts = [
+    `Total AR open overdue: ${fmtMoney(total)}.`,
+    ...bucketOrder.map((b) => `Bucket ${b}: ${fmtMoney(arBucketSums.get(b) || 0)}.`),
+    `High-risk share (61-90 + 90+): ${pct1}. Threshold: ${P}%.`,
+    `Largest bucket: ${largestBucket} with share ${pct2}. Threshold: ${Q}%.`
+  ];
+
+  const prompt = [
+    'You are a finance analyst writing for a business user.',
+    'Write in clear, professional English.',
+    '',
+    'Task: Write "Risk reminders" for AR overdue aging buckets.',
+    'Output rules (strict):',
+    '- 2 to 4 sentences, one short paragraph.',
+    '- Cautious / risk-aware tone. No action plan.',
+    '- Do NOT mention any company/contract/customer names.',
+    '- Do NOT introduce any new numbers. Use only the FACTS values verbatim.',
+    '- Must explicitly state whether High-risk share is above or below the 20% threshold, and whether Largest bucket share is above or below the 40% threshold.',
+    '',
+    'FACTS (copy values exactly; do not change formatting):',
+    ...facts.map((l) => `- ${l}`)
+  ].join('\n');
+
+  const allowedMoney = new Set(bucketOrder.map((b) => fmtMoney(arBucketSums.get(b) || 0)));
+  allowedMoney.add(fmtMoney(total));
+  const allowedPct = new Set([pct1, pct2, `${P}%`, `${Q}%`]);
+
+  return {
+    prompt,
+    facts: { total, highRiskSharePct: pct1, largestBucket, largestBucketSharePct: pct2, P, Q },
+    allowedMoney,
+    allowedPct
+  };
+}
+
+function buildArAgingRiskFallback({ facts }) {
+  // Deterministic fallback if the model violates numeric constraints (kept short & cautious).
+  const hi = String(facts?.highRiskSharePct || 'n/a');
+  const lb = String(facts?.largestBucket || 'n/a');
+  const lbPct = String(facts?.largestBucketSharePct || 'n/a');
+  const P = Number(facts?.P ?? 20);
+  const Q = Number(facts?.Q ?? 40);
+  return `High-risk aging (61-90 + 90+) is ${hi} versus the ${P}% threshold. The largest bucket is ${lb} at ${lbPct} versus the ${Q}% threshold. This aging profile indicates elevated timing uncertainty in collections relative to the thresholds.`;
+}
+
+function buildFixedVariableDeterministic({ metrics, dateRange }) {
+  const fv = metrics?.payables_paid_in_period?.fixed_variable_by_supplier || null;
+  if (!fv || !fv?.totals) return 'No paid AP expense was recorded for this month, so fixed vs variable cannot be evaluated.';
+
+  const total = Number(fv?.totals?.total_cash_paid || 0);
+  const fixed = Number(fv?.totals?.fixed_cash_paid || 0);
+  const variable = Number(fv?.totals?.variable_cash_paid || 0);
+  const fixedShare = Number(fv?.totals?.fixed_share || 0);
+  const threshold = Number(fv?.threshold_pct ?? 20);
+
+  if (total <= 0) return 'No paid AP expense was recorded for this month, so fixed vs variable cannot be evaluated.';
+
+  const fmtPct = (x) => `${(Number(x || 0) * 100).toFixed(1)}%`;
+
+  const monthLabel = (() => {
+    const s = String(dateRange?.startDate || '').slice(0, 10);
+    // Prefer "January 2026" style; fallback to YYYY-MM.
+    try {
+      const dayjs = require('dayjs');
+      if (s) return dayjs(s).format('MMMM YYYY');
+    } catch {}
+    return s ? s.slice(0, 7) : 'this month';
+  })();
+
+  const fmtDelta = (r) => {
+    const prev = Number(r?.prevAmt || 0);
+    const curr = Number(r?.currAmt || 0);
+    if (prev <= 0) return 'new';
+    const pct = ((curr - prev) / Math.max(prev, 1)) * 100;
+    const sign = pct >= 0 ? '+' : '';
+    return `${sign}${pct.toFixed(0)}% vs prior`;
+  };
+
+  const rigidity = (() => {
+    if (fixedShare >= 0.6) return 'more rigid';
+    if (fixedShare <= 0.4) return 'more flexible';
+    return 'mixed';
+  })();
+
+  const lines = [];
+  lines.push(`1. Paid AP expense (${monthLabel}):`);
+  lines.push(`- total: ${fmtMoney(total)}`);
+  lines.push(`- fixed: ${fmtMoney(fixed)} (${fmtPct(fixedShare)})`);
+  lines.push(`- variable: ${fmtMoney(variable)} (${fmtPct(1 - fixedShare)})`);
+  lines.push(`Interpretation: this month's AP spend appears ${rigidity} (fixed vs variable split based on supplier stability, <= ${threshold}% change vs prior).`);
+
+  const topFixed = Array.isArray(fv?.top_fixed_suppliers) ? fv.top_fixed_suppliers : [];
+  const topVar = Array.isArray(fv?.top_variable_suppliers) ? fv.top_variable_suppliers : [];
+
+  lines.push('2. Top suppliers (fixed vs variable):');
+  lines.push('   Fixed (most stable):');
+  if (topFixed.length) {
+    topFixed.slice(0, 3).forEach((r, i) => {
+      lines.push(`   - ${i + 1}) ${r.name}: ${fmtMoney(r.currAmt)} (${fmtDelta(r)})`);
+    });
+  } else {
+    lines.push('   - None identified (no recurring suppliers within threshold).');
+  }
+  lines.push('   Variable (least stable):');
+  if (topVar.length) {
+    topVar.slice(0, 3).forEach((r, i) => {
+      lines.push(`   - ${i + 1}) ${r.name}: ${fmtMoney(r.currAmt)} (${fmtDelta(r)})`);
+    });
+  } else {
+    lines.push('   - None identified.');
+  }
+
+  return lines.join('\n');
+}
+
 async function generateWithModel({ prompt, model, temperature, maxTokens }) {
   return await geminiConverseText({
     prompt,
@@ -89,7 +388,6 @@ async function generateWithModel({ prompt, model, temperature, maxTokens }) {
 async function getCashflowInsightPrompt({ orgId, timeframe }) {
   const { timeframeLabel, dateRange, metrics, lists, evidenceLines } = await computeInsightInputs({ orgId, timeframe });
   // Debug prompt: show the module prompts in order (Scheme B)
-  const fmtMoney = (n) => `$${Math.round(Number(n || 0)).toLocaleString('en-US')}`;
   const top3Collect = (lists?.open_overdue_top_customers || [])
     .filter((x) => String(x?.direction || '').toUpperCase() === 'RECEIVABLE')
     .slice(0, 3)
@@ -132,7 +430,6 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     const flashModel = process.env.GEMINI_TEXT_MODEL || 'gemini-1.5-flash';
     const proModel = process.env.GEMINI_INSIGHT_MODEL || 'gemini-1.5-pro';
 
-    const fmtMoney = (n) => `$${Math.round(Number(n || 0)).toLocaleString('en-US')}`;
     const ym = dateRange.startDate.slice(0, 7);
     const dir = (x) => String(x?.direction || '').toUpperCase();
 
@@ -254,7 +551,7 @@ async function generateGeminiInsight({ orgId, timeframe }) {
         .map((x) => `${x.customer_name} (${fmtMoney(x.outstanding_amount)})`);
       return [
         `Open overdue totals ${fmtMoney(ovTotal)}, with AR at ${fmtMoney(ovAR)}.`,
-        `High-risk AR aging (61–90 + 90+) accounts for ${(riskShare * 100).toFixed(1)}% of open overdue.`,
+        `High-risk AR aging (61–90 + 90+) accounts for ${(riskShare * 100).toFixed(1)}% of open overdue AR.`,
         `Receivable concentration (Top-5 share) is ${top5?.receivable != null ? `${Math.round(Number(top5.receivable) * 100)}%` : 'not available from evidence'}.`,
         names.length ? `Largest overdue counterparties include ${names.join(', ')}.` : 'Top overdue counterparties were not available from the evidence.',
         'Priority is to prevent roll-forward into 90+ by escalating follow-ups on the largest balances first.'
@@ -265,12 +562,9 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       const upTotal = metrics?.upcoming_due?.total_outstanding_amount || 0;
       const upByDir = metrics?.upcoming_due?.by_direction || {};
       const upAP = upByDir.PAYABLE || 0;
-      const cats = (lists?.upcoming_payables_category_sums || []).slice(0, 3).map((x) => `${x.category} ${fmtMoney(x.outstanding_amount)}`);
       const pays = (lists?.upcoming_payables_top_counterparties || []).slice(0, 3).map((x) => `${x.counterparty} (${fmtMoney(x.outstanding_amount)})`);
       const out = [];
       out.push(`Upcoming due in the next 30 days totals ${fmtMoney(upTotal)}, with AP at ${fmtMoney(upAP)}.`);
-      if (upAP > 0 && cats.length) out.push(`Top upcoming AP categories are ${cats.join(', ')}.`);
-      if (upAP > 0 && !cats.length) out.push('Upcoming AP exists, but category mapping may be incomplete in the current data feed.');
       if (pays.length) out.push(`Largest payables are to ${pays.join(', ')}.`);
       if (!pays.length) out.push('No top pay counterparties were identified from the available evidence.');
       out.push('Sequence payments against the AR collection plan to avoid liquidity shocks.');
@@ -289,7 +583,7 @@ async function generateGeminiInsight({ orgId, timeframe }) {
         : [];
       return [
         arBuckets.length ? `Largest AR overdue aging buckets are ${arBuckets.join(', ')}.` : 'AR aging buckets were not available from the evidence.',
-        `High-risk AR (61–90 + 90+) represents ${(riskShare * 100).toFixed(1)}% of open overdue.`,
+        `High-risk AR (61–90 + 90+) represents ${(riskShare * 100).toFixed(1)}% of open overdue AR.`,
         'A heavier mix in older buckets increases cash timing uncertainty and typically requires tighter follow-up cadence and escalation.'
       ].join(' ');
     };
@@ -301,14 +595,8 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       const paidVar = paidCats.filter((x) => !fixedSet.has(String(x?.category || '').toUpperCase())).reduce((s, x) => s + Number(x?.cash_amount || 0), 0);
       const paidTot = paidFixed + paidVar;
       if (paidTot <= 0) return 'No payables were paid in this period, so fixed vs variable spend cannot be evaluated from cash payments.';
-      const topCats = paidCats
-        .slice()
-        .sort((a, b) => Number(b?.cash_amount || 0) - Number(a?.cash_amount || 0))
-        .slice(0, 3)
-        .map((x) => `${x.category} ${fmtMoney(x.cash_amount)}`);
       return [
         `Paid payables split into Fixed ${fmtMoney(paidFixed)} (${((paidFixed / paidTot) * 100).toFixed(1)}%) and Variable ${fmtMoney(paidVar)} (${((paidVar / paidTot) * 100).toFixed(1)}%).`,
-        topCats.length ? `Top paid categories include ${topCats.join(', ')}.` : 'Top paid categories were not available from the evidence.',
         'A higher fixed share reduces short-term controllability, while variable spend typically offers faster levers for cash preservation and forecasting improvement.'
       ].join(' ');
     };
@@ -337,14 +625,13 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       const ovTotal = metrics?.open_overdue?.total_outstanding_amount || 0;
       const riskShare = Number(metrics?.open_overdue?.risk_bucket_share_61_90_plus || 0);
       const top5 = metrics?.open_overdue?.top5_concentration || {};
-      const upCats = (lists?.upcoming_payables_category_sums || []).slice(0, 1)[0];
+      // Categories are intentionally not surfaced in Insight UI.
+      // const upCats = (lists?.upcoming_payables_category_sums || []).slice(0, 1)[0];
 
       const risks = [
         `- AR concentration risk: Trigger is Top-5 share receivable ${top5?.receivable != null ? `${Math.round(Number(top5.receivable) * 100)}%` : 'n/a'}. Impact is that one delayed payer can materially shift cash timing.`,
         `- High-risk AR aging: Trigger is 61–90 + 90+ share ${(riskShare * 100).toFixed(1)}%. Impact is lower collectability and higher cash timing uncertainty.`,
-        upCats?.category
-          ? `- Upcoming AP category pressure: Trigger is ${upCats.category} ${fmtMoney(upCats.outstanding_amount)} due within 30 days. Impact is near-term cash outflow concentration.`
-          : `- Data completeness: Trigger is missing invoice_date/policy mapping for terms. Impact is less reliable timing/forecasting until mappings are fixed.`
+        `- Upcoming AP pressure: Trigger is AP due within 30 days (total ${fmtMoney(metrics?.upcoming_due?.by_direction?.PAYABLE || 0)}). Impact is near-term cash outflow concentration.`
       ];
 
       return (
@@ -364,7 +651,8 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     const upAP = upByDir.PAYABLE || 0;
     const riskShare = Number(metrics?.open_overdue?.risk_bucket_share_61_90_plus || 0);
     const top5 = metrics?.open_overdue?.top5_concentration || {};
-    const topApCat = (lists?.upcoming_payables_category_sums || [])[0] || null;
+    // Categories are intentionally not surfaced in Insight UI.
+    // const topApCat = (lists?.upcoming_payables_category_sums || [])[0] || null;
 
     const factsAr = [
       `Open overdue total (all): ${fmtMoney(ovTotal)}.`,
@@ -377,7 +665,7 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     const factsAp = [
       `Upcoming due next 30 days total (all): ${fmtMoney(upTotal)}.`,
       `Upcoming AP (next 30 days): ${fmtMoney(upAP)}.`,
-      topApCat?.category ? `Top upcoming AP category: ${topApCat.category} ${fmtMoney(topApCat.outstanding_amount)}.` : 'Top upcoming AP category: none identified.',
+      null,
       paySeeds.length ? `Top upcoming AP counterparties: ${paySeeds.map((x) => `${x.name} ${x.money}`).join(', ')}.` : 'Top upcoming AP counterparties: none identified.'
     ];
 
@@ -408,20 +696,51 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       paidTot > 0 ? `Fixed share: ${((paidFixed / paidTot) * 100).toFixed(1)}%. Variable share: ${((paidVar / paidTot) * 100).toFixed(1)}%.` : 'No paid payables recorded in period.'
     ];
 
-    let arText = await safeCall(withFacts(buildArOverduePrompt({ timeframe: timeframeLabel, dateRange, evidenceLines, top3Collect }), factsAr), proModel, 750);
-    if (!looksComplete(arText)) arText = buildArOverdueFallback();
-    arText = stripLeadingSectionTitle(arText, 'AR Overdue');
+    // AR Overdue: deterministic 1/2/3/4 checklist (AR-only, verifiable)
+    let arText = buildArOverdueDeterministic({ metrics });
 
-    let apText = await safeCall(withFacts(buildApNext30Prompt({ timeframe: timeframeLabel, dateRange, evidenceLines, top3Pay }), factsAp), proModel, 750);
-    if (!looksComplete(apText)) apText = buildApNext30Fallback();
-    apText = stripLeadingSectionTitle(apText, 'AP & Next 30 Days');
+    // AP & Next 30 Days: deterministic 1/2/3/4 checklist (AP-only, verifiable)
+    let apText = buildApNext30Deterministic({ metrics });
 
-    let agingText = await safeCall(withFacts(buildArAgingPrompt({ timeframe: timeframeLabel, dateRange, evidenceLines }), factsAging), proModel, 700);
-    if (!looksComplete(agingText)) agingText = buildAgingFallback();
+    // Overdue Aging (AR only): deterministic buckets + AI-generated (constrained) risk reminders
+    const agingDet = buildArAgingBucketsDeterministic({ metrics });
+    const riskCtx = buildArAgingRiskPrompt({
+      bucketOrder: agingDet.bucketOrder,
+      arBucketSums: agingDet.arBucketSums,
+      ovAR: agingDet.ovAR,
+      thresholds: { highRiskSharePct: 20, largestBucketSharePct: 40 }
+    });
+
+    const violatesAllowedMoneySet = (text, allowed) => {
+      const s = String(text || '');
+      const monies = s.match(/\$\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g) || [];
+      return monies.some((m) => !allowed.has(m));
+    };
+    const violatesAllowedPctSet = (text, allowed) => {
+      const s = String(text || '');
+      const pcts = s.match(/\b\d+(?:\.\d+)?%/g) || [];
+      return pcts.some((p) => !allowed.has(p));
+    };
+
+    let riskText = await safeCall(riskCtx.prompt, proModel, 260);
+    // Validate: no new numbers, and must include both computed shares + thresholds.
+    if (
+      !riskText ||
+      violatesAllowedMoneySet(riskText, riskCtx.allowedMoney) ||
+      violatesAllowedPctSet(riskText, riskCtx.allowedPct) ||
+      !String(riskText).includes(String(riskCtx.facts.highRiskSharePct)) ||
+      !String(riskText).includes(String(riskCtx.facts.largestBucketSharePct)) ||
+      !String(riskText).includes(`${riskCtx.facts.P}%`) ||
+      !String(riskText).includes(`${riskCtx.facts.Q}%`)
+    ) {
+      riskText = buildArAgingRiskFallback({ facts: riskCtx.facts });
+    }
+
+    let agingText = [agingDet.text, '', '2. Risk reminders:', riskText.trim()].join('\n');
     agingText = stripLeadingSectionTitle(agingText, 'Overdue Aging');
 
-    let fvText = await safeCall(withFacts(buildFixedVariablePrompt({ timeframe: timeframeLabel, dateRange, evidenceLines }), factsFv), proModel, 700);
-    if (!looksComplete(fvText)) fvText = buildFixedVariableFallback();
+    // Fixed vs Variable: deterministic (supplier stability) to avoid category assumptions
+    let fvText = buildFixedVariableDeterministic({ metrics, dateRange });
     fvText = stripLeadingSectionTitle(fvText, 'Fixed vs Variable');
 
     // Action Plan + Risk Watchlist: prefer Gemini for better wording, but strictly validate dates (must match DB due_date).
