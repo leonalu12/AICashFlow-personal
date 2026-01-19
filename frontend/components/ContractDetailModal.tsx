@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, FileText, Download, AlertCircle, Edit2, Trash2, Save, Upload, Plus } from 'lucide-react';
-import { Contract, ContractStatus, PaymentTerm, PaymentStatus, PaymentPolicy, Theme } from '../types';
+import { Contract, ContractStatus, PaymentTerm, PaymentStatus, PaymentPolicy, Theme, Project } from '../types';
 import { getAuthHeaders, getAuthToken } from '../lib/auth';
+import { getProjects } from '../services/projectService';
 
 interface ContractDetailModalProps {
   contract: Contract;
@@ -43,6 +44,9 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   const [dbContract, setDbContract] = useState<any | null>(null);
   const [newPaymentInvoiceFile, setNewPaymentInvoiceFile] = useState<File | null>(null);
 
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+
   // Theme Helpers
   const isDark = theme === 'dark';
   const bgPanel = isDark ? 'bg-[#111]' : 'bg-white';
@@ -58,20 +62,22 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
       try {
         setIsLoadingPayments(true);
         setLoadError(null);
+        setIsLoadingProjects(true); 
 
-        const res = await fetch(`/api/contract/${contract.id}`, {
-          headers: await getAuthHeaders(),
-        });
+      const headers = await getAuthHeaders();
 
-        if (!res.ok) {
-          throw new Error(`Failed to fetch contract detail (${res.status})`);
-        }
+      // ✅ 并行请求：同时获取 合同详情 和 项目列表
+      const contractPromise = fetch(`/api/contract/${contract.id}`, { headers });
+      const projectsPromise = getProjects();
 
-        const data = await res.json();
+      const [contractRes, projectsData] = await Promise.all([
+              contractPromise,
+              projectsPromise
+            ]);
+
+        const data = await contractRes.json();
         // ✅ 存合同本体（兼容两种后端返回结构）
         setDbContract(data.contract ?? data);
-        // ✅ 原有逻辑：存 payment terms
-        // setDbPayments(data.paymentTerms || []);
         const terms = (data.paymentTerms || []).map((t: any) => {
           // 如果只有 payment_policy_name，通过 name 查找对应的 id
           let policyId = t.payment_policy_id;
@@ -92,20 +98,22 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
               policyName = foundPolicy.name;
             }
           }
-
           return {
             ...t,
             payment_policy_id: policyId || undefined,
             payment_policy_name: policyName || '',
           };
         });
-
         setDbPayments(terms);
+        // 处理项目列表数据
+        setProjects(projectsData);
+  
       } catch (err) {
         console.error('❌ Failed to fetch contract detail:', err);
         setLoadError('Failed to load payment details');
       } finally {
         setIsLoadingPayments(false);
+        setIsLoadingProjects(false);
       }
     };
 
@@ -120,7 +128,8 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     { id: '3', name: 'Net 15', policy_type: 'NET_DAYS', days_value: 15 },
     { id: '4', name: 'Net 30', policy_type: 'NET_DAYS', days_value: 30 },
     { id: '5', name: 'Net 60', policy_type: 'NET_DAYS', days_value: 60 },
-    { id: '6', name: 'Next Month 20th', policy_type: 'FIXED_DATE', days_value: 20 }
+    { id: '6', name: 'Next Month 20th', policy_type: 'FIXED_DATE', days_value: 20 },
+    { id: '7', name: 'Not Applicable', policy_type: 'CUSTOM', days_value: null },
   ];
 
   const handleDelete = async () => {
@@ -260,6 +269,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         paidDate: newPayment.paid_date || null,
         status: normalizePaymentStatusForApi(newPayment.status),
         paidAmount: newPayment.paid_amount ?? 0,
+        projectId: editedContract.projectId || null,
       };
 
       const res = await fetch(`/api/contract/${contract.id}/payment-terms`, {
@@ -740,6 +750,47 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
               )}
             </div>
           </div>
+
+          <div className={`mt-6 mb-6 p-4 ${bgSub} border-2 ${borderMain} shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`}>
+              <label className={`text-[10px] font-black uppercase ${textSecondary} block mb-2`}>
+                Associated Project
+              </label>
+              
+              {isEditing ? (
+                <div className="relative">
+                  <select
+                    value={editedContract.projectId || ''} 
+                    onChange={e => setEditedContract({ ...editedContract, projectId: e.target.value })}
+                    disabled={isLoadingProjects}
+                    className={`${inputClass} appearance-none cursor-pointer`}
+                  >
+                    <option value="">-- NO PROJECT --</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {/* 显示 Project Name (你可以选择 p.name 或 p.companyName) */}
+                        {p.name} 
+                      </option>
+                    ))}
+                  </select>
+                  
+                  {/* 自定义下拉箭头 (为了保持风格一致) */}
+                  <div className={`absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none ${textPrimary}`}>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                  </div>
+                  
+                  {isLoadingProjects && <span className="text-[10px] text-gray-500 mt-1 block font-mono">Loading projects...</span>}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  {/* 文件夹图标 */}                  <svg className={`w-4 h-4 ${textSecondary}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
+                  
+                  <span className={`text-sm font-mono font-bold ${textPrimary}`}>
+                    {projects.find(p => p.id === ((dbContract as any)?.projectId || contract.projectId))?.name || '—'}
+                  </span>
+                </div>
+              )}
+            </div>    
+
 
           {/* Contract-level info: PO & Payment Terms Summary */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1228,46 +1279,8 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-8">
-            <div>
-              <label className={`text-[10px] font-black uppercase ${textSecondary} mb-1 block`}>Issue Date</label>
-              {isEditing ? (
-                <input
-                  type="date"
-                  value={editedContract.issueDate}
-                  onChange={e => setEditedContract({ ...editedContract, issueDate: e.target.value })}
-                  className={inputClass}
-                />
-              ) : (
-                <div className={`text-lg font-bold font-mono ${textPrimary}`}>{contract.issueDate}</div>
-              )}
-            </div>
-            <div>
-              <label className={`text-[10px] font-black uppercase ${textSecondary} mb-1 block`}>Complete Date</label>
-              {isEditing ? (
-                <input
-                  type="date"
-                  value={editedContract.paidDate || ''}
-                  onChange={e => setEditedContract({ ...editedContract, paidDate: e.target.value })}
-                  className={inputClass}
-                />
-              ) : (
-                <div className={`text-lg font-bold font-mono ${textPrimary}`}>{contract.paidDate || '-'}</div>
-              )}
-            </div>
-          </div>
-
           {/* Line Items */}
-          <div>
-            <h3 className={`text-sm font-black uppercase ${textPrimary} mb-3 tracking-wide`}>Line Items</h3>
-            <div className={`${bgSub} border-2 ${borderMain} p-4 space-y-2`}>
-              {contract.items?.map((item, idx) => (
-                <div key={idx} className="flex justify-between items-center text-sm font-bold font-mono uppercase">
-                  <span className={textSecondary}>• {item}</span>
-                </div>
-              )) || <p className={`text-xs font-mono font-bold ${textSecondary} opacity-50`}>// No specific items listed.</p>}
-            </div>
-          </div>
+            <h3 className={`text-sm font-black uppercase ${textPrimary} mb-3 tracking-wide`}>Contract</h3>
 
           {/* Preview / File */}
           <div
@@ -1279,7 +1292,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                 <FileText className="w-6 h-6" />
               </div>
               <div>
-                <div className={`font-black uppercase text-sm ${textPrimary} group-hover:text-black`}>Original_Contract.pdf</div>
+                <div className={`font-black uppercase text-sm ${textPrimary} group-hover:text-black`}>{editedContract.clientName}</div>
                 <div className={`text-[10px] font-mono font-bold ${textSecondary} group-hover:text-black`}>PREVIEW AVAILABLE • 2.4 MB</div>
               </div>
             </div>
