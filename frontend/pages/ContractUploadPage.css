@@ -630,6 +630,8 @@
 .cupTextarea,
 .cupDate {
   width: 100%;
+  height: 44px;
+  /* 让 input/select/date 高度完全一致 */
   background: transparent;
   border: 2px solid var(--border);
   padding: 10px 12px;
@@ -639,6 +641,17 @@
   transition: border 0.15s ease, background 0.15s ease;
   color: var(--text-primary);
 }
+
+.cupInputReadOnly {
+  cursor: not-allowed;
+  opacity: 0.85;
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.cup[data-theme="dark"] .cupInputReadOnly {
+  background: rgba(255, 255, 255, 0.06);
+}
+
 
 .cupInput:focus,
 .cupSelect:focus,
@@ -654,7 +667,7 @@
 
 .cupMoneySymbol {
   position: absolute;
-  left: 12px;
+  left: 2px;
   top: 50%;
   transform: translateY(-50%);
   font-weight: 900;
@@ -662,7 +675,7 @@
 }
 
 .cupMoneyInput {
-  padding-left: 26px;
+  padding-left: 10px;
 }
 
 /* Grid rows in form */
@@ -793,6 +806,34 @@
   border: 2px solid var(--border);
   background: var(--bg-panel);
 }
+
+/* ✅ Payment Schedule: hide number input spinners (only payments amount) */
+.cupPaymentRow .cupMoneyInput::-webkit-outer-spin-button,
+.cupPaymentRow .cupMoneyInput::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.cupPaymentRow .cupMoneyInput[type="number"] {
+  -moz-appearance: textfield;
+  /* Firefox */
+  appearance: textfield;
+  /* modern */
+}
+
+
+/* Payment Schedule 里的金额输入：让数字往下更居中一点 */
+.cupPaymentRow .cupMoneyInput {
+  height: 36px;
+  /* 你可以 34~40 调 */
+  line-height: 36px;
+  /* 跟 height 一样，数字会垂直居中 */
+  padding-top: 16px;
+  /* 想更往下：6->8 */
+  padding-bottom: 2px;
+  padding-left: 15px;
+}
+
 
 .cupStageTextarea {
   width: 100%;
@@ -929,6 +970,16 @@
   font-weight: 900;
   color: var(--text-primary);
 }
+
+.cupSummaryText {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  color: var(--text-primary);
+}
+
 
 .cupModalOverlay {
   position: fixed;

@@ -45,7 +45,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   const [file, setFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [extractedData, setExtractedData] = useState<Partial<Contract> | null>(null);
-  const [confidence, setConfidence] = useState<Record<string, number>>({});
+  // const [confidence, setConfidence] = useState<Record<string, number>>({});
   const [category, setCategory] = useState<'fixed' | 'variable' | undefined>(undefined);
   const [uploadedS3Key, setUploadedS3Key] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -175,12 +175,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
           };
 
           setExtractedData(mapped);
-          setConfidence({
-            clientName: 0.9,
-            contractNumber: 0.9,
-            amount: 0.9,
-            dueDate: 0.9,
-          });
+          // setConfidence({
+          //   clientName: 0.9,
+          //   contractNumber: 0.9,
+          //   amount: 0.9,
+          //   dueDate: 0.9,
+          // });
           setStep("review");
         }
       } catch (e: any) {
@@ -304,12 +304,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
       setExtractedData(mapped);
 
-      setConfidence({
-        clientName: 0.9,
-        contractNumber: 0.9,
-        amount: 0.9,
-        dueDate: 0.9,
-      });
+      // setConfidence({
+      //   clientName: 0.9,
+      //   contractNumber: 0.9,
+      //   amount: 0.9,
+      //   dueDate: 0.9,
+      // });
 
       setStep('review');
     } catch (e: any) {
@@ -571,7 +571,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                 <Sparkles size={16} style={{ color: 'var(--accent)' }} />
                 Extracted Data
               </div>
-              <span className="cupConfidenceBadge">Confidence: High</span>
+              {/* <span className="cupConfidenceBadge">Confidence: High</span> */}
             </div>
 
             <div className="cupFormBody">
@@ -594,14 +594,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                     <input
                       type="text"
                       value={extractedData.clientName as any}
-                      onChange={e => setExtractedData({ ...extractedData, clientName: e.target.value })}
-                      className="cupInput"
+                      // onChange={e => setExtractedData({ ...extractedData, clientName: e.target.value })}
+                      // className="cupInput"
+                      readOnly
+                      className="cupInput cupInputReadOnly"
                     />
-                    {confidence.clientName > 0.9 && (
-                      <span style={{ position: 'absolute', right: 12, top: 12, color: '#22c55e' }}>
-                        <CheckCircle size={18} />
-                      </span>
-                    )}
+
                   </div>
                 </div>
 
@@ -846,13 +844,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                 <div className="cupSummaryBox">
                   <div className="cupSummaryRow">
                     <div className="cupGreenDot" />
-                    <textarea
+                    {/* <textarea
                       rows={4}
                       placeholder="Describe payment terms here..."
                       value={(extractedData.paymentTermsSummary as any) || ''}
                       onChange={(e) => setExtractedData({ ...extractedData, paymentTermsSummary: e.target.value })}
                       className="cupSummaryTextarea"
-                    />
+                    /> */}
+                    <div className="cupSummaryText">
+                      {(extractedData.paymentTermsSummary as any) || '—'}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -896,7 +897,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
           <Upload size={36} style={{ color: theme === 'dark' ? 'var(--accent)' : '#000' }} />
           <h1>Add Contract</h1>
         </div>
-        <div className="cupSubTitle">// Upload a contract for AI extraction</div>
+        <div className="cupSubTitle">Upload a contract for AI extraction</div>
       </div>
 
       <div className="cupMainGrid">
