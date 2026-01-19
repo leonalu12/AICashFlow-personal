@@ -104,18 +104,17 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
         }
         };
 
-    // Calculate payment completion percentage for a contract
+    // Calculate payment completion percentage for a contract (based on paid amount vs total amount)
     const getPaymentProgress = (contract: Contract): number => {
         const payments = contract.payments || contract.payment_terms || [];
         if (payments.length === 0) return 0;
 
-        const paidPayments = payments.filter(p => {
-            // A payment is considered paid if its status is 'PAID'
-            return p.status === 'PAID';
-        });
+        const totalAmount = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const paidAmount = payments.reduce((sum, p) => sum + (Number(p.paid_amount) || 0), 0);
 
-        const percentage = (paidPayments.length / payments.length) * 100;
-        console.log('Contract:', contract.contractNumber, 'Total:', payments.length, 'Paid:', paidPayments.length, 'Percentage:', percentage);
+        if (totalAmount === 0) return 0;
+
+        const percentage = (paidAmount / totalAmount) * 100;
         return percentage;
     };
 
