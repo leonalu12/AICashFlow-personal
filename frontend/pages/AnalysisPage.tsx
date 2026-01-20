@@ -198,7 +198,11 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
   // --- Data Fetching ---
   useEffect(() => {
     const fetchData = async () => {
-      setLoading(true);
+      // Only show loading if we don't have data yet (prevents flash on cached data)
+      const showLoading = rawData.length === 0;
+      if (showLoading) {
+        setLoading(true);
+      }
       setErrorMsg(null);
       try {
         const response = await getCashflowStats(timeframe);

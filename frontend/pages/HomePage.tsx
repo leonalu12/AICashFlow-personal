@@ -46,7 +46,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
     useEffect(() => {
         const fetchNotifications = async () => {
             try {
-                setLoading(true);
+                // Only show loading if we don't have data yet (prevents flash on cached data)
+                if (!notificationData) {
+                    setLoading(true);
+                }
                 setError(null);
                 const notifications = await getNotifications(organizationId);
                 setNotificationData(notifications);

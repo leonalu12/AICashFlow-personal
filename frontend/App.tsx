@@ -13,6 +13,8 @@ import { LoginModal } from './components/LoginModal';
 import { SessionTimeoutModal } from './components/SessionTimeoutModal';
 import { getCustomers, createCustomer } from './services/customerService';
 import { getProjects, createProject } from './services/projectService';
+import { clearCashflowCache } from './services/analysisChartService';
+import { clearHomeCache } from './services/homeService';
 import { supabase } from './lib/supabase';
 import { getAuthHeaders } from './lib/auth';
 import { setSessionTimeoutCallback } from './lib/api';
@@ -497,6 +499,9 @@ const App: React.FC = () => {
       if (prev.some(c => c.id === newContract.id)) return prev;
       return [newContract, ...prev];
     });
+    // Clear caches when contract data changes
+    clearCashflowCache();
+    clearHomeCache();
     setCurrentView('contracts');
   };
 
@@ -549,10 +554,16 @@ const App: React.FC = () => {
     setContracts(prev =>
       prev.map(c => (c.id === updatedContract.id ? updatedContract : c))
     );
+    // Clear caches when contract data changes
+    clearCashflowCache();
+    clearHomeCache();
   };
 
   const handleDeleteContract = (id: string) => {
     setContracts(prev => prev.filter(c => c.id !== id));
+    // Clear caches when contract data changes
+    clearCashflowCache();
+    clearHomeCache();
   };
 
   if (!isLoggedIn) {
