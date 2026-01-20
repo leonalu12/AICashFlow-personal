@@ -158,16 +158,21 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     try {
       const ok = await savePaymentDrafts();
       if (!ok) return;
-      // 1. 组装要发给后端的 payload（只发你现在在 UI 里能改的字段）
-      const payload = {
+
+      // ✅ 只发 UI 里允许改的 contract 字段
+      // ✅ 重点：不要再发 title（你根本没在这个 modal 里编辑合同 title）
+      // ✅ 重点：不要再把 clientName 写进 title
+      const payload: any = {
         contractNumber: editedContract.contractNumber,
-        title: editedContract.clientName,      // 用前端的 clientName 当后端 title
         totalAmount: editedContract.amount,
-        signedDate: editedContract.issueDate || null,
-        expirationDate: editedContract.dueDate || null,
-        // 暂时不动 direction / cashflowType / status / customerId 等
-        paymentTermsSummary: editedContract.paymentTermsSummary || null,   // ✅ 新增
-        purchaseOrderNumber: editedContract.purchaseOrderNumber || null,   // ✅ 新增
+
+        // 你的类型里历史上用了 issueDate/dueDate（其实是 signed/expiration）
+        // 我这里兼容两种字段，避免传 null 把库里清空
+        signedDate: (editedContract as any).signedDate ?? (editedContract as any).issueDate ?? null,
+        expirationDate: (editedContract as any).expirationDate ?? (editedContract as any).dueDate ?? null,
+
+        paymentTermsSummary: (editedContract as any).paymentTermsSummary ?? null,
+        purchaseOrderNumber: (editedContract as any).purchaseOrderNumber ?? null,
         projectId: editedContract.projectId || null,
       };
 
@@ -178,24 +183,16 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
       });
 
       if (!res.ok) {
-        // 尝试把后端返回的 message 拿出来给你看
-        let msg = 'Failed to save contract changes';
-        try {
-          const text = await res.text();
-          if (text) {
-            const json = JSON.parse(text);
-            if (json.message) msg = json.message;
-          }
-        } catch {
-          // ignore parse error
-        }
-        alert(msg);
+        const msg = await res.text();
+        console.error('❌ Failed to save contract:', msg);
+        alert('Failed to save contract changes');
         return;
       }
 
-      // 如果你现在懒得做从 DB → UI 的映射，可以直接用本地的 editedContract
-      // 如果以后想更严谨，可以在这里 await res.json() 再做 mapping。
-      onUpdate(editedContract);
+      // ✅ 用后端返回的最新合同更新前端（不要用本地 editedContract 硬塞，避免字段继续污染）
+      const updatedFromApi = await res.json();
+      onUpdate(updatedFromApi.contract ?? updatedFromApi);
+
       setIsEditing(false);
     } catch (error) {
       console.error('❌ Failed to update contract:', error);

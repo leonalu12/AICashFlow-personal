@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Customer, RiskLevel, Theme } from '../types';
 import { ChevronLeft, Building, Mail, User, Hash } from 'lucide-react';
+import { getAuthHeaders } from '../lib/auth';
 
 interface NewCustomerPageProps {
   onSave: (customer: Customer) => void;
@@ -26,30 +27,58 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
   const textSecondary = isDark ? 'text-[#888]' : 'text-slate-600';
   const shadowStyle = isDark ? '' : 'shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newCustomer: Customer = {
-      id: `new_${Date.now()}`,
-      customer_name: formData.customerName,
-      identity_number: formData.identityNumber,
-      contact_email: formData.contactEmail,
-      contact_person: formData.contactPerson || undefined,
-      // Legacy aliases for compatibility
-      company: formData.customerName,
-      legalName: formData.customerName,
-      taxId: formData.identityNumber,
-      email: formData.contactEmail,
-      name: formData.contactPerson || undefined,
-      phone: '',
-      riskScore: 0,
-      riskLevel: RiskLevel.LOW,
-      totalContracts: 0,
-      outstandingAmount: 0,
-      avgPaymentDelay: 0,
-      lastPaymentDate: 'N/A',
-      trend: 'stable'
-    };
-    onSave(newCustomer);
+
+    try {
+      const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
+      const resp = await fetch(`${API_BASE}/api/customers`, {
+        method: 'POST',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({
+          customerName: formData.customerName,
+          identityNumber: formData.identityNumber,
+          contactPerson: formData.contactPerson || null,
+          contactEmail: formData.contactEmail || null,
+        }),
+      });
+
+      if (!resp.ok) {
+        const msg = await resp.text();
+        throw new Error(msg || `Failed to create customer (${resp.status})`);
+      }
+
+      const created = await resp.json();
+
+      const newCustomer: Customer = {
+        id: created.id,
+        customer_name: created.customer_name,
+        identity_number: created.identity_number,
+        contact_email: created.contact_email,
+        contact_person: created.contact_person || undefined,
+
+        // Legacy aliases (兼容你项目里其他地方可能用的字段)
+        company: created.customer_name,
+        legalName: created.customer_name,
+        taxId: created.identity_number,
+        email: created.contact_email,
+        name: created.contact_person || undefined,
+        phone: '',
+        riskScore: 0,
+        riskLevel: RiskLevel.LOW,
+        totalContracts: 0,
+        outstandingAmount: 0,
+        avgPaymentDelay: 0,
+        lastPaymentDate: 'N/A',
+        trend: 'stable',
+      };
+
+      onSave(newCustomer);
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || 'Failed to create customer');
+    }
   };
 
   return (

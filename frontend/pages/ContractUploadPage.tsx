@@ -385,6 +385,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       }
 
       const createdContract = await contractResp.json();
+      const resolvedCustomerId = createdContract.customer_id ?? extractedData.customerId ?? '';
+      const resolvedClientName = createdContract.clientName ?? extractedData.clientName ?? '';
+      const resolvedTitle = createdContract.title ?? extractedData.contractTitle ?? extractedData.contractNumber ?? 'UNTITLED CONTRACT';
+
       const contractId = createdContract.id;
       const alreadyExists = Boolean(createdContract?.alreadyExists);
 
@@ -421,12 +425,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       // 3) update UI list
       onSave({
         id: contractId,
-        customerId: extractedData.customerId || '',
+        customerId: resolvedCustomerId,
         projectId: extractedData.projectId || '',
         contractNumber: extractedData.contractNumber || '',
-        contractTitle: extractedData.contractTitle || '',
+        contractTitle: resolvedTitle,
         purchaseOrderNumber: extractedData.purchaseOrderNumber || '',
-        clientName: extractedData.clientName || '',
+        clientName: resolvedClientName,
         type: extractedData.type as any,
         amount: Number(extractedData.amount || 0),
         dueDate: extractedData.dueDate || '',

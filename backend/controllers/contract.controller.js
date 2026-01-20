@@ -31,6 +31,64 @@ function mapContractRow(row) {
   };
 }
 
+// ✅ Attach customer_name -> clientName for contract rows (by customer_id)
+// This lets the frontend always display the "real" client name via customerId.
+async function attachCustomerNameToContracts(contractRows, orgId) {
+  const rows = Array.isArray(contractRows) ? contractRows : [];
+  if (rows.length === 0) return rows;
+
+  const customerIds = Array.from(
+    new Set(rows.map(r => (r?.customer_id ?? r?.customerId)).filter(Boolean))
+  );
+
+  // no customer_id -> still ensure clientName exists
+  if (customerIds.length === 0) {
+    return rows.map(r => ({ ...r, clientName: r.clientName || '' }));
+  }
+
+  const { data: customers, error } = await supabase
+    .from('customers')
+    .select('id, customer_name')
+    .eq('organization_id', orgId)
+    .in('id', customerIds);
+
+  if (error) {
+    console.warn('[attachCustomerNameToContracts] failed to fetch customers:', error);
+    return rows.map(r => ({ ...r, clientName: r.clientName || '' }));
+  }
+
+  const idToName = new Map((customers || []).map(c => [c.id, c.customer_name]));
+  return rows.map(r => ({
+    ...r,
+    clientName: idToName.get(r.customer_id ?? r.customerId) || r.clientName || '',
+  }));
+
+
+// ✅ Convert DB row (snake_case) to API contract shape (camelCase) + UI-friendly aliases
+function toApiContract(row) {
+  if (!row) return row;
+
+  const base = mapContractRow(row);
+
+  // payment terms could be attached as `paymentTerms` (from getAllContracts/getContractById)
+  const paymentTerms = row.paymentTerms || row.payment_terms || base.paymentTerms;
+
+  return {
+    ...base,
+
+    // UI expects these names in several places
+    contractTitle: base.title,
+    clientName: row.clientName || row.client_name || '',
+
+    // keep paymentTerms if present
+    ...(paymentTerms ? { paymentTerms } : {}),
+
+    // backward-compatible (some frontend code may still read snake_case)
+    customer_id: row.customer_id ?? null,
+  };
+}
+}
+
 // 1. 引入 supabase
 const { supabase } = require('../config/supabase');
 const { uploadBufferToS3, getSignedPreviewUrl, getSignedDownloadUrl, deleteObjectFromS3 } = require('../services/s3service');
@@ -202,7 +260,8 @@ const getAllContracts = async (req, res) => {
     if (termsError) {
       console.error('Supabase error fetching payment terms:', termsError);
       // Return contracts as-is if we can't fetch payment terms
-      return res.json(contracts);
+      const enriched = await attachCustomerNameToContracts(contracts, orgId);
+      return res.json(enriched);
     }
 
     // 3. Group payment terms by contract_id
@@ -242,8 +301,9 @@ const getAllContracts = async (req, res) => {
       };
     });
 
-    // 5. Return contracts with real-time status (no DB writes!)
-    return res.json(contractsWithStatus);
+    // 5. Attach real client name via customer_id, then return
+    const enriched = await attachCustomerNameToContracts(contractsWithStatus, orgId);
+    return res.json(enriched);
   } catch (err) {
     console.error('Unexpected error fetching contracts:', err);
     return res.status(500).json({ message: 'Failed to fetch contracts' });
@@ -303,7 +363,9 @@ const getContractById = async (req, res) => {
     contract.paymentTerms = termsWithStatus;
     contract.status = calculatedContractStatus;
 
-    return res.json(contract);
+    // 6. Attach real client name via customer_id
+    const [enriched] = await attachCustomerNameToContracts([contract], orgId);
+    return res.json(enriched);
   } catch (err) {
     console.error('Unexpected error fetching contract by id:', err);
     return res.status(500).json({ message: 'Failed to fetch contract' });
@@ -368,7 +430,8 @@ const createContract = async (req, res) => {
 
       const { data: existing, error: existingErr } = await q.maybeSingle();
       if (!existingErr && existing) {
-        return res.status(200).json({ ...existing, alreadyExists: true });
+        const [enrichedExisting] = await attachCustomerNameToContracts([existing], orgId);
+        return res.status(200).json({ ...enrichedExisting, alreadyExists: true });
       }
     } catch (e) {
       // ignore dedupe failures and continue to create
@@ -412,8 +475,9 @@ const createContract = async (req, res) => {
       return res.status(500).json({ message: 'Failed to create contract' });
     }
 
-    // 返回新建成功的合同
-    return res.status(201).json({ ...data, alreadyExists: false });
+    // 返回新建成功的合同（带 clientName）
+    const [enrichedCreated] = await attachCustomerNameToContracts([data], orgId);
+    return res.status(201).json({ ...enrichedCreated, alreadyExists: false });
   } catch (err) {
     console.error('Unexpected error creating contract:', err);
     return res.status(500).json({ message: 'Failed to create contract' });
@@ -505,8 +569,9 @@ const updateContract = async (req, res) => {
       return res.status(404).json({ message: 'Contract not found' });
     }
 
-    // 返回更新后的合同数据
-    return res.json(data);
+    // 返回更新后的合同数据（带 clientName）
+    const [enrichedUpdated] = await attachCustomerNameToContracts([data], orgId);
+    return res.json(enrichedUpdated);
   } catch (err) {
     console.error('Unexpected error updating contract:', err);
     return res.status(500).json({ message: 'Failed to update contract' });

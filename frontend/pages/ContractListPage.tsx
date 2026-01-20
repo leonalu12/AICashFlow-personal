@@ -46,6 +46,65 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
         }
     }, [initialSelectedId, contracts]);
 
+    // ✅ Fix clientName display by mapping customerId -> customer_name
+    useEffect(() => {
+    const patchClientNames = async () => {
+        try {
+        // 找出“明显不对”的条目：clientName 为空，或 clientName === contractTitle（你现在的症状）
+        const needFix = contracts.filter(c =>
+            !!c.customerId &&
+            (
+            !c.clientName ||
+            c.clientName.trim() === '' ||
+            c.clientName === c.contractTitle || // 你说的“变成合同名”
+            c.clientName === (c as any).title
+            )
+        );
+
+        if (needFix.length === 0) return;
+
+        // 拉一次所有 customers（你后端 /api/customers 是有的）
+        const res = await fetch('/api/customers', {
+            headers: await getAuthHeaders(),
+        });
+
+        if (!res.ok) return;
+
+        const customers = await res.json();
+
+        // 建立 id -> name 映射（兼容不同字段命名）
+        const idToName = new Map<string, string>();
+        (customers || []).forEach((cu: any) => {
+            const id = cu.id;
+            const name = cu.customer_name || cu.customerName || cu.company || '';
+            if (id && name) idToName.set(id, name);
+        });
+
+        // 用映射修正 contracts 的 clientName（只修需要修的）
+        setContracts(prev =>
+            prev.map(c => {
+            if (!c.customerId) return c;
+            const realName = idToName.get(c.customerId);
+            if (!realName) return c;
+
+            const shouldReplace =
+                !c.clientName ||
+                c.clientName.trim() === '' ||
+                c.clientName === c.contractTitle ||
+                c.clientName === (c as any).title;
+
+            return shouldReplace ? { ...c, clientName: realName } : c;
+            })
+        );
+        } catch (e) {
+        console.warn('[ContractListPage] patchClientNames failed:', e);
+        }
+    };
+
+    patchClientNames();
+    // 只要 contracts 变化就尝试修一次（首次刷新/重新拉取时会触发）
+    }, [contracts, setContracts]);
+
     const handleCloseModal = () => {
         setSelectedContract(null);
         if (onClearSelectedId) onClearSelectedId();
