@@ -83,12 +83,8 @@ Ensure you have the following installed:
     ```
 
 4. **Environment Setup**
-   - Create a `.env` file in the `server` directory and add your keys:
-     ```env
-     SUPABASE_URL=your_supabase_url
-     SUPABASE_KEY=your_supabase_anon_key
-     GEMINI_API_KEY=your_google_api_key
-     PORT=5000
+   - Create `.env` file in the `frontend` and `backend` directory respectively and add the keys
+
      ```
 
 ### Running the Project
