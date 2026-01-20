@@ -65,12 +65,11 @@ export interface InsightItemsResponse {
 
 export const getCashflowInsight = async (
   timeframe: AnalysisTimeframe,
-  options?: { strict?: boolean; force?: boolean }
+  options?: { force?: boolean }
 ): Promise<CashflowInsightResponse> => {
   let url = `${API_BASE_URL}/api/analytics/cashflow/insight`;
   const params = new URLSearchParams();
   params.append('period', timeframe);
-  if (options?.strict) params.append('strict', 'true');
   if (options?.force) params.append('force', 'true');
   url += `?${params.toString()}`;
 
@@ -99,7 +98,7 @@ export const getCashflowInsight = async (
 };
 
 export const getCashflowMonthlyInsight = async (
-  options?: { strict?: boolean; force?: boolean }
+  options?: { force?: boolean }
 ): Promise<CashflowInsightResponse> => {
   return getCashflowInsight('month', options);
 };

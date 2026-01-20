@@ -138,6 +138,42 @@ function pickTop3ApNext30UnionFromAgg(upcomingDueAgg) {
   return ids;
 }
 
+function pickTop3ArNext30UnionFromAgg(upcomingDueAgg) {
+  const up = upcomingDueAgg || {};
+  const topItems = Array.isArray(up?.top_items) ? up.top_items : [];
+  const topByAmount = topItems
+    .filter((it) => String(it?.direction || '').toUpperCase() === 'RECEIVABLE')
+    .filter((it) => it?.due_date)
+    .slice()
+    .sort((a, b) => Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0))
+    .slice(0, 3);
+
+  const urgentItems = (Array.isArray(up?.top_items_by_due_date) ? up.top_items_by_due_date : topItems)
+    .filter((it) => String(it?.direction || '').toUpperCase() === 'RECEIVABLE')
+    .filter((it) => it?.due_date)
+    .slice()
+    .sort((a, b) => {
+      const da = String(a?.due_date || '');
+      const db = String(b?.due_date || '');
+      const cmp = da.localeCompare(db);
+      if (cmp !== 0) return cmp;
+      return Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0);
+    })
+    .slice(0, 3);
+
+  const ids = [];
+  const seen = new Set();
+  for (const it of [...topByAmount, ...urgentItems]) {
+    const id = it?.id;
+    if (!id) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+    if (ids.length >= 6) break;
+  }
+  return ids;
+}
+
 function pickTop3ArOverdueUnionFromRows(rows, { today }) {
   const openOverdue = (rows || [])
     .filter((p) => String(p?.direction || '').toUpperCase() === 'RECEIVABLE')
@@ -217,6 +253,48 @@ function pickTop3ApNext30UnionFromRows(rows, { today, upcomingEndDate }) {
   return ids;
 }
 
+function pickTop3ArNext30UnionFromRows(rows, { today, upcomingEndDate }) {
+  const upcomingReceivables = (rows || [])
+    .filter((p) => String(p?.direction || '').toUpperCase() === 'RECEIVABLE')
+    .filter((p) => p?.due_date)
+    .filter((p) => {
+      const d = dayjs(p.due_date);
+      // Inclusive range check: today <= due_date <= upcomingEndDate
+      const t = dayjs(today);
+      const end = dayjs(upcomingEndDate);
+      return !d.isBefore(t, 'day') && !d.isAfter(end, 'day');
+    });
+
+  const outstanding = (p) => getOutstandingAmount(p);
+  const topByAmount = upcomingReceivables
+    .slice()
+    .sort((a, b) => outstanding(b) - outstanding(a))
+    .slice(0, 3);
+
+  const urgent = upcomingReceivables
+    .slice()
+    .sort((a, b) => {
+      const da = String(a?.due_date || '');
+      const db = String(b?.due_date || '');
+      const cmp = da.localeCompare(db);
+      if (cmp !== 0) return cmp;
+      return outstanding(b) - outstanding(a);
+    })
+    .slice(0, 3);
+
+  const ids = [];
+  const seen = new Set();
+  for (const it of [...topByAmount, ...urgent]) {
+    const id = it?.id;
+    if (!id) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+    if (ids.length >= 6) break;
+  }
+  return ids;
+}
+
 async function getArOverdueTopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate }) {
   // Prefer RPC (accurate top-N over full dataset), then fetch those specific rows by id.
   const rpcRes = await tryFetchAggregatesViaRpc({ orgId, today, upcomingEndDate, startDate, endDate });
@@ -235,6 +313,24 @@ async function getArOverdueTopUnionItems({ orgId, startDate, endDate, today, upc
   const ids = pickTop3ArOverdueUnionFromRows(openOverdueRows, { today });
   const idSet = new Set(ids);
   const filtered = (openOverdueRows || []).filter((p) => idSet.has(p?.id));
+  return { today, items: filtered };
+}
+
+async function getArNext30TopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate }) {
+  const rpcRes = await tryFetchAggregatesViaRpc({ orgId, today, upcomingEndDate, startDate, endDate });
+  if (rpcRes.ok) {
+    const ids = pickTop3ArNext30UnionFromAgg(rpcRes.data?.upcoming_due);
+    if (!ids.length) return { today, items: [] };
+    const rows = await fetchPaymentTermsByIds(orgId, ids);
+    const filtered = (rows || []).filter((p) => String(p?.direction || '').toUpperCase() === 'RECEIVABLE');
+    return { today, items: filtered };
+  }
+
+  const payments = await fetchPaymentTermsForInsight(orgId, startDate, endDate, today, upcomingEndDate, { limit: 500 });
+  const upcomingRows = payments.upcomingDue || [];
+  const ids = pickTop3ArNext30UnionFromRows(upcomingRows, { today, upcomingEndDate });
+  const idSet = new Set(ids);
+  const filtered = (upcomingRows || []).filter((p) => idSet.has(p?.id));
   return { today, items: filtered };
 }
 
@@ -278,6 +374,19 @@ async function getCashflowInsightItems({ orgId, timeframe, moduleKey }) {
 
   if (moduleKey === 'ap_next30') {
     const { items } = await getApNext30TopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate });
+    const contracts = groupByContract(items, { today });
+    return {
+      moduleKey,
+      timeframe,
+      today,
+      invoiceCount: items.length,
+      contractCount: contracts.length,
+      contracts
+    };
+  }
+
+  if (moduleKey === 'ar_next30') {
+    const { items } = await getArNext30TopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate });
     const contracts = groupByContract(items, { today });
     return {
       moduleKey,
@@ -341,6 +450,8 @@ async function getCashflowInsightItemsSummary({ orgId, timeframe }) {
   const arContractsTop = groupByContract(arTop.items, { today });
   const apTop = await getApNext30TopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate });
   const apContractsTop = groupByContract(apTop.items, { today });
+  const arNextTop = await getArNext30TopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate });
+  const arNextContractsTop = groupByContract(arNextTop.items, { today });
   const agingHighRisk = await fetchArHighRiskOverdueItems(orgId, today, { limit: 500 });
   const agingContractsHighRisk = groupByContract(agingHighRisk, { today });
 
@@ -363,6 +474,8 @@ async function getCashflowInsightItemsSummary({ orgId, timeframe }) {
       ar_overdue: { invoiceCount: arTop.items.length, contractCount: arContractsTop.length },
       // AP & Next 30 Days: only show union of Top3(by $) and Top3(earliest due) in the Items panel
       ap_next30: { invoiceCount: apTop.items.length, contractCount: apContractsTop.length },
+      // AR & Next 30 Days: only show union of Top3(by $) and Top3(earliest due) in the Items panel
+      ar_next30: { invoiceCount: arNextTop.items.length, contractCount: arNextContractsTop.length },
       // Overdue Aging (AR only): only show high-risk buckets (61-90 & 90+)
       aging_ar: { invoiceCount: agingHighRisk.length, contractCount: agingContractsHighRisk.length },
       fixed_variable: { invoiceCount: paidPayables.length, contractCount: paidContracts.length },

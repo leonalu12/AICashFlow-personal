@@ -30,7 +30,10 @@ async function computeInsightInputs({ orgId, timeframe }) {
   const summary = {
     inflow: toNumber(stats?.periodSummary?.inflow),
     outflow: toNumber(stats?.periodSummary?.outflow),
-    net: toNumber(stats?.periodSummary?.net)
+    net: toNumber(stats?.periodSummary?.net),
+    inflowChangePct: stats?.periodSummary?.inflowChange ?? null,
+    outflowChangePct: stats?.periodSummary?.outflowChange ?? null,
+    netChangePct: stats?.periodSummary?.netChange ?? null
   };
 
   // 2) 组织安全现金线

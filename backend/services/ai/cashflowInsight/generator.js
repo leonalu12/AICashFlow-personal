@@ -1,17 +1,13 @@
 const { geminiConverseText, normalizeGeminiError } = require('../geminiText');
 const { computeInsightInputs } = require('./inputs');
 const { getDateRange } = require('./dateRange');
-const {
-  buildArOverduePrompt,
-  buildApNext30Prompt,
-  buildArAgingPrompt,
-  buildFixedVariablePrompt,
-  buildActionAndRiskPrompt
-} = require('./modulePromptBuilder');
 
 const INSIGHT_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 
-// month+strict 的结果缓存 & 并发去重（降低 Gemini 频控概率，保证“生成后稳定”）
+// Bump this when the insight text "module schema" changes so month caches auto-invalidate.
+const INSIGHT_SCHEMA_VERSION = 11;
+
+// month 的结果缓存 & 并发去重（降低 Gemini 频控概率，保证“生成后稳定”）
 const monthInsightCache = new Map(); // key -> { value, expiresAt }
 const monthInsightInflight = new Map(); // key -> Promise
 
@@ -23,7 +19,10 @@ function isIncompleteInsightText(t) {
   if (!/Action Plan\b/i.test(s)) return true;
   if (!/To Collect\b/i.test(s)) return true;
   if (!/To Pay\b/i.test(s)) return true;
-  if (!/Risk Watchlist\b/i.test(s)) return true;
+  // Risk section schema: Cash flow health + Outlook + Risk alerts
+  if (!/Cash flow health\b/i.test(s)) return true;
+  if (!/Outlook\b/i.test(s)) return true;
+  if (!/Risk alerts\b/i.test(s)) return true;
   if (s.length < 220) return true;
   return false;
 }
@@ -39,9 +38,18 @@ function normalizeInsightText(raw) {
 
   // Normalize headings (allow fullwidth colon)
   s = s.replace(/^\s*Action Plan\s*[:：]?\s*$/gim, 'Action Plan:');
-  s = s.replace(/^\s*To Collect\s*\(?.*?\)?\s*[:：]?\s*$/gim, (m) => (m.toLowerCase().includes('collect') ? 'To Collect (AR - Top 3):' : m));
-  s = s.replace(/^\s*To Pay\s*\(?.*?\)?\s*[:：]?\s*$/gim, (m) => (m.toLowerCase().includes('pay') ? 'To Pay (AP - Top 3 due in next 30 days):' : m));
+  s = s.replace(/^\s*To Collect\s*\(?.*?\)?\s*[:：]?\s*$/gim, (m) =>
+    m.toLowerCase().includes('collect') ? 'To Collect (AR):' : m
+  );
+  s = s.replace(/^\s*To Pay\s*\(?.*?\)?\s*[:：]?\s*$/gim, (m) =>
+    m.toLowerCase().includes('pay') ? 'To Pay (AP):' : m
+  );
+  // Legacy: keep but do not enforce in the new schema
   s = s.replace(/^\s*Risk Watchlist\s*[:：]?\s*$/gim, 'Risk Watchlist:');
+  // Normalize the new risk section titles too
+  s = s.replace(/^\s*Cash flow health\s*[:：]?\s*$/gim, 'Cash flow health:');
+  s = s.replace(/^\s*Outlook\s*\(?.*30.*60.*\)?\s*[:：]?\s*$/gim, 'Outlook (next 30–60 days):');
+  s = s.replace(/^\s*Risk alerts\s*[:：]?\s*$/gim, 'Risk alerts:');
 
   // Normalize bullet prefixes without truncating count
   s = s
@@ -59,6 +67,33 @@ function normalizeInsightText(raw) {
     .trim();
 
   return s;
+}
+
+function stripDuplicateTitlePrefix(line, titleRe) {
+  const s = String(line || '').trim();
+  if (!s) return s;
+  return s.replace(titleRe, '').trim();
+}
+
+function normalizeRiskSectionContent(fullText) {
+  const raw = String(fullText || '');
+  const lines = raw.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const t = String(lines[i] || '').trim();
+    // If the model accidentally repeats the title on the content line, strip it.
+    if (/^Cash flow health:\s*$/i.test(t)) {
+      const next = lines[i + 1] ?? '';
+      lines[i + 1] = stripDuplicateTitlePrefix(next, /^Cash flow health:\s*/i);
+    }
+    if (/^Outlook\s*\(next\s*30[\s–-]*60\s*days\)\s*:\s*$/i.test(t)) {
+      const next = lines[i + 1] ?? '';
+      lines[i + 1] = stripDuplicateTitlePrefix(
+        next,
+        /^Outlook\s*\(next\s*30[\s–-]*60\s*days\)\s*:\s*/i
+      );
+    }
+  }
+  return lines.join('\n');
 }
 
 function hasEnoughNumericEvidence(text) {
@@ -79,6 +114,12 @@ function hasRequiredEvidenceMarkers(text) {
 
 function fmtMoney(n) {
   return `$${Math.round(Number(n || 0)).toLocaleString('en-US')}`;
+}
+
+function fmtMoneySigned(n) {
+  const x = Number(n || 0);
+  const abs = Math.abs(Math.round(x)).toLocaleString('en-US');
+  return x < 0 ? `-$${abs}` : `$${abs}`;
 }
 
 function buildArOverdueDeterministic({ metrics }) {
@@ -163,47 +204,68 @@ function buildApNext30Deterministic({ metrics }) {
     return `  - ${idx + 1}) ${name} — ${money} (due ${due}, due in ${days})`;
   };
 
-  const cash = metrics?.cash_safety || {};
-  const buffer = cash?.buffer;
-  const bufferMoney = buffer != null ? Number(buffer) : null;
-
-  const buckets = Array.isArray(up?.aging_buckets) ? up.aging_buckets : [];
-  const ap15 = buckets
-    .filter((b) => String(b?.direction || '').toUpperCase() === 'PAYABLE')
-    .filter((b) => String(b?.bucket || '') === '0-15')
-    .reduce((sum, b) => sum + Number(b?.amount ?? b?.amt ?? 0), 0);
-  const ap30 = Number(upAP || 0);
-
-  const fmtCoverage = (due) => {
-    if (bufferMoney == null) return { ratio: 'n/a', headroom: 'n/a' };
-    const d = Number(due || 0);
-    if (d <= 0) return { ratio: 'n/a', headroom: fmtMoney(bufferMoney) };
-    const ratio = bufferMoney / d;
-    const headroom = bufferMoney - d;
-    return { ratio: `${ratio.toFixed(1)}x`, headroom: fmtMoney(headroom) };
-  };
-  const c15 = fmtCoverage(ap15);
-  const c30 = fmtCoverage(ap30);
-
   const lines = [];
   const note = missingDue > 0 ? ` (excluded ${missingDue} unpaid AP invoices missing due_date)` : '';
   lines.push(`1. Upcoming AP (next 30 days): ${fmtMoney(upAP)}${note}`);
 
-  lines.push(`2. AP top 3 invoices by outstanding:`);
+  lines.push(`2. AP top 3 open items by outstanding:`);
   if (topByAmount.length) lines.push(...topByAmount.map((it, i) => fmtItem(it, i)));
   else lines.push('  - None identified from evidence.');
 
-  lines.push(`3. AP most urgent top 3 invoices (earliest due):`);
+  lines.push(`3. AP most urgent top 3 open items (earliest due):`);
   if (urgentItems.length) lines.push(...urgentItems.map((it, i) => fmtItem(it, i)));
   else lines.push('  - None identified from evidence.');
 
-  if (bufferMoney == null) {
-    lines.push('4. Cash coverage (15 days / 30 days): unavailable (missing cash safety settings)');
-  } else {
-    lines.push(
-      `4. Cash coverage (using cash buffer): 15 days ${c15.ratio} (headroom ${c15.headroom}); 30 days ${c30.ratio} (headroom ${c30.headroom})`
-    );
-  }
+  return lines.join('\n');
+}
+
+function buildArNext30Deterministic({ metrics }) {
+  const up = metrics?.upcoming_due || {};
+  const byDir = up?.by_direction || {};
+  const upAR = byDir.RECEIVABLE ?? byDir.receivable ?? 0;
+
+  const topItems = Array.isArray(up?.top_items) ? up.top_items : [];
+  const upcomingAr = topItems
+    .filter((it) => String(it?.direction || '').toUpperCase() === 'RECEIVABLE')
+    .filter((it) => it?.due_date);
+
+  const topByAmount = upcomingAr
+    .slice()
+    .sort((a, b) => Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0))
+    .slice(0, 3);
+
+  const urgentItems = (Array.isArray(up?.top_items_by_due_date) ? up.top_items_by_due_date : upcomingAr)
+    .filter((it) => String(it?.direction || '').toUpperCase() === 'RECEIVABLE')
+    .filter((it) => it?.due_date)
+    .slice()
+    .sort((a, b) => {
+      const da = String(a?.due_date || '');
+      const db = String(b?.due_date || '');
+      const cmp = da.localeCompare(db);
+      if (cmp !== 0) return cmp;
+      return Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0);
+    })
+    .slice(0, 3);
+
+  const fmtItem = (it, idx) => {
+    const name = it?.customer_name || it?.contract_title || it?.contract_number || 'UNMAPPED_COUNTERPARTY';
+    const money = fmtMoney(it?.outstanding_amount);
+    const due = it?.due_date ? String(it.due_date) : 'n/a';
+    const days =
+      it?.days_until_due != null ? `${Math.round(Number(it.days_until_due))} days` : 'n/a';
+    return `  - ${idx + 1}) ${name} — ${money} (due ${due}, due in ${days})`;
+  };
+
+  const lines = [];
+  lines.push(`1. Upcoming AR (next 30 days): ${fmtMoney(upAR)}`);
+
+  lines.push(`2. AR top 3 open items by outstanding:`);
+  if (topByAmount.length) lines.push(...topByAmount.map((it, i) => fmtItem(it, i)));
+  else lines.push('  - None identified from evidence.');
+
+  lines.push(`3. AR most urgent top 3 open items (earliest due):`);
+  if (urgentItems.length) lines.push(...urgentItems.map((it, i) => fmtItem(it, i)));
+  else lines.push('  - None identified from evidence.');
 
   return lines.join('\n');
 }
@@ -385,44 +447,6 @@ async function generateWithModel({ prompt, model, temperature, maxTokens }) {
   });
 }
 
-async function getCashflowInsightPrompt({ orgId, timeframe }) {
-  const { timeframeLabel, dateRange, metrics, lists, evidenceLines } = await computeInsightInputs({ orgId, timeframe });
-  // Debug prompt: show the module prompts in order (Scheme B)
-  const top3Collect = (lists?.open_overdue_top_customers || [])
-    .filter((x) => String(x?.direction || '').toUpperCase() === 'RECEIVABLE')
-    .slice(0, 3)
-    .map((x) => `${x.customer_name} (${fmtMoney(x.outstanding_amount)})`);
-  const top3Pay = (lists?.upcoming_payables_top_counterparties || [])
-    .slice(0, 3)
-    .map((x) => `${x.counterparty} (${fmtMoney(x.outstanding_amount)})`);
-
-  const prompt = [
-    '=== MODULE 1: AR Overdue ===',
-    buildArOverduePrompt({ timeframe: timeframeLabel, dateRange, evidenceLines, top3Collect }),
-    '',
-    '=== MODULE 2: AP & Next 30 Days ===',
-    buildApNext30Prompt({ timeframe: timeframeLabel, dateRange, evidenceLines, top3Pay }),
-    '',
-    '=== MODULE 3: Overdue Aging (AR only) ===',
-    buildArAgingPrompt({ timeframe: timeframeLabel, dateRange, evidenceLines }),
-    '',
-    '=== MODULE 4: Fixed vs Variable (Paid Payables) ===',
-    buildFixedVariablePrompt({ timeframe: timeframeLabel, dateRange, evidenceLines }),
-    '',
-    '=== MODULE 5: Action Plan + Risk Watchlist ===',
-    buildActionAndRiskPrompt({ timeframe: timeframeLabel, dateRange, evidenceLines, top3Collect, top3Pay })
-  ].join('\n\n');
-
-  return {
-    prompt,
-    meta: {
-      orgId,
-      timeframe,
-      generatedAt: new Date().toISOString()
-    }
-  };
-}
-
 async function generateGeminiInsight({ orgId, timeframe }) {
   const { timeframeLabel, metrics, lists, dateRange, evidenceLines } = await computeInsightInputs({ orgId, timeframe });
 
@@ -481,7 +505,18 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     const apCandidates = apCandRaw.map((it, i) => ({ it, line: fmtLineAp(it, i + 1) }));
 
     const cash = metrics?.cash_safety || {};
-    const bufferMoney = cash?.buffer != null ? Number(cash.buffer) : null;
+    // NOTE: base_cash_balance is configured "opening cash" (not real-time). For a better approximation,
+    // estimate closing cash using period net flow, then compare against min_safe_balance.
+    const baseCash = cash?.base_cash_balance != null ? Number(cash.base_cash_balance) : null;
+    const minSafe = cash?.min_safe_balance != null ? Number(cash.min_safe_balance) : null;
+    const periodNet = metrics?.period_summary?.net != null ? Number(metrics.period_summary.net) : null;
+    const periodInflow = metrics?.period_summary?.inflow != null ? Number(metrics.period_summary.inflow) : null;
+    const periodOutflow = metrics?.period_summary?.outflow != null ? Number(metrics.period_summary.outflow) : null;
+    const inflowChgPct = metrics?.period_summary?.inflowChangePct;
+    const outflowChgPct = metrics?.period_summary?.outflowChangePct;
+    const netChgPct = metrics?.period_summary?.netChangePct;
+    const estClosingCash = baseCash != null && periodNet != null ? baseCash + periodNet : null;
+    const estBufferMoney = estClosingCash != null && minSafe != null ? estClosingCash - minSafe : null;
     const upByDirAction = up?.by_direction || {};
     const upAPAction = Number(upByDirAction.PAYABLE || upByDirAction.payable || 0);
     const upBuckets = Array.isArray(up?.aging_buckets) ? up.aging_buckets : [];
@@ -506,15 +541,16 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     const ar61_90Amt = arBucketAmt('61-90');
 
     const coverage = (due) => {
-      if (bufferMoney == null) return { ratio: null, headroom: null };
+      if (estBufferMoney == null) return { ratio: null, headroom: null };
       const d = Number(due || 0);
-      if (d <= 0) return { ratio: null, headroom: bufferMoney };
-      return { ratio: bufferMoney / d, headroom: bufferMoney - d };
+      if (d <= 0) return { ratio: null, headroom: estBufferMoney };
+      return { ratio: estBufferMoney / d, headroom: estBufferMoney - d };
     };
     const c15 = coverage(ap15);
     const c30 = coverage(upAPAction);
     const fmtRatio = (x) => (x == null ? 'n/a' : `${Number(x).toFixed(1)}x`);
-    const fmtHead = (x) => (x == null ? 'n/a' : fmtMoney(x));
+    const fmtHead = (x) => (x == null ? 'n/a' : fmtMoneySigned(x));
+    const fmtPct = (x) => (x == null || !Number.isFinite(Number(x)) ? 'n/a' : `${Number(x).toFixed(1)}%`);
 
     const fv = metrics?.payables_paid_in_period?.fixed_variable_by_supplier;
     const fixedShare = fv?.totals?.fixed_share != null ? `${(Number(fv.totals.fixed_share) * 100).toFixed(1)}%` : 'n/a';
@@ -528,52 +564,103 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     const lateRec = late.find((x) => String(x?.direction || '').toUpperCase() === 'RECEIVABLE') || null;
     const lateMax = lateRec?.max_days_late != null ? `${Math.round(Number(lateRec.max_days_late))}d` : 'n/a';
 
-    const factsAction = [
-      `Cash buffer (base - safe): ${bufferMoney != null ? fmtMoney(bufferMoney) : 'n/a'}.`,
-      `Upcoming AP due (next 15 days): ${fmtMoney(ap15)}.`,
-      `Upcoming AP due (next 30 days): ${fmtMoney(upAPAction)}.`,
-      `AP coverage: 15 days ${fmtRatio(c15.ratio)} (headroom ${fmtHead(c15.headroom)}); 30 days ${fmtRatio(c30.ratio)} (headroom ${fmtHead(c30.headroom)}).`,
-      `Open overdue AR total: ${fmtMoney(ovARAction)}.`,
-      `AR 90+ amount: ${fmtMoney(ar90Amt)}. AR 61-90 amount: ${fmtMoney(ar61_90Amt)}.`,
-      `AR Top-5 concentration share: ${top5Action?.receivable != null ? `${Math.round(Number(top5Action.receivable) * 100)}%` : 'n/a'}.`,
-      `AR high-risk aging share (61-90 + 90+): ${(riskShareAction * 100).toFixed(1)}%.`,
-      `Data quality: missing due_date on unpaid AP invoices: ${missingDue}.`,
-      `Terms (RECEIVABLE): p90 actual=${p90Actual}, p90 variance=${p90Var}.`,
-      `Paid-late signal (RECEIVABLE): max days late=${lateMax}.`,
-      `Fixed vs Variable (supplier stability): fixed share=${fixedShare}.`
-    ];
+    // Build FACTS dynamically: avoid forcing awkward "$0" / "n/a" into the narrative.
+    const factsAction = [];
+    if (periodInflow != null || periodOutflow != null || periodNet != null) {
+      factsAction.push(
+        `Period totals: inflow ${periodInflow != null ? fmtMoneySigned(periodInflow) : 'n/a'}, outflow ${periodOutflow != null ? fmtMoneySigned(periodOutflow) : 'n/a'}, net ${periodNet != null ? fmtMoneySigned(periodNet) : 'n/a'}.`
+      );
+    }
+    if (inflowChgPct != null || outflowChgPct != null || netChgPct != null) {
+      factsAction.push(
+        `Period change vs prior: inflow ${fmtPct(inflowChgPct)}, outflow ${fmtPct(outflowChgPct)}, net ${fmtPct(netChgPct)}.`
+      );
+    }
+    if (baseCash != null) factsAction.push(`Opening cash (configured): ${fmtMoneySigned(baseCash)}.`);
+    if (minSafe != null) factsAction.push(`Minimum safe balance (configured): ${fmtMoneySigned(minSafe)}.`);
+    if (periodNet != null) factsAction.push(`Period net cashflow (from summary): ${fmtMoneySigned(periodNet)}.`);
+    if (estClosingCash != null) factsAction.push(`Estimated closing cash (opening + net): ${fmtMoneySigned(estClosingCash)}.`);
+    if (estBufferMoney != null) factsAction.push(`Estimated cash above min safe (closing - min safe): ${fmtMoneySigned(estBufferMoney)}.`);
+
+    const ap15Has = Number(ap15 || 0) > 0;
+    const ap30Has = Number(upAPAction || 0) > 0;
+    if (ap15Has) factsAction.push(`Upcoming AP due (next 15 days): ${fmtMoney(ap15)}.`);
+    if (ap30Has) factsAction.push(`Upcoming AP due (next 30 days): ${fmtMoney(upAPAction)}.`);
+    if (estBufferMoney != null && (ap15Has || ap30Has)) {
+      factsAction.push(
+        `AP coverage: 15 days ${fmtRatio(c15.ratio)} (headroom ${fmtHead(c15.headroom)}); 30 days ${fmtRatio(c30.ratio)} (headroom ${fmtHead(c30.headroom)}).`
+      );
+    }
+
+    if (ovARAction != null && Number(ovARAction || 0) > 0) factsAction.push(`Open overdue AR total: ${fmtMoney(ovARAction)}.`);
+    if (Number(ar90Amt || 0) > 0 || Number(ar61_90Amt || 0) > 0) {
+      factsAction.push(`AR 90+ amount: ${fmtMoney(ar90Amt)}. AR 61-90 amount: ${fmtMoney(ar61_90Amt)}.`);
+    }
+    if (top5Action?.receivable != null) factsAction.push(`AR Top-5 concentration share: ${Math.round(Number(top5Action.receivable) * 100)}%.`);
+    if (riskShareAction != null) factsAction.push(`AR high-risk aging share (61-90 + 90+): ${(riskShareAction * 100).toFixed(1)}%.`);
+    if (missingDue > 0) factsAction.push(`Data quality: missing due_date on unpaid AP invoices: ${missingDue}.`);
+    if (p90Actual !== 'n/a' || p90Var !== 'n/a') factsAction.push(`Terms (RECEIVABLE): p90 actual=${p90Actual}, p90 variance=${p90Var}.`);
+    if (lateMax !== 'n/a') factsAction.push(`Paid-late signal (RECEIVABLE): max days late=${lateMax}.`);
+    if (fixedShare !== 'n/a') factsAction.push(`Fixed vs Variable (supplier stability): fixed share=${fixedShare}.`);
 
     const buildActionPlanPrompt = () => {
       const arLines = arCandidates.map((x) => `- ${x.line}`).join('\n') || '- (none)';
       const apLines = apCandidates.map((x) => `- ${x.line}`).join('\n') || '- (none)';
+      const divider = '--------------------------------------------------';
 
       return [
         'You are a finance analyst writing for a business user.',
         'Write in clear, professional English. Full sentences.',
         '',
         'Task: Produce an "Action Plan" and a "Risk Watchlist".',
-        'You must choose which items matter most for (A) short-term cash shortfall (15/30 days) and (B) forecast volatility/uncertainty.',
+        'You must choose which items matter most for (A) short-term cash coverage vs the minimum safe balance and (B) forecast volatility/uncertainty.',
         '',
-        'Hard rules (strict):',
-        '- You MUST pick exactly 3 AR lines from the AR CANDIDATES list, and exactly 3 AP lines from the AP CANDIDATES list.',
-        '- For each selected line, you MUST copy the candidate line EXACTLY (verbatim) and then add ":" followed by 1–2 short sentences.',
+        'Guidelines (aim to follow; do not force content if evidence is missing):',
+        '- Prefer to pick up to 3 AR lines from AR CANDIDATES, and up to 3 AP lines from AP CANDIDATES.',
+        '- If there are fewer than 3 candidates available for a section, list all available candidates (1–2). If none are available, output exactly one bullet: "- None identified in evidence."',
+        '- For each selected line, copy the candidate line EXACTLY (verbatim) as a single bullet line. Do NOT add ":" or any extra text on the bullet line.',
+        '- After the 3 bullets under To Collect, add a blank line, then a title line "Collection rationale:", then put ONE paragraph (at least 3 sentences) on the next line.',
+        '- After the 3 bullets under To Pay, add a blank line, then a title line "Payables rationale:", then put ONE paragraph (at least 3 sentences) on the next line.',
+        '- In Payables rationale, FIRST explain why delaying payment can be costly (e.g., late fees, service disruption, supplier relationship / credit impact), THEN quantify the impact on cash safety vs the minimum safe balance using FACTS numbers (estimated cash above min safe, upcoming AP due 15/30 days, coverage/headroom).',
+        '- Make the rationale easy to understand: include one plain-English sentence explaining what the 15/30 day headroom means (e.g., "After covering AP due in the next 15/30 days, the remaining buffer above the minimum safe balance would be ...").',
+        '- If the selected bullets contain aging/due phrasing (e.g., "overdue X days", "due in X days", or "due YYYY-MM-DD"), you should reference it briefly in the rationale. If not available, do NOT force it.',
+        '- The paragraph lines must NOT start with "-" and must be written on a single line (no extra line breaks).',
         '- Do NOT invent any new dates, amounts, or percentages. Only use numbers present in FACTS and copied candidate lines.',
         '- Do NOT mention categories.',
-        '- Risk Watchlist: 3 bullets, cautious/risk-aware tone, forward-looking (next 30–60 days), no action plan steps.',
-        '- Risk Watchlist MUST reference at least 3 different FACT lines (by quoting the exact numbers).',
-        '- Do NOT use any FACT that contains "n/a" as a trigger; if a FACT is n/a, pick a different risk.',
+        '- Risk section must be structured into three blocks: "Cash flow health", "Outlook (next 30–60 days)", and "Risk alerts".',
+        '- Do NOT output a title line "Risk Watchlist:". Only output the three titles listed above.',
+        '- Each title must be on its own line, and its content must be on the next line.',
+        `- Immediately before "Cash flow health:", output a divider line exactly as: "${divider}"`,
+        '- Insert ONE blank line before "Outlook (next 30–60 days):" and ONE blank line before "Risk alerts:"',
+        '- Cash flow health content: professional finance tone (e.g., liquidity / timing pressure / cushion / predictability). Do NOT explain what the minimum safe balance is. Use FACTS numbers when they are meaningful; if a metric is n/a or clearly not informative, skip it and keep the wording qualitative rather than forcing awkward numbers. At least 3 sentences, single line.',
+        '- Outlook content (next 30–60 days): focus on aging deterioration risk (roll-forward into older buckets, 90+ exposure, collectability uncertainty) and how it can tighten liquidity / reduce predictability. Do NOT discuss data completeness here. Use FACTS numbers when available; otherwise keep it qualitative. At least 3 sentences, single line.',
+        '- Risk alerts: output the title "Risk alerts:" and then exactly 3 bullets. Put any data completeness / missing due_date risk here (not in Outlook). Each bullet: cautious/risk-aware tone, forward-looking (next 30–60 days), no action plan steps.',
+        '- Where meaningful, reference FACTS numbers to ground the narrative. If a metric is missing or uninformative (e.g., n/a or zero-only), do NOT force it—keep the language qualitative and professional.',
         '',
         'Output format (strict):',
         'Action Plan:',
-        'To Collect (AR - Top 3金额最大):',
-        '- <copy one AR candidate line verbatim>: <why it impacts cash flow + one next step>',
+        'To Collect (AR):',
+        '- <copy one AR candidate line verbatim>',
         '- <...>',
         '- <...>',
-        'To Pay (AP - Top 3 due in next 30 days):',
-        '- <copy one AP candidate line verbatim>: <why it impacts cash flow + one next step>',
+        '',
+        'Collection rationale:',
+        '<One paragraph (single line, no leading "-", at least 3 sentences) explaining quantified rationale/impact on coverage vs min safe>',
+        'To Pay (AP):',
+        '- <copy one AP candidate line verbatim>',
         '- <...>',
         '- <...>',
-        'Risk Watchlist:',
+        '',
+        'Payables rationale:',
+        '<One paragraph (single line, no leading "-", at least 3 sentences) explaining quantified rationale/impact on coverage vs min safe>',
+        divider,
+        'Cash flow health:',
+        '<One paragraph (single line, at least 3 sentences) summarizing current cash flow health using FACTS numbers>',
+        '',
+        'Outlook (next 30–60 days):',
+        '<One paragraph (single line, at least 3 sentences) focusing on aging deterioration risk using FACTS numbers>',
+        '',
+        'Risk alerts:',
         '- <Risk>: <Trigger sentence>. <Impact sentence>.',
         '- <...>',
         '- <...>',
@@ -734,11 +821,11 @@ async function generateGeminiInsight({ orgId, timeframe }) {
         .slice(0, 3);
 
       const arLines = arPicked.length
-        ? arPicked.map((x) => `- ${x.line.replace(/^\[AR\d+\]\s*/, '')}: Escalate follow-up cadence and confirm a committed payment date.`)
+        ? arPicked.map((x) => `- ${x.line.replace(/^\[AR\d+\]\s*/, '')}`)
         : ['- None identified in evidence.'];
 
       const apLines = apPicked.length
-        ? apPicked.map((x) => `- ${x.line.replace(/^\[AP\d+\]\s*/, '')}: Confirm approvals and schedule payment to avoid late fees or service disruption.`)
+        ? apPicked.map((x) => `- ${x.line.replace(/^\[AP\d+\]\s*/, '')}`)
         : ['- None identified in evidence.'];
 
       const ovTotal = metrics?.open_overdue?.total_outstanding_amount || 0;
@@ -747,25 +834,92 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       // Categories are intentionally not surfaced in Insight UI.
       // const upCats = (lists?.upcoming_payables_category_sums || []).slice(0, 1)[0];
 
-      const risks = [];
-      // Liquidity/coverage risk
-      risks.push(
-        `- Liquidity coverage: Trigger is AP due next 15 days ${fmtMoney(ap15)} and next 30 days ${fmtMoney(upAPAction)} versus cash buffer ${bufferMoney != null ? fmtMoney(bufferMoney) : 'n/a'}. Impact is increased short-term cash shortfall risk and tighter payment sequencing over the next 30–60 days.`
-      );
-      // AR roll-forward/collectability risk
-      risks.push(
-        `- AR roll-forward risk: Trigger is high-risk AR share ${(riskShareAction * 100).toFixed(1)}% and 90+ amount ${fmtMoney(ar90Amt)}. Impact is lower collectability and higher forecast uncertainty if large balances slip further in the next 30–60 days.`
-      );
-      // Data quality / timing risk
-      risks.push(
-        `- Data completeness: Trigger is missing due_date on unpaid AP invoices ${missingDue}. Impact is less reliable near-term cash timing until due dates are mapped, increasing planning uncertainty.`
-      );
+      const pickRiskBullets = () => {
+        const out = [];
+        const apHas = Number(ap15 || 0) > 0 || Number(upAPAction || 0) > 0;
+        if (apHas) {
+          out.push(
+            `- Liquidity coverage: Trigger is AP due ${fmtMoney(ap15)} (next 15 days) and ${fmtMoney(upAPAction)} (next 30 days) versus estimated cash above min safe ${estBufferMoney != null ? fmtMoneySigned(estBufferMoney) : 'n/a'}. Impact is tighter cash timing and higher short-term shortfall risk if inflows arrive later than expected.`
+          );
+        } else {
+          out.push(
+            `- Liquidity coverage: Near-term AP due appears light in the next 30 days based on available records. Impact is that liquidity risk may be driven more by delayed collections or unexpected outflows than scheduled payables.`
+          );
+        }
+
+        const hasAging = Number(ar90Amt || 0) > 0 || (riskShareAction != null && riskShareAction > 0);
+        if (hasAging) {
+          out.push(
+            `- AR roll-forward risk: Trigger is 90+ exposure ${Number(ar90Amt || 0) > 0 ? fmtMoney(ar90Amt) : 'elevated aging share'} and high-risk aging share ${(riskShareAction * 100).toFixed(1)}%. Impact is lower collectability and higher forecast uncertainty if large balances slip further in the next 30–60 days.`
+          );
+        } else if (top5Action?.receivable != null) {
+          out.push(
+            `- Concentration risk: Trigger is Top-5 AR concentration share ${Math.round(Number(top5Action.receivable) * 100)}%. Impact is higher volatility if one or two large counterparties delay payment, tightening cash timing over the next 30–60 days.`
+          );
+        } else {
+          out.push(
+            `- Collections timing risk: Trigger is limited collection timing visibility for outstanding receivables. Impact is wider cash timing variance and lower forecast confidence over the next 30–60 days.`
+          );
+        }
+
+        if (missingDue > 0) {
+          out.push(
+            `- Data completeness: Trigger is missing due_date on unpaid AP invoices ${missingDue}. Impact is less reliable near-term cash timing until due dates are mapped, increasing planning uncertainty.`
+          );
+        } else if (lateMax !== 'n/a') {
+          out.push(
+            `- Payment discipline signal: Trigger is paid-late max days late=${lateMax}. Impact is a higher likelihood of timing slippage and reforecast churn over the next 30–60 days.`
+          );
+        } else if (p90Var !== 'n/a') {
+          out.push(
+            `- Terms volatility: Trigger is receivable term variance p90=${p90Var}. Impact is greater uncertainty in cash arrival timing, widening the planning range over the next 30–60 days.`
+          );
+        } else {
+          out.push(
+            `- Forecast confidence: Trigger is limited historical evidence for payment timing patterns. Impact is a need for a more conservative cash buffer and wider scenario ranges over the next 30–60 days.`
+          );
+        }
+        return out.slice(0, 3);
+      };
+
+      const risks = pickRiskBullets();
+
+      const healthSummaryBody =
+        estBufferMoney != null
+          ? `Overall liquidity is shaped by current cash flow generation and near-term timing pressure. Period net is ${periodNet != null ? fmtMoneySigned(periodNet) : 'n/a'} with change vs prior net ${fmtPct(netChgPct)}, alongside inflow ${periodInflow != null ? fmtMoneySigned(periodInflow) : 'n/a'} (${fmtPct(inflowChgPct)}) and outflow ${periodOutflow != null ? fmtMoneySigned(periodOutflow) : 'n/a'} (${fmtPct(outflowChgPct)}). Near-term payables remain the main timing constraint (AP due ${fmtMoney(ap15)} next 15 days; ${fmtMoney(upAPAction)} next 30 days) against an estimated liquidity cushion of ${fmtMoneySigned(estBufferMoney)}. This mix suggests cash timing is manageable but sensitive to slippage in the next 15–30 days.`
+          : `Overall liquidity is shaped by current cash flow generation and near-term timing pressure. Period net is ${periodNet != null ? fmtMoneySigned(periodNet) : 'n/a'} with change vs prior net ${fmtPct(netChgPct)}, alongside inflow ${periodInflow != null ? fmtMoneySigned(periodInflow) : 'n/a'} (${fmtPct(inflowChgPct)}) and outflow ${periodOutflow != null ? fmtMoneySigned(periodOutflow) : 'n/a'} (${fmtPct(outflowChgPct)}). Near-term payables remain the main timing constraint (AP due ${fmtMoney(ap15)} next 15 days; ${fmtMoney(upAPAction)} next 30 days), but the liquidity cushion versus policy settings is n/a from the available configuration. This makes the current picture more conservative and increases reliance on on-time collections.`;
+
+      const outlookBody =
+        estBufferMoney != null
+          ? `The key risk is aging deterioration—once balances roll from 61–90 into 90+, collectability typically weakens and forecast error widens. Current exposure is anchored by a 90+ amount of ${fmtMoney(ar90Amt)} and a high-risk aging share (61–90 + 90+) of ${(riskShareAction * 100).toFixed(1)}%, which can change quickly if follow-ups slip. If larger overdue items roll forward, liquidity can tighten even if period totals look stable, because cash arrival becomes less predictable.`
+          : `The key risk is aging deterioration—once balances roll from 61–90 into 90+, collectability typically weakens and forecast error widens. Current exposure is anchored by a 90+ amount of ${fmtMoney(ar90Amt)} and a high-risk aging share (61–90 + 90+) of ${(riskShareAction * 100).toFixed(1)}%, which can change quickly if follow-ups slip. Without a verified liquidity cushion, any roll-forward can translate into sharper timing pressure and reduced predictability.`;
+
+
+      const anyAr = arPicked.length > 0;
+      const anyAp = apPicked.length > 0;
+      const hasOverduePhrase = arPicked.some((x) => /overdue\s+\d+\s+days/i.test(String(x?.line || '')));
+      const hasDueInPhrase = apPicked.some((x) => /due\s+in\s+\d+\s+days/i.test(String(x?.line || '')));
+
+      const collectRationaleBody =
+        estBufferMoney != null
+          ? `Collections are highlighted because delayed receivables can tighten liquidity even when period totals look stable${hasOverduePhrase ? ' (especially items already "overdue … days")' : ''}. Estimated cash above the minimum safe balance is ${fmtMoneySigned(estBufferMoney)}. If upcoming payables are material (next 15/30 days ${fmtMoney(ap15)} / ${fmtMoney(upAPAction)}), the remaining headroom above the safety line after those windows is ${fmtHead(c15.headroom)} / ${fmtHead(c30.headroom)}; if payables are light, the main benefit of faster collections is reducing forecast uncertainty. Where evidence is limited${anyAr ? '' : ' (no AR candidates identified)'}, keep the focus on improving cash timing predictability over the next 30–60 days.`
+          : `Collections are highlighted because receivable timing is a major driver of near-term liquidity and forecast predictability${hasOverduePhrase ? ' (especially items already "overdue … days")' : ''}. Cash safety versus policy settings is n/a from the available configuration, so avoid over-quantifying the cushion and focus on directional risk: later collections increase short-term cash shortfall likelihood and widen the 30–60 day planning range. Where evidence is limited${anyAr ? '' : ' (no AR candidates identified)'}, keep the commentary high-level rather than forcing metrics.`;
+
+      const divider = '--------------------------------------------------';
+
+      const payablesRationaleBody =
+        estBufferMoney != null
+          ? `Payables are included because near-term due items can be relatively rigid and delaying can be costly (late fees, service disruption, supplier relationship / credit impact)${hasDueInPhrase ? ', especially when the "due in … days" window is short' : ''}. Estimated cash above the minimum safe balance is ${fmtMoneySigned(estBufferMoney)}. If near-term AP due is meaningful (next 15/30 days ${fmtMoney(ap15)} / ${fmtMoney(upAPAction)}), the headroom after covering those windows is ${fmtHead(c15.headroom)} / ${fmtHead(c30.headroom)}; if AP due is minimal, the main risk shifts to unexpected outflows or delayed collections. Where evidence is limited${anyAp ? '' : ' (no AP candidates identified)'}, keep the rationale general rather than forcing timing specifics.`
+          : `Payables are included because delaying can be costly (late fees, service disruption, supplier relationship / credit impact)${hasDueInPhrase ? ', especially when the "due in … days" window is short' : ''}. Cash safety versus policy settings is n/a from the available configuration, so avoid over-quantifying the cushion. Where evidence is limited${anyAp ? '' : ' (no AP candidates identified)'}, keep the message focused on timing discipline and forecast conservatism over the next 30–60 days.`;
 
       return (
         `Action Plan:\n` +
-        `To Collect (AR - Top 3):\n${arLines.join('\n')}\n` +
-        `To Pay (AP - Top 3 due in next 30 days):\n${apLines.join('\n')}\n\n` +
-        `Risk Watchlist:\n${risks.join('\n')}`
+        `To Collect (AR):\n${arLines.join('\n')}\n\nCollection rationale:\n${collectRationaleBody}\n` +
+        `To Pay (AP):\n${apLines.join('\n')}\n\nPayables rationale:\n${payablesRationaleBody}\n\n` +
+        `${divider}\n` +
+        `Cash flow health:\n${healthSummaryBody}\n\n` +
+        `Outlook (next 30–60 days):\n${outlookBody}\n\n` +
+        `Risk alerts:\n${risks.join('\n')}`
       );
     };
 
@@ -826,6 +980,9 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     // AP & Next 30 Days: deterministic 1/2/3/4 checklist (AP-only, verifiable)
     let apText = buildApNext30Deterministic({ metrics });
 
+    // AR & Next 30 Days: deterministic 1/2/3/4 checklist (AR-only, verifiable)
+    let arNextText = buildArNext30Deterministic({ metrics });
+
     // Overdue Aging (AR only): deterministic buckets + AI-generated (constrained) risk reminders
     const agingDet = buildArAgingBucketsDeterministic({ metrics });
     const riskCtx = buildArAgingRiskPrompt({
@@ -837,7 +994,7 @@ async function generateGeminiInsight({ orgId, timeframe }) {
 
     const violatesAllowedMoneySet = (text, allowed) => {
       const s = String(text || '');
-      const monies = s.match(/\$\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g) || [];
+      const monies = s.match(/-?\$\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g) || [];
       return monies.some((m) => !allowed.has(m));
     };
     const violatesAllowedPctSet = (text, allowed) => {
@@ -880,17 +1037,28 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       if (it?.customer_name) allowedNames.add(String(it.customer_name));
     }
     // Also allow FACT numbers used in the prompt
-    if (bufferMoney != null) allowedMoney.add(normMoney(bufferMoney));
+    if (baseCash != null) allowedMoney.add(fmtMoneySigned(baseCash));
+    if (minSafe != null) allowedMoney.add(fmtMoneySigned(minSafe));
+    if (periodNet != null) allowedMoney.add(fmtMoneySigned(periodNet));
+    if (periodInflow != null) allowedMoney.add(fmtMoneySigned(periodInflow));
+    if (periodOutflow != null) allowedMoney.add(fmtMoneySigned(periodOutflow));
+    if (estClosingCash != null) allowedMoney.add(fmtMoneySigned(estClosingCash));
+    if (estBufferMoney != null) allowedMoney.add(fmtMoneySigned(estBufferMoney));
+    if (c15.headroom != null) allowedMoney.add(fmtMoneySigned(c15.headroom));
+    if (c30.headroom != null) allowedMoney.add(fmtMoneySigned(c30.headroom));
     allowedMoney.add(normMoney(ap15));
     allowedMoney.add(normMoney(upAPAction));
 
     const allowedPct = new Set();
     if (top5Action?.receivable != null) allowedPct.add(`${Math.round(Number(top5Action.receivable) * 100)}%`);
     allowedPct.add(`${(riskShareAction * 100).toFixed(1)}%`);
-    if (bufferMoney != null) {
+    if (estBufferMoney != null) {
       if (c15.ratio != null) allowedPct.add(`${Number(c15.ratio).toFixed(1)}x`);
       if (c30.ratio != null) allowedPct.add(`${Number(c30.ratio).toFixed(1)}x`);
     }
+    if (inflowChgPct != null && Number.isFinite(Number(inflowChgPct))) allowedPct.add(`${Number(inflowChgPct).toFixed(1)}%`);
+    if (outflowChgPct != null && Number.isFinite(Number(outflowChgPct))) allowedPct.add(`${Number(outflowChgPct).toFixed(1)}%`);
+    if (netChgPct != null && Number.isFinite(Number(netChgPct))) allowedPct.add(`${Number(netChgPct).toFixed(1)}%`);
 
     const violatesAllowedDates = (text) => {
       const s = String(text || '');
@@ -901,7 +1069,7 @@ async function generateGeminiInsight({ orgId, timeframe }) {
 
     const violatesAllowedMoney = (text) => {
       const s = String(text || '');
-      const monies = s.match(/\$\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g) || [];
+      const monies = s.match(/-?\$\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g) || [];
       // We intentionally keep Action Plan numeric-light; any money should come from DB lists.
       return monies.some((m) => !allowedMoney.has(m));
     };
@@ -919,9 +1087,9 @@ async function generateGeminiInsight({ orgId, timeframe }) {
         const line = String(raw || '').trim();
         if (!line.startsWith('-')) continue;
         const body = line.replace(/^\-\s+/, '');
-        const idx = body.indexOf(':');
-        if (idx <= 0) return { ok: false, picked: [] };
-        const candidate = body.slice(0, idx).trim();
+        // New schema: bullet line must be EXACTLY the candidate line, with no ":" suffix.
+        if (body.includes(':')) return { ok: false, picked: [] };
+        const candidate = body.trim();
         if (!allowedSet.has(candidate)) return { ok: false, picked: [] };
         picked.push(candidate);
       }
@@ -956,14 +1124,15 @@ async function generateGeminiInsight({ orgId, timeframe }) {
 
     const validatePicks = (fullText) => {
       const s = String(fullText || '');
-      if (!/Action Plan\b/i.test(s) || !/To Collect\b/i.test(s) || !/To Pay\b/i.test(s) || !/Risk Watchlist\b/i.test(s)) return false;
+      if (!/Action Plan\b/i.test(s) || !/To Collect\b/i.test(s) || !/To Pay\b/i.test(s) || !/Cash flow health\b/i.test(s) || !/Outlook\b/i.test(s) || !/Risk alerts\b/i.test(s)) return false;
       if (violatesAllowedDates(s) || violatesAllowedMoney(s) || violatesAllowedPct(s)) return false;
-      if (/\bn\/a\b|\bunavailable\b/i.test(s)) return false;
+      // Allow n/a in narrative when evidence is missing; do not hard-fail.
 
       const lines = s.split(/\r?\n/);
       const idxCollect = lines.findIndex((l) => /To Collect\b/i.test(l));
       const idxPay = lines.findIndex((l) => /To Pay\b/i.test(l));
-      const idxRisk = lines.findIndex((l) => /Risk Watchlist\b/i.test(l));
+      // Risk section titles are independent now; find the first one.
+      const idxRisk = lines.findIndex((l) => /Cash flow health\b/i.test(l));
       if (idxCollect < 0 || idxPay < 0 || idxRisk < 0) return false;
 
       const collectBlock = lines.slice(idxCollect + 1, idxPay);
@@ -974,15 +1143,91 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       if (!c.ok || !p.ok) return false;
       if (c.picked.length !== 3 || p.picked.length !== 3) return false;
 
+      // Require one short paragraph (non-bullet, non-empty) after each section's 3 bullets.
+      const titleEq = (line, title) =>
+        String(line || '').trim().toLowerCase() === String(title || '').trim().toLowerCase();
+
+      const isNoneIdentifiedOnly = (bullets) =>
+        bullets.length === 1 && /^-\s*None identified in evidence\.\s*$/i.test(bullets[0]);
+
+      const hasRationaleBlock = (blockLines, titleLine) => {
+        const rows = (blockLines || []).map((x, i) => ({ i, raw: String(x ?? ''), t: String(x ?? '').trim() }));
+        const bulletIdx = rows.filter((r) => r.t.startsWith('-')).map((r) => r.i);
+        // Allow 1–3 bullets, or the special case "- None identified in evidence."
+        const bullets = bulletIdx.map((i) => rows[i]?.t).filter(Boolean);
+        const bulletCountOk = bulletIdx.length >= 1 && bulletIdx.length <= 3;
+        if (!bulletCountOk) return false;
+        if (!isNoneIdentifiedOnly(bullets) && bulletIdx.length > 0 && bulletIdx.length < 1) return false;
+
+      const lastBullet = bulletIdx[bulletIdx.length - 1];
+        let j = lastBullet + 1;
+        let sawBlank = false;
+        while (j < rows.length && !rows[j].t) {
+          sawBlank = true;
+          j++;
+        }
+        if (!sawBlank) return false; // require an empty line before the title
+        if (j >= rows.length) return false;
+        if (!titleEq(rows[j].raw, titleLine)) return false;
+        const titleIdx = j;
+
+        const paraIdx = titleIdx + 1;
+        if (paraIdx >= rows.length) return false;
+        const para = rows[paraIdx].t;
+        if (!para) return false;
+        if (para.startsWith('-')) return false;
+        if (/^\d+[.)]\s+/.test(para)) return false;
+
+        // After the paragraph line, allow only blank lines until the next section.
+        for (let k = paraIdx + 1; k < rows.length; k++) {
+          if (rows[k].t) return false;
+        }
+        return true;
+      };
+      if (!hasRationaleBlock(collectBlock, 'Collection rationale:')) return false;
+      if (!hasRationaleBlock(payBlock, 'Payables rationale:')) return false;
+
       // Risk watchlist must have 3 bullets and reference multiple FACTS (at least 2 different money values and 1 percent/ratio)
-      const riskLines = lines.slice(idxRisk + 1).filter((l) => /^\s*-\s+/.test(l));
-      if (riskLines.length < 3) return false;
-      const monies = s.match(/\$\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g) || [];
-      const pcts = (s.match(/\b\d+(?:\.\d+)?%/g) || []).concat(s.match(/\b\d+(?:\.\d+)?x\b/g) || []);
-      const uniqMonies = Array.from(new Set(monies));
-      const uniqPcts = Array.from(new Set(pcts));
-      if (uniqMonies.length < 2) return false;
-      if (uniqPcts.length < 1) return false;
+      // Risk section format:
+      // Cash flow health:
+      // <paragraph line>
+      // Outlook (next 30–60 days):
+      // <paragraph line>
+      // Risk alerts:
+      // - ...
+      // - ...
+      // - ...
+      const afterRisk = lines.slice(idxRisk + 1);
+      // Disallow legacy header
+      if (afterRisk.some((l) => /^\s*Risk Watchlist:\s*$/i.test(String(l || '').trim()))) return false;
+
+      // Find title positions in the raw lines (so we can enforce blank lines / divider).
+      const findIdx = (re) => afterRisk.findIndex((l) => re.test(String(l || '').trim()));
+      const idxDivider = findIdx(/^\-{20,}$/);
+      const idxHealthTitle = findIdx(/^Cash flow health:\s*$/i);
+      const idxOutlookTitle = findIdx(/^Outlook\s*\(next\s*30[\s–-]*60\s*days\)\s*:\s*$/i);
+      const idxAlertsTitle = findIdx(/^Risk alerts:\s*$/i);
+      if (idxDivider < 0 || idxHealthTitle < 0 || idxOutlookTitle < 0 || idxAlertsTitle < 0) return false;
+      if (!(idxDivider < idxHealthTitle && idxHealthTitle < idxOutlookTitle && idxOutlookTitle < idxAlertsTitle)) return false;
+
+      // Enforce divider immediately before Cash flow health (allow only blanks between).
+      for (let k = idxDivider + 1; k < idxHealthTitle; k++) {
+        if (String(afterRisk[k] || '').trim()) return false;
+      }
+      // Enforce one blank line before Outlook and Risk alerts (at least one blank line).
+      if (idxOutlookTitle - 1 < 0 || String(afterRisk[idxOutlookTitle - 1] || '').trim()) return false;
+      if (idxAlertsTitle - 1 < 0 || String(afterRisk[idxAlertsTitle - 1] || '').trim()) return false;
+
+      const healthPara = String(afterRisk[idxHealthTitle + 1] || '').trim();
+      const outlookPara = String(afterRisk[idxOutlookTitle + 1] || '').trim();
+      if (!healthPara || !outlookPara) return false;
+      if (healthPara.startsWith('-') || outlookPara.startsWith('-')) return false;
+      if (/^\d+[.)]\s+/.test(healthPara) || /^\d+[.)]\s+/.test(outlookPara)) return false;
+
+      const riskLines = afterRisk
+        .slice(idxAlertsTitle + 1)
+        .filter((l) => /^\s*-\s+/.test(String(l || '')));
+      if (riskLines.length !== 3) return false;
       return true;
     };
 
@@ -993,6 +1238,7 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     }
 
     actionText = addActionPlanDividers(actionText);
+    actionText = normalizeRiskSectionContent(actionText);
 
     const text = [
       `Cash Flow Performance Insight (${ym}):`,
@@ -1000,6 +1246,8 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       `AR Overdue:\n${String(arText || '').trim()}`,
       '',
       `AP & Next 30 Days:\n${String(apText || '').trim()}`,
+      '',
+      `AR & Next 30 Days:\n${String(arNextText || '').trim()}`,
       '',
       `Overdue Aging (AR only):\n${String(agingText || '').trim()}`,
       '',
@@ -1028,7 +1276,7 @@ async function getCashflowInsight({ orgId, timeframe, force = false }) {
 
   // month：优先返回缓存/复用并发请求，避免多次击穿模型
   if (timeframe === 'month') {
-    const cacheKey = `${orgId}:month:${startDate}`;
+    const cacheKey = `${orgId}:month:${startDate}:schema_v${INSIGHT_SCHEMA_VERSION}`;
     if (!force) {
       const cached = monthInsightCache.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) {
@@ -1068,7 +1316,6 @@ async function getCashflowInsight({ orgId, timeframe, force = false }) {
 }
 
 module.exports = {
-  getCashflowInsight,
-  getCashflowInsightPrompt
+  getCashflowInsight
 };
 

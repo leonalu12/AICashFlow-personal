@@ -94,6 +94,8 @@ const LoadingOverlay = ({ zIndexClass = 'z-20' }: { zIndexClass?: string }) => {
   );
 };
 export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', organizationId, userId }) => {
+  // Bump this when the insight text "module schema" changes so localStorage caches auto-invalidate.
+  const INSIGHT_SCHEMA_VERSION = 11;
   // --- State Management ---
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
   const [isFullScreen, setIsFullScreen] = useState(false);
@@ -140,9 +142,9 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
     if (!org) return null;
     const month = dayjs().format('YYYY-MM');
     return uid
-      ? `aicashflow:user:${uid}:org:${org}:cashflowInsight:month:${month}`
-      : `aicashflow:org:${org}:cashflowInsight:month:${month}`;
-  }, [organizationId, userId]);
+      ? `aicashflow:user:${uid}:org:${org}:cashflowInsight:month:${month}:schema_v${INSIGHT_SCHEMA_VERSION}`
+      : `aicashflow:org:${org}:cashflowInsight:month:${month}:schema_v${INSIGHT_SCHEMA_VERSION}`;
+  }, [organizationId, userId, INSIGHT_SCHEMA_VERSION]);
   const insightCooldownKey = useMemo(
     () => (insightStorageKey ? getCashflowInsightCooldownKey(insightStorageKey) : null),
     [insightStorageKey]
@@ -223,7 +225,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
       if (insightCooldownKey && isInCooldown(insightCooldownKey)) {
         throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
       }
-      const data = await getCashflowMonthlyInsight({ strict: true });
+      const data = await getCashflowMonthlyInsight();
       setInsight(data);
       if (insightStorageKey) writeCashflowInsightToStorage(insightStorageKey, data);
       if (insightCooldownKey) clearCooldown(insightCooldownKey);
@@ -251,7 +253,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
       }
       // ✅ 强制重新生成：同时清掉前端 localStorage 缓存，避免读到旧的短内容
       if (insightStorageKey) removeCashflowInsightFromStorage(insightStorageKey);
-      const data = await getCashflowMonthlyInsight({ strict: true, force: true });
+      const data = await getCashflowMonthlyInsight({ force: true });
       setInsight(data);
       if (insightStorageKey) writeCashflowInsightToStorage(insightStorageKey, data);
       if (insightCooldownKey) clearCooldown(insightCooldownKey);
@@ -375,6 +377,7 @@ const chartData = useMemo(() => {
     const titles: Record<InsightModuleKey, string> = {
       ar_overdue: 'AR Overdue',
       ap_next30: 'AP & Next 30 Days',
+      ar_next30: 'AR & Next 30 Days',
       aging_ar: 'Overdue Aging (AR only)',
       fixed_variable: 'Fixed vs Variable (Paid Payables)',
       action_plan: 'Action Plan + Risk Watchlist'
@@ -583,6 +586,7 @@ const chartData = useMemo(() => {
                     itemCounts={{
                       ar_overdue: (itemsSummary?.ar_overdue?.invoiceCount || 0) + (itemsSummary?.ar_overdue?.contractCount || 0),
                       ap_next30: (itemsSummary?.ap_next30?.invoiceCount || 0) + (itemsSummary?.ap_next30?.contractCount || 0),
+                      ar_next30: (itemsSummary?.ar_next30?.invoiceCount || 0) + (itemsSummary?.ar_next30?.contractCount || 0),
                       aging_ar: (itemsSummary?.aging_ar?.invoiceCount || 0) + (itemsSummary?.aging_ar?.contractCount || 0),
                       fixed_variable: (itemsSummary?.fixed_variable?.invoiceCount || 0) + (itemsSummary?.fixed_variable?.contractCount || 0),
                       action_plan: (itemsSummary?.action_plan?.invoiceCount || 0) + (itemsSummary?.action_plan?.contractCount || 0)
@@ -863,7 +867,10 @@ const chartData = useMemo(() => {
           {/* AI Insight Section - Hide when expanded */}
           {!isInsightExpanded && (
             <div
-              className={`relative p-4 border-t-2 ${borderMain} flex-[1.5] overflow-y-auto ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} transition-colors`}
+              className={`relative p-4 border-t-2 ${borderMain} flex-[1.5] ${
+                // When loading, hide the scrollbar so the overlay visually covers the full right edge.
+                insightLoading ? 'overflow-hidden' : 'overflow-y-auto'
+              } ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} transition-colors`}
             >
               {insightLoading && <LoadingOverlay zIndexClass="z-10" />}
             <div className="flex items-start gap-3">
@@ -930,6 +937,7 @@ const chartData = useMemo(() => {
                     itemCounts={{
                       ar_overdue: (itemsSummary?.ar_overdue?.invoiceCount || 0) + (itemsSummary?.ar_overdue?.contractCount || 0),
                       ap_next30: (itemsSummary?.ap_next30?.invoiceCount || 0) + (itemsSummary?.ap_next30?.contractCount || 0),
+                      ar_next30: (itemsSummary?.ar_next30?.invoiceCount || 0) + (itemsSummary?.ar_next30?.contractCount || 0),
                       aging_ar: (itemsSummary?.aging_ar?.invoiceCount || 0) + (itemsSummary?.aging_ar?.contractCount || 0),
                       fixed_variable: (itemsSummary?.fixed_variable?.invoiceCount || 0) + (itemsSummary?.fixed_variable?.contractCount || 0),
                       action_plan: (itemsSummary?.action_plan?.invoiceCount || 0) + (itemsSummary?.action_plan?.contractCount || 0)

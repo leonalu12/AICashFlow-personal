@@ -1,6 +1,5 @@
 const {
   getCashflowInsight,
-  getCashflowInsightPrompt,
   getCashflowInsightItems,
   getCashflowInsightItemsSummary
 } = require('../services/ai/cashflowInsight.service');
@@ -41,36 +40,6 @@ const getCashflowInsightHandler = async (req, res, next) => {
   }
 };
 
-const getCashflowInsightPromptHandler = async (req, res, next) => {
-  try {
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.set('Pragma', 'no-cache');
-    res.set('Expires', '0');
-    res.removeHeader('ETag');
-
-    const allow = process.env.NODE_ENV !== 'production' || process.env.ENABLE_INSIGHT_PROMPT_DEBUG === 'true';
-    if (!allow) {
-      return res.status(404).json({ success: false, error: 'Not found' });
-    }
-
-    const { orgId } = req.auth;
-    const { period } = req.query;
-    const timeframe = period || 'month';
-
-    if (!['week', 'month', 'year'].includes(timeframe)) {
-      return res.status(400).json({
-        success: false,
-        error: 'Invalid period parameter. Use week, month, or year.'
-      });
-    }
-
-    const result = await getCashflowInsightPrompt({ orgId, timeframe });
-    return res.status(200).json({ success: true, data: result });
-  } catch (error) {
-    next(error);
-  }
-};
-
 const getCashflowInsightItemsHandler = async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -86,7 +55,7 @@ const getCashflowInsightItemsHandler = async (req, res, next) => {
     if (!['week', 'month', 'year'].includes(timeframe)) {
       return res.status(400).json({ success: false, error: 'Invalid period parameter. Use week, month, or year.' });
     }
-    const allowed = new Set(['ar_overdue', 'ap_next30', 'aging_ar', 'fixed_variable', 'action_plan']);
+    const allowed = new Set(['ar_overdue', 'ap_next30', 'ar_next30', 'aging_ar', 'fixed_variable', 'action_plan']);
     if (!allowed.has(moduleKey)) {
       return res.status(400).json({ success: false, error: 'Invalid module parameter.' });
     }
@@ -122,7 +91,6 @@ const getCashflowInsightItemsSummaryHandler = async (req, res, next) => {
 
 module.exports = {
   getCashflowInsightHandler,
-  getCashflowInsightPromptHandler,
   getCashflowInsightItemsHandler,
   getCashflowInsightItemsSummaryHandler
 };
