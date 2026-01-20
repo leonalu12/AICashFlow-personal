@@ -1,162 +1,128 @@
-# CashFlow AI
+# AI Cashflow
 
-AI-powered contract and cash flow management platform that helps businesses track contracts, analyze customer insights, and manage project analytics with intelligent automation.
+> Intelligent Contract Management & Cash Flow Prediction for SMBs.
 
-## Features
+**AI Cashflow** is a comprehensive financial tool designed for Small and Medium-sized Businesses (SMBs). It leverages the power of Generative AI (Gemini 1.5) to automate contract analysis, visualize cash flow trends, and provide actionable business insights.
 
-- **Contract Management** - Upload, organize, and track contracts with automated data extraction
-- **Cash Flow Analysis** - AI-powered cash flow forecasting and financial insights
-- **Customer Insights** - Comprehensive customer analytics and relationship management
-- **Project Analytics** - Track project performance with interactive dashboards and metrics
-- **AI Chatbot Assistant** - Get instant answers and insights about your contracts and finances
-- **Smart Dashboard** - Real-time overview of contracts, payments, and key metrics
+![Project Status](https://img.shields.io/badge/Status-Work_in_Progress-yellow)
+![Tech Stack](https://img.shields.io/badge/AI-Gemini_1.5_Flash-blue)
 
-## Tech Stack
+## 📖 Table of Contents
 
-**Frontend:**
-- React 19.2.0 - UI framework
-- TypeScript 5.8.2 - Type-safe development
-- Vite 6.2.0 - Fast build tool and dev server
-- Tailwind CSS - Utility-first styling
+- [Background](#-background)
+- [Key Features](#-key-features)
+- [Tech Stack](#-tech-stack)
+- [Getting Started](#-getting-started)
+- [Roadmap](#-roadmap)
 
-**AI & Data:**
-- Google Gemini AI - Natural language processing and insights
-- Recharts - Interactive data visualization
+## 💡 Background
 
-**UI Components:**
-- Lucide React - Icon library
+For SMB owners and financial staff, managing cash flow and tracking customer compliance is often manual and error-prone. **AI Cashflow** solves this by transforming static contract documents into dynamic financial data. It helps decision-makers visualize their financial health and understand customer behavior through AI-driven analysis.
 
-## File Structure
+## ✨ Key Features
 
-```
-cashflowai/
-│
-├── backend/.env            # Backend environment variables (API keys)
-├── .gitignore              # Git ignore rules
-├── index.html              # HTML entry point
-├── index.tsx               # React app entry point
-├── App.tsx                 # Main application component with routing
-├── package.json            # Project dependencies and scripts
-├── tsconfig.json           # TypeScript configuration
-├── vite.config.ts          # Vite build configuration
-│
-├── components/             # Reusable UI components
-│   ├── Navbar.tsx          # Top navigation bar
-│   ├── ChatBot.tsx         # AI chatbot widget
-│   ├── HomeChatWidget.tsx  # Chat widget for home page
-│   └── ContractDetailModal.tsx  # Shared modal for contract details
-│
-├── pages/                  # Main application pages
-│   ├── LandingPage.tsx     # Login/landing page
-│   ├── HomePage.tsx        # Main dashboard with notifications & calendar
-│   ├── AnalysisPage.tsx    # Cash flow analysis page
-│   ├── ContractListPage.tsx      # Contracts list and management
-│   ├── ContractUploadPage.tsx    # Upload new contracts
-│   ├── CustomerInsightsPage.tsx  # Customer management
-│   ├── NewCustomerPage.tsx       # Add new customer form
-│   ├── ProjectAnalyticsPage.tsx  # Projects dashboard
-│   ├── NewProjectPage.tsx        # Add new project form
-│   ├── DashboardPage.tsx         # (Additional dashboard)
-│   ├── NotificationsPage.tsx     # Notifications center
-│   └── HelpPage.tsx              # Help and support
-│
-├── services/               # External service integrations
-│   └── chatService.ts      # Calls backend AI endpoints (Gemini is server-side)
-│
-├── types.ts                # TypeScript type definitions
-│   └── Contract, Customer, Project interfaces
-│   └── ContractStatus enum
-│
-├── constants.ts            # Mock data and constants
-│   └── MOCK_CONTRACTS, MOCK_CUSTOMERS, MOCK_PROJECTS
-│
-└── metadata.json           # App metadata
-```
+- **📄 AI-Powered Contract Extraction**
+  - Upload PDF/Image contracts.
+  - Automatically extract key terms, payment schedules, and compliance clauses.
+- **💸 Smart Cash Flow Management**
+  - Edit down payment information and adjust schedules.
+  - Visualize data with Weekly, Monthly, Quarterly, and Yearly charts.
+- **🤖 AI Chatbot Analyst**
+  - Deep-dive analysis via a conversational interface.
+  - Ask questions like *"How will a delay in Client A's payment affect next month's cash flow?"*
+- **👥 Customer Behavior Insights**
+  - Analyze historical data to identify payment trends and risks.
+- **📊 Predictive Analytics**
+  - Forecast future cash flow based on contract terms and historical performance.
 
-## Key Architecture Decisions
+## 🛠 Tech Stack
 
-### Component Structure
+**Frontend**
+- React
+- TypeScript
+- Tailwind CSS
 
-**Shared Components** (`/components`)
-- Reusable UI elements used across multiple pages
-- `ContractDetailModal` - Shared between HomePage and ContractListPage for consistent UX
+**Backend**
+- Node.js (Express.js)
+- JavaScript
 
-**Pages** (`/pages`)
-- Each page represents a distinct view in the application
-- Follows single-responsibility principle
-- Communicates with App.tsx through props
+**AI & Database**
+- **AI Model:** Google Gemini 1.5 Flash
+- **Database:** Supabase (PostgreSQL)
 
-### State Management
+## 🚀 Getting Started
 
-- **Centralized State**: App.tsx manages global state (contracts, customers, projects)
-- **Local State**: Each page manages its own UI state (modals, filters, selections)
-- **Prop Drilling**: Data flows down from App.tsx to pages via props
+Follow these steps to set up the project locally.
 
-### Navigation Flow
+### Prerequisites
 
-- **View-based routing**: Uses `currentView` state instead of React Router
-- **Modal Context**: Contract details open as modals within their parent page context
-  - From HomePage → Modal opens on HomePage (returns to HomePage on close)
-  - From ContractListPage → Modal opens on ContractListPage
+Ensure you have the following installed:
+- [Node.js](https://nodejs.org/) (v16 or higher recommended)
+- npm (comes with Node.js)
+- A [Supabase](https://supabase.com/) account and project.
+- A [Google AI Studio](https://aistudio.google.com/) API Key (for Gemini).
 
-### Data Flow
+### Installation
 
-```
-App.tsx (Global State)
-    ↓
-Pages (Receive data via props)
-    ↓
-Components (Render UI)
-    ↓
-User Actions → Update handlers → App.tsx updates state
-```
+1. **Clone the repository**
+    ```bash
+    git clone https://github.com/CS778-LY-2025-Consulting-Challenge/AICashFlow
+    cd AICashFlow
+    ```
 
-## Run Locally
+2. **Install Frontend Dependencies**
+    ```bash
+    cd client
+    npm install
+    ```
 
-**Prerequisites:** Node.js (v18 or higher)
+3. **Install Backend Dependencies**
+    ```bash
+    cd ../server
+    npm install
+    ```
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
+4. **Environment Setup**
+   - Create a `.env` file in the `server` directory and add your keys:
+     ```env
+     SUPABASE_URL=your_supabase_url
+     SUPABASE_KEY=your_supabase_anon_key
+     GEMINI_API_KEY=your_google_api_key
+     PORT=5000
+     ```
 
-2. Set the `GEMINI_API_KEY` in `backend/.env`:
-   ```
-   GEMINI_API_KEY=your_api_key_here
-   GEMINI_TEXT_MODEL=gemini-1.5-flash
-   GEMINI_VISION_MODEL=gemini-1.5-flash
-   ```
+### Running the Project
 
-3. Run the development server:
-   ```bash
-   npm run dev
-   ```
+To run the project in development mode:
 
-4. Open http://localhost:3000 in your browser
-
-## Build for Production
-
+**Start the Backend Server:**
 ```bash
-npm run build      # Build for production
-npm run preview    # Preview production build locally
+# In the /server directory
+npm run dev
 ```
 
-## Development Notes
+**Start the Frontend Development Server:**
+```bash
+# In the /client directory
+npm start
+```
 
-### Adding New Features
+The application will be accessible at `http://localhost:3000`.
 
-1. **New Page**: Create in `/pages`, add route case in `App.tsx`
-2. **Shared Component**: Create in `/components`, import where needed
-3. **New Data Type**: Define in `types.ts`, add mock data to `constants.ts`
+## 📅 Roadmap
 
-### Working with Contracts
+- **Phase 1: Core Features**
+  - Implement contract uploading and data extraction.
+  - Enable cash flow chart visualization.
+  - Add AI Chatbot Analyst for cash flow analysis.
 
-- Contract data is stored in `App.tsx` state
-- Use `handleUpdateContract` to modify contracts from any page
-- Contract detail modal is shared across HomePage and ContractListPage
+- **Phase 2: Enhanced Predictive Analytics**
+  - Develop advanced forecasting models.
+  - Integrate customer behavior analytics.
 
-### Styling
+- **Phase 3: SaaS Deployment**
+  - Deploy the platform as a SaaS solution.
+  - Optimize for multi-tenancy.
 
-- Uses Tailwind CSS utility classes
-- Color palette: slate (neutral), blue (primary), green (success), red (danger)
-- Responsive design with mobile-first approach
+---
+We hope **AI Cashflow** becomes your go-to tool for intelligent financial management!
