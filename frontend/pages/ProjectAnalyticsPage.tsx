@@ -2,19 +2,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Project, Contract, Theme } from '../types';
 import { Plus, Search, FileText, ChevronRight, ChevronDown } from 'lucide-react';
+import { ContractDetailModal } from '../components/ContractDetailModal';
 
 interface ProjectAnalyticsPageProps {
   projects: Project[];
   contracts: Contract[];
+  setContracts: React.Dispatch<React.SetStateAction<Contract[]>>;
   onNavigate: (view: string) => void;
   onOpenContract: (contractId: string) => void;
   theme: Theme;
 }
 
-export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, contracts, onNavigate, onOpenContract, theme }) => {
+export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, contracts, setContracts, onNavigate, onOpenContract, theme }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [openProjectId, setOpenProjectId] = useState<string | null>(null);
   const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number } | null>(null);
+  const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
@@ -33,8 +36,13 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
   );
 
   const getProjectContracts = (project: Project) => {
-    // Prefer explicit relationship from API (/api/projects includes contracts[])
-    if (project.contracts && project.contracts.length > 0) return project.contracts;
+    // Get contract IDs from project.contracts if available
+    const projectContractIds = project.contracts?.map(c => c.id) || [];
+
+    // Always use global contracts array to get full data with payment_terms
+    if (projectContractIds.length > 0) {
+      return contracts.filter(c => projectContractIds.includes(c.id));
+    }
 
     // Fallback to global contracts array by projectId
     const byProjectId = contracts.filter(c => c.projectId && c.projectId === project.id);
@@ -44,7 +52,7 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
     return [];
   };
 
-  // Calculate payment progress for a project
+  // Calculate payment progress for a project (based on paid amount vs total amount from payment_terms)
   const calculatePaymentProgress = (projectContracts: Contract[]) => {
     let totalReceivable = 0;
     let receivedAmount = 0;
@@ -52,9 +60,16 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
     let paidAmount = 0;
 
     projectContracts.forEach((contract: any) => {
-      // projectService.ts maps: amount (from total_amount), paidAmount (from total_paid), type (from direction)
-      const contractAmount = parseFloat(contract.amount) || 0;
-      const contractPaid = parseFloat(contract.paidAmount) || 0;
+      // Calculate from payment_terms, same logic as ContractListPage
+      const payments = contract.payments || contract.payment_terms || [];
+      let contractTotal = payments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
+      let contractPaid = payments.reduce((sum: number, p: any) => sum + (Number(p.paid_amount) || 0), 0);
+
+      // Fallback to contract-level amount if payment_terms are empty
+      if (contractTotal === 0 && contract.amount) {
+        contractTotal = Number(contract.amount) || 0;
+        contractPaid = Number(contract.paidAmount) || 0;
+      }
 
       // type is 'RECEIVABLE' or 'PAYABLE' (from backend direction field)
       const type = (contract.type || '').toUpperCase();
@@ -62,10 +77,10 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
       const isPayable = type === 'PAYABLE';
 
       if (isReceivable) {
-        totalReceivable += contractAmount;
+        totalReceivable += contractTotal;
         receivedAmount += contractPaid;
       } else if (isPayable) {
-        totalPayable += contractAmount;
+        totalPayable += contractTotal;
         paidAmount += contractPaid;
       }
     });
@@ -217,12 +232,8 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
                       )}
 
                       {projectContracts.length === 1 && (
-                        <a
-                          href="#/contracts"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            onOpenContract(projectContracts[0].id);
-                          }}
+                        <button
+                          onClick={() => setSelectedContract(projectContracts[0])}
                           className={`
                             inline-flex items-center gap-1.5 px-2 py-1
                             border-2 ${borderMain}
@@ -233,7 +244,7 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
                           <FileText className="w-3 h-3" />
                           <span>{projectContracts[0].contractNumber}</span>
                           <ChevronRight className="w-3 h-3 opacity-50" />
-                        </a>
+                        </button>
                       )}
 
                       {projectContracts.length > 1 && (
@@ -346,29 +357,44 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
             </div>
             <div className="max-h-64 overflow-auto">
               {projectContracts.map((contract) => (
-                <a
+                <button
                   key={contract.id}
-                  href="#/contracts"
-                  onClick={(e) => {
-                    e.preventDefault();
+                  onClick={() => {
                     setOpenProjectId(null);
-                    onOpenContract(contract.id);
+                    setSelectedContract(contract);
                   }}
                   className={`
-                    flex items-center justify-between gap-2 px-3 py-2
+                    w-full flex items-center justify-between gap-2 px-3 py-2
                     border-b ${isDark ? 'border-[#333]' : 'border-black/10'}
                     ${isDark ? 'hover:bg-[#222]' : 'hover:bg-yellow-50'}
-                    font-mono font-bold uppercase text-xs
+                    font-mono font-bold uppercase text-xs text-left
                   `}
                 >
                   <span className="truncate">{contract.contractNumber}</span>
                   <ChevronRight className="w-3 h-3 opacity-60 flex-shrink-0" />
-                </a>
+                </button>
               ))}
             </div>
           </div>
         );
       })()}
+
+      {/* Contract Detail Modal */}
+      {selectedContract && (
+        <ContractDetailModal
+          contract={selectedContract}
+          onClose={() => setSelectedContract(null)}
+          onUpdate={(updated) => {
+            setContracts(prev => prev.map(c => c.id === updated.id ? updated : c));
+            setSelectedContract(updated);
+          }}
+          onDelete={(id) => {
+            setContracts(prev => prev.filter(c => c.id !== id));
+            setSelectedContract(null);
+          }}
+          theme={theme}
+        />
+      )}
     </div>
   );
 };

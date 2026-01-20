@@ -628,6 +628,7 @@ const App: React.FC = () => {
           <ProjectAnalyticsPage
             projects={projects}
             contracts={contracts}
+            setContracts={setContracts}
             onNavigate={setCurrentView}
             onOpenContract={handleOpenContract}
             theme={theme}
