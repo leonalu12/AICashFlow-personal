@@ -111,6 +111,7 @@ exports.createSession = async (req, res) => {
     const sessionId = randomId('ms');
     const createdAt = now();
     const expiresAt = createdAt + SESSION_TTL_MS;
+    const { orgId, userId, orgName } = req.auth || {};
 
     sessions.set(sessionId, {
       createdAt,
@@ -119,6 +120,9 @@ exports.createSession = async (req, res) => {
       lastUpload: null,
       result: null,
       error: null,
+      orgId: orgId || null,
+      orgName: orgName || null,
+      userId: userId || null,
     });
 
     const { token, expiresAt: tokenExpiresAt } = createTokenForSession(sessionId);
@@ -312,7 +316,11 @@ exports.uploadFromMobile = async (req, res) => {
 
         // 关键：extractContract 需要 req.files 数组
         const filesForExtract = [req.file];
-        const result = await extractContract(filesForExtract);
+        // 传 org 信息给 AI，便于填充 organization_name / 识别对手方
+        const result = await extractContract(filesForExtract, {
+          orgName: current.orgName,
+          orgId: current.orgId,
+        });
 
         const done = requireSession(sessionId);
         if (!done) return;
@@ -373,6 +381,8 @@ exports.getSessionStatus = async (req, res) => {
         result: session.result || null,
         error: session.error,
         fileUrl: session.s3Key ? await getS3Url(session.s3Key) : null,
+        s3Key: session.s3Key || session.result?.uploaded_files?.[0]?.s3_key || null,
+        organizationId: session.orgId || null,
       },
     });
   } catch (err) {

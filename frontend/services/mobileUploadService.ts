@@ -40,6 +40,8 @@ export interface SessionStatusResp {
 
   // ✅ 建议后端直接返回 extracted（结构同 /api/extract 的 json.data.extracted）
   extracted?: any;
+  s3Key?: string | null;
+  organizationId?: string | null;
 
   // 可选：失败原因
   error?: string;
@@ -125,6 +127,8 @@ export async function getMobileUploadSessionStatus(sessionId: string) {
     extracted: json?.data?.extracted ?? json?.data?.result?.extracted ?? null,
 
     fileUrl: json?.data?.fileUrl || null,
+    s3Key: json?.data?.s3Key || json?.data?.result?.uploaded_files?.[0]?.s3_key || null,
+    organizationId: json?.data?.organizationId ?? null,
     error: json?.data?.error || null,
   };
 }

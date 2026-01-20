@@ -188,13 +188,14 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
           setMobileHandledDone(true);
 
           setFileUrl(st.fileUrl);
+          setUploadedS3Key(st.s3Key || null);
 
           const extracted = st.extracted;
 
           const mapped: Partial<Contract> = {
             clientName: extracted?.customer_name || extracted?.organization_name || "",
 
-            contractNumber: extracted?.contract?.contract_number || "",
+            contractNumber: extracted?.contract?.contract_number || st.s3Key || mobileSessionId || "",
             contractTitle:
               extracted?.contract?.title ||
               extracted?.contract?.contract_number ||
