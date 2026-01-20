@@ -1290,7 +1290,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
                 <FileText className="w-6 h-6" />
               </div>
               <div>
-                <div className={`font-black uppercase text-sm ${textPrimary} group-hover:text-black`}>{editedContract.clientName}</div>
+                <div className={`font-black uppercase text-sm ${textPrimary} group-hover:text-black`}>{editedContract.contractTitle}</div>
                 <div className={`text-[10px] font-mono font-bold ${textSecondary} group-hover:text-black`}>PREVIEW AVAILABLE • 2.4 MB</div>
               </div>
             </div>
