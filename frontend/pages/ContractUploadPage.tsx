@@ -14,7 +14,7 @@ import {
 
 import './ContractUploadPage.css';
 
-import { Contract, ContractStatus, Project, Theme } from '../types';
+import { Contract, ContractStatus, Project, Theme, RecentUploadItem } from '../types';
 
 // QR code
 import { QRCodeCanvas } from "qrcode.react";
@@ -69,6 +69,13 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     { id: '6', name: 'Next Month 20th' },
     { id: '7', name: 'Not Applicable' },
   ];
+
+
+  //
+  const [recentUploads, setRecentUploads] = useState<RecentUploadItem[]>([]);
+  const [recentLoading, setRecentLoading] = useState(false);
+  const [recentError, setRecentError] = useState<string | null>(null);
+
 
   // QR value
   const PUBLIC_BASE = import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
@@ -132,6 +139,39 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       if (refreshTimer) window.clearInterval(refreshTimer);
     };
   }, []);
+
+
+  useEffect(() => {
+    const loadRecent = async () => {
+      try {
+        setRecentLoading(true);
+        setRecentError(null);
+
+        const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3001";
+        const resp = await fetch(`${API_BASE}/api/contract/recent?limit=5`, {
+          headers: await getAuthHeaders(),
+        });
+
+        if (!resp.ok) {
+          const errText = await resp.text();
+          throw new Error(`Fetch recent uploads failed: ${resp.status} ${errText}`);
+        }
+
+        const data = await resp.json();
+        setRecentUploads(Array.isArray(data) ? data : []);
+      } catch (e: any) {
+        console.error(e);
+        setRecentError(e?.message || "Failed to load recent uploads");
+        setRecentUploads([]);
+      } finally {
+        setRecentLoading(false);
+      }
+    };
+
+    loadRecent();
+  }, []);
+
+
 
   // ② poll session status
   useEffect(() => {
@@ -496,6 +536,24 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   const flowIndex = getFlowIndex(mobileStatus);
   const progress =
     flowIndex <= 0 ? 0 : Math.round((flowIndex / (STATUS_FLOW.length - 1)) * 100);
+
+
+  // Helper function to format time ago
+  function timeAgo(iso: string) {
+    const t = new Date(iso).getTime();
+    const now = Date.now();
+    const diff = Math.max(0, now - t);
+
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins} min${mins > 1 ? "s" : ""} ago`;
+
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs} hour${hrs > 1 ? "s" : ""} ago`;
+
+    const days = Math.floor(hrs / 24);
+    return `${days} day${days > 1 ? "s" : ""} ago`;
+  }
 
 
   // --- REVIEW VIEW ---
@@ -1051,22 +1109,31 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
           </div>
 
           <div className="cupHistoryBody">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="cupHistoryItem">
-                <div className="cupHistoryItemLeft">
-                  <div className="cupHistoryIconBox">
-                    <FileText size={20} />
+            {recentLoading ? (
+              <div style={{ fontSize: 12, opacity: 0.8 }}>Loading...</div>
+            ) : recentError ? (
+              <div style={{ fontSize: 12, color: "#ef4444" }}>{recentError}</div>
+            ) : recentUploads.length === 0 ? (
+              <div style={{ fontSize: 12, opacity: 0.8 }}>No uploads yet.</div>
+            ) : (
+              recentUploads.map((item) => (
+                <div key={item.id} className="cupHistoryItem">
+                  <div className="cupHistoryItemLeft">
+                    <div className="cupHistoryIconBox">
+                      <FileText size={20} />
+                    </div>
+
+                    <div className="cupHistoryText">
+                      <div className="cupHistoryFile">{item.title || "UNTITLED CONTRACT"}</div>
+                      <div className="cupHistoryTime">{item.createdAt ? timeAgo(item.createdAt) : ""}</div>
+                    </div>
                   </div>
 
-                  <div className="cupHistoryText">
-                    <div className="cupHistoryFile">Inv_2023_00{i}.pdf</div>
-                    <div className="cupHistoryTime">2 mins ago</div>
-                  </div>
+                  <CheckCircle size={20} style={{ color: "#22c55e" }} />
                 </div>
+              ))
+            )}
 
-                <CheckCircle size={20} style={{ color: '#22c55e' }} />
-              </div>
-            ))}
           </div>
         </div>
       </div>

@@ -40,7 +40,7 @@ export interface Customer {
 // Level 1: 基础统计单元
 export interface BaseMetric {
   count: number;
-  amount: number; 
+  amount: number;
 }
 
 // Level 2: 逾期统计单元
@@ -63,7 +63,7 @@ export interface ClientBehaviorStats {
   clientName: string;
   creditScore: number; // 0-100
   lastTransactionDate: string;
-  
+
   receivables: DirectionStats; // 收款 (Inbound)
   payables: DirectionStats;    // 付款 (Outbound)
 }
@@ -135,6 +135,14 @@ export interface Contract {
   purchaseOrderNumber: string; // ✅ 新增
   contractTitle: string;   // cancancan
 }
+
+export interface RecentUploadItem {
+  id: string;
+  title: string;
+  createdAt: string; // ISO string
+  status?: ContractStatus | string;
+}
+
 
 export interface Project {
   id: string;

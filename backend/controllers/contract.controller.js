@@ -310,6 +310,40 @@ const getAllContracts = async (req, res) => {
   }
 };
 
+
+// ✅ GET /api/contract/recent  → 固定返回最近 5 条
+const getRecentContracts = async (req, res) => {
+  try {
+    const { orgId } = req.auth;
+
+    const { data: rows, error } = await supabase
+      .from('contracts')
+      .select('id, title, created_at, status')
+      .eq('organization_id', orgId)
+      .order('created_at', { ascending: false })
+      .limit(5);
+
+    if (error) {
+      console.error('Supabase error fetching recent contracts:', error);
+      return res.status(500).json({ message: 'Failed to fetch recent contracts' });
+    }
+
+    const items = (rows || []).map(r => ({
+      id: r.id,
+      title: r.title,
+      createdAt: r.created_at,
+      status: r.status,
+    }));
+
+    return res.json(items);
+  } catch (err) {
+    console.error('Unexpected error fetching recent contracts:', err);
+    return res.status(500).json({ message: 'Failed to fetch recent contracts' });
+  }
+};
+
+
+
 // ✅ GET /api/contract/:id  → 单个合同 + 付款条款
 const getContractById = async (req, res) => {
   const { id } = req.params;
@@ -1259,6 +1293,7 @@ module.exports = {
   getContractById,
   createContract,
   updateContract,
+  getRecentContracts,
   createPaymentTerm,
   updatePaymentTerm,
   recalculateAllStatuses, // For cron job

@@ -1,14 +1,18 @@
+
 // backend/routes/contract.routes.js
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage() });
 
 const express = require('express');
 const router = express.Router();
+const authMiddleware = require('../middleware/auth.middleware');
+router.use(authMiddleware);
 
 // 从 controller 引入刚刚写的函数
 const {
   getAllContracts,
   getContractById,
+  getRecentContracts, // ✅ 新增
   createContract,
   updateContract,
   createPaymentTerm,
@@ -27,6 +31,13 @@ const {
 // 然后 router.get('/', authMiddleware, getAllContracts);
 
 // 列表
+// ✅ Recent uploads - MUST be before "/:id"
+router.get('/recent', getRecentContracts);
+
+// ✅ Daily status recalculation - MUST be before "/:id"
+router.post('/recalculate-statuses', recalculateAllStatuses);
+
+
 router.get('/', getAllContracts);
 
 router.get('/:id/original/preview-url', getOriginalContractPreviewUrl);
@@ -58,7 +69,7 @@ router.delete('/:id/payment-terms/:termId', deletePaymentTerm);
 
 // Daily Status Recalculation - for cron job or manual trigger
 // POST /api/contract/recalculate-statuses
-router.post('/recalculate-statuses', recalculateAllStatuses);
+// router.post('/recalculate-statuses', recalculateAllStatuses);
 
 // 上传 invoice（编辑 payment term 时）
 router.post(
