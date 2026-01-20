@@ -27,7 +27,6 @@ import {
 import { getAuthHeaders } from '../lib/auth';
 
 
-
 interface ContractUploadPageProps {
   onSave: (contract: Contract) => void;
   onCancel: () => void;
@@ -53,7 +52,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
   const [customerMatchModalMsg, setCustomerMatchModalMsg] = useState<string | null>(null);
 
-
   // Mobile upload states
   const [mobileSessionId, setMobileSessionId] = useState<string | null>(null);
   const [mobileToken, setMobileToken] = useState<string | null>(null);
@@ -70,12 +68,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     { id: '7', name: 'Not Applicable' },
   ];
 
-
   //
   const [recentUploads, setRecentUploads] = useState<RecentUploadItem[]>([]);
   const [recentLoading, setRecentLoading] = useState(false);
   const [recentError, setRecentError] = useState<string | null>(null);
-
 
   // QR value
   const PUBLIC_BASE = import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
@@ -140,7 +136,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     };
   }, []);
 
-
   useEffect(() => {
     const loadRecent = async () => {
       try {
@@ -170,7 +165,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
     loadRecent();
   }, []);
-
 
 
   // ② poll session status
@@ -217,10 +211,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
           setExtractedData(mapped);
           // setConfidence({
-          //   clientName: 0.9,
-          //   contractNumber: 0.9,
-          //   amount: 0.9,
-          //   dueDate: 0.9,
+          //   clientName: 0.9,
+          //   contractNumber: 0.9,
+          //   amount: 0.9,
+          //   dueDate: 0.9,
           // });
           setStep("review");
         }
@@ -260,7 +254,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       reason?: string;
     }>;
   }
-
 
 
   const processFile = async (uploadedFile: File) => {
@@ -342,14 +335,13 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       }
 
 
-
       setExtractedData(mapped);
 
       // setConfidence({
-      //   clientName: 0.9,
-      //   contractNumber: 0.9,
-      //   amount: 0.9,
-      //   dueDate: 0.9,
+      //   clientName: 0.9,
+      //   contractNumber: 0.9,
+      //   amount: 0.9,
+      //   dueDate: 0.9,
       // });
 
       setStep('review');
@@ -538,7 +530,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   const progress =
     flowIndex <= 0 ? 0 : Math.round((flowIndex / (STATUS_FLOW.length - 1)) * 100);
 
-
   // Helper function to format time ago
   function timeAgo(iso: string) {
     const t = new Date(iso).getTime();
@@ -555,7 +546,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     const days = Math.floor(hrs / 24);
     return `${days} day${days > 1 ? "s" : ""} ago`;
   }
-
 
   // --- REVIEW VIEW ---
   if (step === 'review' && extractedData) {
@@ -908,12 +898,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                   <div className="cupSummaryRow">
                     <div className="cupGreenDot" />
                     {/* <textarea
-                      rows={4}
-                      placeholder="Describe payment terms here..."
-                      value={(extractedData.paymentTermsSummary as any) || ''}
-                      onChange={(e) => setExtractedData({ ...extractedData, paymentTermsSummary: e.target.value })}
-                      className="cupSummaryTextarea"
-                    /> */}
+                      rows={4}
+                      placeholder="Describe payment terms here..."
+                      value={(extractedData.paymentTermsSummary as any) || ''}
+                      onChange={(e) => setExtractedData({ ...extractedData, paymentTermsSummary: e.target.value })}
+                      className="cupSummaryTextarea"
+                    /> */}
                     <div className="cupSummaryText">
                       {(extractedData.paymentTermsSummary as any) || '—'}
                     </div>
@@ -946,7 +936,6 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
             </div>
           </div>
         )}
-
 
       </div>
     );
@@ -982,83 +971,43 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
               </div>
             </div>
           ) : (
-            <div className="cupUploadSplit cupPanelNoShadow" style={{ boxShadow: 'var(--shadow)' }}>
-              {/* Drop */}
-              <div
-                className="cupUploadDrop"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={handleFileDrop}
-                onClick={() => document.getElementById('fileInput')?.click()}
-              >
-                <input
-                  type="file"
-                  id="fileInput"
-                  style={{ display: 'none' }}
-                  accept=".pdf,.jpg,.png"
-                  onChange={handleFileSelect}
-                />
-
-                <div className="cupUploadIconCircle">
-                  <Upload size={40} />
-                </div>
-
-                <h3 className="cupUploadTitle">Click to Upload</h3>
-                <p className="cupUploadDesc">
-                  Drag & drop PDF or Image <br /> (Auto-starts extraction)
-                </p>
-              </div>
-
-              {/* QR */}
-              <div className="cupQrSide">
-                <div className="cupQrBox">
-                  {qrValue ? (
-                    <QRCodeCanvas value={qrValue} size={128} includeMargin />
-                  ) : (
-                    <div style={{ width: 128, height: 128, display: 'grid', placeItems: 'center', fontSize: 12, fontFamily: 'ui-monospace' }}>
-                      Loading...
-                    </div>
-                  )}
-                </div>
-
-                {/* <p className="cupQrStatus">Status: {mobileStatus}</p> */}
-
-                <div className="cupQrTitle">
-                  <Smartphone size={20} />
-                  Mobile Upload
-                </div>
-
-                {/* <p className="cupQrDesc">Scan to upload via phone</p> */}
-                {/* <p className="cupQrStatus">Status: {mobileStatus}</p> */}
-
-                <div className="cupQrStatus">
-                  {mobileStatus === "WAITING" ? (
-                    <div style={{ fontSize: 12, opacity: 0.85 }}>
-                      Waiting for upload...
-                    </div>
-                  ) : mobileStatus === "FAILED" ? (
-                    <div style={{ fontSize: 12, color: "#ef4444" }}>
-                      Failed. Please try again.
-                    </div>
-                  ) : mobileStatus === "EXPIRED" ? (
-                    <div style={{ fontSize: 12, color: "#f59e0b" }}>
-                      Session expired. Refresh the QR code.
-                    </div>
-                  ) : (
-                    <>
-                      {/* Progress bar */}
-                      <div style={{ height: 6, background: "rgba(255,255,255,0.12)", borderRadius: 999, overflow: "hidden", marginBottom: 10 }}>
-                        <div
-                          style={{
-                            height: "100%",
-                            width: `${progress}%`,
-                            background: "var(--accent)",
-                            transition: "width 300ms ease",
-                          }}
-                        />
+            <div
+              className="cupUploadSplit cupPanelNoShadow"
+              style={{
+                boxShadow: 'var(--shadow)',
+                // 处理中时，让grid只有一列，转圈动画占满整个区域
+                ...(mobileStatus !== "WAITING" && mobileStatus !== "FAILED" && mobileStatus !== "EXPIRED"
+                  ? { gridTemplateColumns: '1fr' }
+                  : {})
+              }}
+            >
+              {/* 二维码上传处理中：转圈动画占满整个左半边 */}
+              {mobileStatus !== "WAITING" && mobileStatus !== "FAILED" && mobileStatus !== "EXPIRED" ? (
+                <div
+                  className="cupUploadDrop"
+                  style={{
+                    cursor: 'default',
+                    borderRight: 'none',
+                    borderBottom: 'none'
+                  }}
+                >
+                  <div className="cupProcessing">
+                    <div className="cupSpinnerWrap">
+                      <div className="cupSpinner" />
+                      <div className="cupSpinnerIcon">
+                        <Sparkles size={32} style={{ color: 'var(--accent)' }} />
                       </div>
+                    </div>
 
-                      {/* Messages */}
-                      <div style={{ display: "grid", gap: 8, fontSize: 12, lineHeight: 1.35 }}>
+                    <h3 className="cupProcessingTitle">Analyzing Document</h3>
+                    <div className="cupProcessingHint">
+                      <span className="cupPulseDot" />
+                      AI Extraction in progress...
+                    </div>
+
+                    {/* 步骤提示放在转圈下方 */}
+                    <div style={{ marginTop: 32, width: '100%', maxWidth: 400 }}>
+                      <div style={{ display: "grid", gap: 8, fontSize: 12, lineHeight: 1.35, color: 'var(--text-primary)' }}>
                         {STATUS_FLOW.map((s, idx) => {
                           const isDone = flowIndex > idx;
                           const isCurrent = flowIndex === idx;
@@ -1072,7 +1021,13 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                                     width: 8,
                                     height: 8,
                                     borderRadius: 999,
-                                    background: isDone ? "#22c55e" : isCurrent ? "var(--accent)" : "rgba(255,255,255,0.25)",
+                                    background: isDone
+                                      ? "#22c55e"
+                                      : isCurrent
+                                        ? "var(--accent)"
+                                        : isDark
+                                          ? "rgba(255,255,255,0.25)"
+                                          : "rgba(0,0,0,0.25)",
                                     display: "inline-block",
                                   }}
                                 />
@@ -1088,13 +1043,75 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                           );
                         })}
                       </div>
-                    </>
-                  )}
+                    </div>
+                  </div>
                 </div>
+              ) : (
+                <>
+                  {/* 等待状态：显示上传区域 */}
+                  <div
+                    className="cupUploadDrop"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={handleFileDrop}
+                    onClick={() => document.getElementById('fileInput')?.click()}
+                  >
+                    <input
+                      type="file"
+                      id="fileInput"
+                      style={{ display: 'none' }}
+                      accept=".pdf,.jpg,.png"
+                      onChange={handleFileSelect}
+                    />
 
+                    <div className="cupUploadIconCircle">
+                      <Upload size={40} />
+                    </div>
 
+                    <h3 className="cupUploadTitle">Click to Upload</h3>
+                    <p className="cupUploadDesc">
+                      Drag & drop PDF or Image <br /> (Auto-starts extraction)
+                    </p>
+                  </div>
 
-              </div>
+                  {/* Right: QR Code */}
+                  <div className="cupQrSide">
+                    <div className="cupQrBox">
+                      {qrValue ? (
+                        <QRCodeCanvas value={qrValue} size={128} includeMargin />
+                      ) : (
+                        <div style={{ width: 128, height: 128, display: 'grid', placeItems: 'center', fontSize: 12, fontFamily: 'ui-monospace' }}>
+                          Loading...
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="cupQrTitle">
+                      <Smartphone size={20} />
+                      Mobile Upload
+                    </div>
+
+                    <div className="cupQrStatus">
+                      {mobileStatus === "WAITING" ? (
+                        <div style={{ fontSize: 12, opacity: 0.85 }}>
+                          Waiting for upload...
+                        </div>
+                      ) : mobileStatus === "FAILED" ? (
+                        <div style={{ fontSize: 12, color: "#ef4444" }}>
+                          Failed. Please try again.
+                        </div>
+                      ) : mobileStatus === "EXPIRED" ? (
+                        <div style={{ fontSize: 12, color: "#f59e0b" }}>
+                          Session expired. Refresh the QR code.
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 12, opacity: 0.85 }}>
+                          Processing...
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
