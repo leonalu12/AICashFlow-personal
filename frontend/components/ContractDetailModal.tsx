@@ -168,6 +168,7 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         // 暂时不动 direction / cashflowType / status / customerId 等
         paymentTermsSummary: editedContract.paymentTermsSummary || null,   // ✅ 新增
         purchaseOrderNumber: editedContract.purchaseOrderNumber || null,   // ✅ 新增
+        projectId: editedContract.projectId || null,
       };
 
       const res = await fetch(`/api/contract/${contract.id}`, {
