@@ -433,57 +433,171 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     const ym = dateRange.startDate.slice(0, 7);
     const dir = (x) => String(x?.direction || '').toUpperCase();
 
-    // For Action Plan accuracy: build Top-3 counterparties by aggregated amounts, but attach a representative invoice due_date from DB items.
-    const repDueDate = (items, name, wantedDir) => {
-      const matches = (items || [])
-        .filter((it) => dir(it) === wantedDir)
-        .filter((it) => String(it?.customer_name || it?.counterparty || '').trim() === String(name || '').trim())
-        .filter((it) => it?.due_date);
-      if (!matches.length) return null;
-      // Oldest/earliest due date is usually the best "due_date anchor".
-      return matches.map((m) => String(m.due_date)).sort()[0];
+    // ---------- Action Plan (AI-ranked within deterministic candidate sets) ----------
+    const fmtLineAr = (it, idx) => {
+      const name = it?.customer_name || 'UNMAPPED_COUNTERPARTY';
+      const money = fmtMoney(it?.outstanding_amount);
+      const due = it?.due_date ? String(it.due_date) : 'n/a';
+      const od = it?.overdue_days != null ? Math.round(Number(it.overdue_days)) : null;
+      const odText = od != null ? `${od} days` : 'n/a';
+      return `[AR${idx}] ${name} — ${money} (due ${due}, overdue ${odText})`;
     };
-    const repOverdueDaysMax = (items, name) => {
-      const matches = (items || [])
-        .filter((it) => String(it?.customer_name || it?.counterparty || '').trim() === String(name || '').trim())
-        .map((it) => (it?.overdue_days != null ? Number(it.overdue_days) : null))
-        .filter((x) => Number.isFinite(x));
-      if (!matches.length) return null;
-      return Math.max(...matches);
-    };
-    const repDaysUntilMin = (items, name) => {
-      const matches = (items || [])
-        .filter((it) => String(it?.customer_name || it?.counterparty || '').trim() === String(name || '').trim())
-        .map((it) => (it?.days_until_due != null ? Number(it.days_until_due) : null))
-        .filter((x) => Number.isFinite(x));
-      if (!matches.length) return null;
-      return Math.min(...matches);
+    const fmtLineAp = (it, idx) => {
+      const name = it?.customer_name || 'UNMAPPED_COUNTERPARTY';
+      const money = fmtMoney(it?.outstanding_amount);
+      const due = it?.due_date ? String(it.due_date) : 'n/a';
+      const du = it?.days_until_due != null ? Math.round(Number(it.days_until_due)) : null;
+      const duText = du != null ? `${du} days` : 'n/a';
+      return `[AP${idx}] ${name} — ${money} (due ${due}, due in ${duText})`;
     };
 
-    const collectSeeds = (lists?.open_overdue_top_customers || [])
-      .filter((x) => dir(x) === 'RECEIVABLE')
-      .slice(0, 3)
-      .map((x) => {
-        const name = x.customer_name;
-        const money = fmtMoney(x.outstanding_amount);
-        const due = repDueDate(lists?.open_overdue_top_items, name, 'RECEIVABLE') || 'UNKNOWN_DUE_DATE';
-        const overdueDays = repOverdueDaysMax(lists?.open_overdue_top_items, name);
-        return { name, money, due, overdueDays };
-      });
+    const uniqById = (arr) => {
+      const out = [];
+      const seen = new Set();
+      for (const it of arr || []) {
+        const id = it?.id || null;
+        const key = id ? String(id) : JSON.stringify(it);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(it);
+      }
+      return out;
+    };
 
-    const paySeeds = (lists?.upcoming_payables_top_counterparties || [])
-      .slice(0, 3)
-      .map((x) => {
-        const name = x.counterparty;
-        const money = fmtMoney(x.outstanding_amount);
-        const due = repDueDate(lists?.upcoming_due_top_items, name, 'PAYABLE') || 'UNKNOWN_DUE_DATE';
-        const dueInDays = repDaysUntilMin(lists?.upcoming_due_top_items, name);
-        return { name, money, due, dueInDays };
-      });
+    const ov = metrics?.open_overdue || {};
+    const up = metrics?.upcoming_due || {};
 
-    // Strings passed to Gemini (must be copied verbatim)
-    const top3Collect = collectSeeds.map((x) => `${x.name} (${x.money}, due ${x.due})`);
-    const top3Pay = paySeeds.map((x) => `${x.name} (${x.money}, due ${x.due})`);
+    const arCandRaw = uniqById([...(ov?.top_items || []), ...(ov?.top_items_by_overdue_days || []), ...(lists?.open_overdue_top_items || [])])
+      .filter((it) => dir(it) === 'RECEIVABLE')
+      .filter((it) => it?.due_date)
+      .slice(0, 12);
+
+    const apCandRaw = uniqById([...(up?.top_items || []), ...(up?.top_items_by_due_date || []), ...(lists?.upcoming_due_top_items || [])])
+      .filter((it) => dir(it) === 'PAYABLE')
+      .filter((it) => it?.due_date)
+      .slice(0, 12);
+
+    const arCandidates = arCandRaw.map((it, i) => ({ it, line: fmtLineAr(it, i + 1) }));
+    const apCandidates = apCandRaw.map((it, i) => ({ it, line: fmtLineAp(it, i + 1) }));
+
+    const cash = metrics?.cash_safety || {};
+    const bufferMoney = cash?.buffer != null ? Number(cash.buffer) : null;
+    const upByDirAction = up?.by_direction || {};
+    const upAPAction = Number(upByDirAction.PAYABLE || upByDirAction.payable || 0);
+    const upBuckets = Array.isArray(up?.aging_buckets) ? up.aging_buckets : [];
+    const ap15 = upBuckets
+      .filter((b) => String(b?.direction || '').toUpperCase() === 'PAYABLE')
+      .filter((b) => String(b?.bucket || '') === '0-15')
+      .reduce((sum, b) => sum + Number(b?.amount ?? b?.amt ?? 0), 0);
+
+    const top5Action = metrics?.open_overdue?.top5_concentration || {};
+    const riskShareAction = Number(metrics?.open_overdue?.risk_bucket_share_61_90_plus || 0);
+
+    // Extra FACTS for deeper, forward-looking risks (still verifiable)
+    const ovByDirAction = ov?.by_direction || {};
+    const ovARAction = Number(ovByDirAction.RECEIVABLE || ovByDirAction.receivable || 0);
+    const ovBuckets = Array.isArray(ov?.aging_buckets) ? ov.aging_buckets : [];
+    const arBucketAmt = (bucket) =>
+      ovBuckets
+        .filter((b) => String(b?.direction || '').toUpperCase() === 'RECEIVABLE')
+        .filter((b) => String(b?.bucket || '') === bucket)
+        .reduce((s, b) => s + Number(b?.amount ?? b?.amt ?? 0), 0);
+    const ar90Amt = arBucketAmt('90+');
+    const ar61_90Amt = arBucketAmt('61-90');
+
+    const coverage = (due) => {
+      if (bufferMoney == null) return { ratio: null, headroom: null };
+      const d = Number(due || 0);
+      if (d <= 0) return { ratio: null, headroom: bufferMoney };
+      return { ratio: bufferMoney / d, headroom: bufferMoney - d };
+    };
+    const c15 = coverage(ap15);
+    const c30 = coverage(upAPAction);
+    const fmtRatio = (x) => (x == null ? 'n/a' : `${Number(x).toFixed(1)}x`);
+    const fmtHead = (x) => (x == null ? 'n/a' : fmtMoney(x));
+
+    const fv = metrics?.payables_paid_in_period?.fixed_variable_by_supplier;
+    const fixedShare = fv?.totals?.fixed_share != null ? `${(Number(fv.totals.fixed_share) * 100).toFixed(1)}%` : 'n/a';
+
+    const missingDue = Number(metrics?.upcoming_due?.missing_due_date_payables_count || 0);
+    const terms = Array.isArray(metrics?.terms?.by_direction) ? metrics.terms.by_direction : [];
+    const tRec = terms.find((x) => String(x?.direction || '').toUpperCase() === 'RECEIVABLE') || null;
+    const p90Actual = tRec?.term_days_actual_p90 != null ? `${Math.round(Number(tRec.term_days_actual_p90))}d` : 'n/a';
+    const p90Var = tRec?.term_variance_p90 != null ? `${Math.round(Number(tRec.term_variance_p90))}d` : 'n/a';
+    const late = Array.isArray(metrics?.paid_late_in_period?.by_direction) ? metrics.paid_late_in_period.by_direction : [];
+    const lateRec = late.find((x) => String(x?.direction || '').toUpperCase() === 'RECEIVABLE') || null;
+    const lateMax = lateRec?.max_days_late != null ? `${Math.round(Number(lateRec.max_days_late))}d` : 'n/a';
+
+    const factsAction = [
+      `Cash buffer (base - safe): ${bufferMoney != null ? fmtMoney(bufferMoney) : 'n/a'}.`,
+      `Upcoming AP due (next 15 days): ${fmtMoney(ap15)}.`,
+      `Upcoming AP due (next 30 days): ${fmtMoney(upAPAction)}.`,
+      `AP coverage: 15 days ${fmtRatio(c15.ratio)} (headroom ${fmtHead(c15.headroom)}); 30 days ${fmtRatio(c30.ratio)} (headroom ${fmtHead(c30.headroom)}).`,
+      `Open overdue AR total: ${fmtMoney(ovARAction)}.`,
+      `AR 90+ amount: ${fmtMoney(ar90Amt)}. AR 61-90 amount: ${fmtMoney(ar61_90Amt)}.`,
+      `AR Top-5 concentration share: ${top5Action?.receivable != null ? `${Math.round(Number(top5Action.receivable) * 100)}%` : 'n/a'}.`,
+      `AR high-risk aging share (61-90 + 90+): ${(riskShareAction * 100).toFixed(1)}%.`,
+      `Data quality: missing due_date on unpaid AP invoices: ${missingDue}.`,
+      `Terms (RECEIVABLE): p90 actual=${p90Actual}, p90 variance=${p90Var}.`,
+      `Paid-late signal (RECEIVABLE): max days late=${lateMax}.`,
+      `Fixed vs Variable (supplier stability): fixed share=${fixedShare}.`
+    ];
+
+    const buildActionPlanPrompt = () => {
+      const arLines = arCandidates.map((x) => `- ${x.line}`).join('\n') || '- (none)';
+      const apLines = apCandidates.map((x) => `- ${x.line}`).join('\n') || '- (none)';
+
+      return [
+        'You are a finance analyst writing for a business user.',
+        'Write in clear, professional English. Full sentences.',
+        '',
+        'Task: Produce an "Action Plan" and a "Risk Watchlist".',
+        'You must choose which items matter most for (A) short-term cash shortfall (15/30 days) and (B) forecast volatility/uncertainty.',
+        '',
+        'Hard rules (strict):',
+        '- You MUST pick exactly 3 AR lines from the AR CANDIDATES list, and exactly 3 AP lines from the AP CANDIDATES list.',
+        '- For each selected line, you MUST copy the candidate line EXACTLY (verbatim) and then add ":" followed by 1–2 short sentences.',
+        '- Do NOT invent any new dates, amounts, or percentages. Only use numbers present in FACTS and copied candidate lines.',
+        '- Do NOT mention categories.',
+        '- Risk Watchlist: 3 bullets, cautious/risk-aware tone, forward-looking (next 30–60 days), no action plan steps.',
+        '- Risk Watchlist MUST reference at least 3 different FACT lines (by quoting the exact numbers).',
+        '- Do NOT use any FACT that contains "n/a" as a trigger; if a FACT is n/a, pick a different risk.',
+        '',
+        'Output format (strict):',
+        'Action Plan:',
+        'To Collect (AR - Top 3金额最大):',
+        '- <copy one AR candidate line verbatim>: <why it impacts cash flow + one next step>',
+        '- <...>',
+        '- <...>',
+        'To Pay (AP - Top 3 due in next 30 days):',
+        '- <copy one AP candidate line verbatim>: <why it impacts cash flow + one next step>',
+        '- <...>',
+        '- <...>',
+        'Risk Watchlist:',
+        '- <Risk>: <Trigger sentence>. <Impact sentence>.',
+        '- <...>',
+        '- <...>',
+        '',
+        'FACTS (copy values exactly; do not change formatting):',
+        ...factsAction.map((l) => `- ${l}`),
+        '',
+        'AR CANDIDATES (copy lines exactly; pick 3):',
+        arLines,
+        '',
+        'AP CANDIDATES (copy lines exactly; pick 3):',
+        apLines
+      ].join('\n');
+    };
+
+    const addActionPlanDividers = (text) => {
+      const divider = '--------------------------------------------------';
+      let s = String(text || '');
+      // Insert divider between To Collect and To Pay
+      s = s.replace(/\n(To Pay\b)/i, `\n${divider}\n$1`);
+      // Insert divider between To Pay and Risk Watchlist
+      s = s.replace(/\n(Risk Watchlist\b)/i, `\n${divider}\n$1`);
+      return s;
+    };
 
     const safeCall = async (p, model, maxTokens) => {
       try {
@@ -602,24 +716,29 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     };
 
     const buildDeterministicActionAndRisk = () => {
-      const arLines = collectSeeds.length
-        ? collectSeeds.map((it) => {
-            const overdueDays = it?.overdueDays != null ? Number(it.overdueDays) : null;
-            let next = 'Send a reminder and confirm a committed payment date.';
-            if (overdueDays != null && overdueDays >= 31) next = 'Escalate to the decision-maker, agree a payment plan, and set a firm deadline.';
-            else if (overdueDays != null && overdueDays >= 16) next = 'Call to confirm invoice receipt, clear blockers, and request a committed payment date.';
-            return `- ${it.name} (${it.money}, due ${it.due}${overdueDays != null ? `, overdue ${Math.round(overdueDays)}d` : ''}): ${next}`;
-          })
+      // Rule-based fallback: use the same candidate sets and pick top-3 by amount for AR,
+      // and top-3 earliest due for AP (ties: larger amount first).
+      const arPicked = arCandidates
+        .slice()
+        .sort((a, b) => Number(b?.it?.outstanding_amount ?? 0) - Number(a?.it?.outstanding_amount ?? 0))
+        .slice(0, 3);
+      const apPicked = apCandidates
+        .slice()
+        .sort((a, b) => {
+          const da = String(a?.it?.due_date || '');
+          const db = String(b?.it?.due_date || '');
+          const cmp = da.localeCompare(db);
+          if (cmp !== 0) return cmp;
+          return Number(b?.it?.outstanding_amount ?? 0) - Number(a?.it?.outstanding_amount ?? 0);
+        })
+        .slice(0, 3);
+
+      const arLines = arPicked.length
+        ? arPicked.map((x) => `- ${x.line.replace(/^\[AR\d+\]\s*/, '')}: Escalate follow-up cadence and confirm a committed payment date.`)
         : ['- None identified in evidence.'];
 
-      const apLines = paySeeds.length
-        ? paySeeds.map((it) => {
-            const daysUntil = it?.dueInDays != null ? Number(it.dueInDays) : null;
-            let next = 'Confirm invoice details and schedule payment.';
-            if (daysUntil != null && daysUntil <= 7) next = 'Schedule payment now to avoid late fees or service disruption.';
-            else if (daysUntil != null && daysUntil <= 15) next = 'Prepare payment and confirm approval routing.';
-            return `- ${it.name} (${it.money}, due ${it.due}${daysUntil != null ? `, due in ${Math.round(daysUntil)}d` : ''}): ${next}`;
-          })
+      const apLines = apPicked.length
+        ? apPicked.map((x) => `- ${x.line.replace(/^\[AP\d+\]\s*/, '')}: Confirm approvals and schedule payment to avoid late fees or service disruption.`)
         : ['- None identified in evidence.'];
 
       const ovTotal = metrics?.open_overdue?.total_outstanding_amount || 0;
@@ -628,11 +747,19 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       // Categories are intentionally not surfaced in Insight UI.
       // const upCats = (lists?.upcoming_payables_category_sums || []).slice(0, 1)[0];
 
-      const risks = [
-        `- AR concentration risk: Trigger is Top-5 share receivable ${top5?.receivable != null ? `${Math.round(Number(top5.receivable) * 100)}%` : 'n/a'}. Impact is that one delayed payer can materially shift cash timing.`,
-        `- High-risk AR aging: Trigger is 61–90 + 90+ share ${(riskShare * 100).toFixed(1)}%. Impact is lower collectability and higher cash timing uncertainty.`,
-        `- Upcoming AP pressure: Trigger is AP due within 30 days (total ${fmtMoney(metrics?.upcoming_due?.by_direction?.PAYABLE || 0)}). Impact is near-term cash outflow concentration.`
-      ];
+      const risks = [];
+      // Liquidity/coverage risk
+      risks.push(
+        `- Liquidity coverage: Trigger is AP due next 15 days ${fmtMoney(ap15)} and next 30 days ${fmtMoney(upAPAction)} versus cash buffer ${bufferMoney != null ? fmtMoney(bufferMoney) : 'n/a'}. Impact is increased short-term cash shortfall risk and tighter payment sequencing over the next 30–60 days.`
+      );
+      // AR roll-forward/collectability risk
+      risks.push(
+        `- AR roll-forward risk: Trigger is high-risk AR share ${(riskShareAction * 100).toFixed(1)}% and 90+ amount ${fmtMoney(ar90Amt)}. Impact is lower collectability and higher forecast uncertainty if large balances slip further in the next 30–60 days.`
+      );
+      // Data quality / timing risk
+      risks.push(
+        `- Data completeness: Trigger is missing due_date on unpaid AP invoices ${missingDue}. Impact is less reliable near-term cash timing until due dates are mapped, increasing planning uncertainty.`
+      );
 
       return (
         `Action Plan:\n` +
@@ -658,15 +785,12 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       `Open overdue total (all): ${fmtMoney(ovTotal)}.`,
       `Open overdue AR: ${fmtMoney(ovAR)}.`,
       `High-risk AR share (61–90 + 90+): ${(riskShare * 100).toFixed(1)}%.`,
-      `Top-5 AR concentration share: ${top5?.receivable != null ? `${Math.round(Number(top5.receivable) * 100)}%` : 'n/a'}.`,
-      collectSeeds.length ? `Top AR overdue counterparties: ${collectSeeds.map((x) => `${x.name} ${x.money}`).join(', ')}.` : null
+      `Top-5 AR concentration share: ${top5?.receivable != null ? `${Math.round(Number(top5.receivable) * 100)}%` : 'n/a'}.`
     ];
 
     const factsAp = [
       `Upcoming due next 30 days total (all): ${fmtMoney(upTotal)}.`,
-      `Upcoming AP (next 30 days): ${fmtMoney(upAP)}.`,
-      null,
-      paySeeds.length ? `Top upcoming AP counterparties: ${paySeeds.map((x) => `${x.name} ${x.money}`).join(', ')}.` : 'Top upcoming AP counterparties: none identified.'
+      `Upcoming AP (next 30 days): ${fmtMoney(upAP)}.`
     ];
 
     const agingBuckets = metrics?.open_overdue?.aging_buckets || [];
@@ -678,7 +802,7 @@ async function generateGeminiInsight({ orgId, timeframe }) {
           .slice(0, 3)
       : [];
     const factsAging = [
-      `Open overdue AR total: ${fmtMoney(ovAR)}.`,
+      `Open overdue AR total: ${fmtMoney(ovARAction)}.`,
       `High-risk AR share (61–90 + 90+): ${(riskShare * 100).toFixed(1)}%.`,
       arBuckets.length
         ? `Largest AR aging buckets: ${arBuckets.map((b) => `${b.bucket} ${fmtMoney(b.amount ?? b.amt)}`).join(', ')}.`
@@ -743,29 +867,29 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     let fvText = buildFixedVariableDeterministic({ metrics, dateRange });
     fvText = stripLeadingSectionTitle(fvText, 'Fixed vs Variable');
 
-    // Action Plan + Risk Watchlist: prefer Gemini for better wording, but strictly validate dates (must match DB due_date).
+    // Action Plan + Risk Watchlist: Gemini must choose ONLY from deterministic candidate sets.
     const normMoney = (x) => fmtMoney(Number(x || 0));
     const allowedDates = new Set();
     const allowedMoney = new Set();
     const allowedNames = new Set();
-    for (const it of lists?.open_overdue_top_items || []) {
+    const allowedLinesAr = new Set(arCandidates.map((x) => x.line));
+    const allowedLinesAp = new Set(apCandidates.map((x) => x.line));
+    for (const it of [...arCandidates.map((x) => x.it), ...apCandidates.map((x) => x.it)]) {
       if (it?.due_date) allowedDates.add(String(it.due_date));
       if (it?.outstanding_amount != null) allowedMoney.add(normMoney(it.outstanding_amount));
       if (it?.customer_name) allowedNames.add(String(it.customer_name));
     }
-    for (const it of lists?.upcoming_due_top_items || []) {
-      if (it?.due_date) allowedDates.add(String(it.due_date));
-      if (it?.outstanding_amount != null) allowedMoney.add(normMoney(it.outstanding_amount));
-      if (it?.customer_name) allowedNames.add(String(it.customer_name));
-    }
-    // Also allow aggregated Top-N amounts (counterparty sums), since Action Plan uses those figures.
-    for (const it of lists?.open_overdue_top_customers || []) {
-      if (it?.outstanding_amount != null) allowedMoney.add(normMoney(it.outstanding_amount));
-      if (it?.customer_name) allowedNames.add(String(it.customer_name));
-    }
-    for (const it of lists?.upcoming_payables_top_counterparties || []) {
-      if (it?.outstanding_amount != null) allowedMoney.add(normMoney(it.outstanding_amount));
-      if (it?.counterparty) allowedNames.add(String(it.counterparty));
+    // Also allow FACT numbers used in the prompt
+    if (bufferMoney != null) allowedMoney.add(normMoney(bufferMoney));
+    allowedMoney.add(normMoney(ap15));
+    allowedMoney.add(normMoney(upAPAction));
+
+    const allowedPct = new Set();
+    if (top5Action?.receivable != null) allowedPct.add(`${Math.round(Number(top5Action.receivable) * 100)}%`);
+    allowedPct.add(`${(riskShareAction * 100).toFixed(1)}%`);
+    if (bufferMoney != null) {
+      if (c15.ratio != null) allowedPct.add(`${Number(c15.ratio).toFixed(1)}x`);
+      if (c30.ratio != null) allowedPct.add(`${Number(c30.ratio).toFixed(1)}x`);
     }
 
     const violatesAllowedDates = (text) => {
@@ -782,6 +906,36 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       return monies.some((m) => !allowedMoney.has(m));
     };
 
+    const violatesAllowedPct = (text) => {
+      const s = String(text || '');
+      const pcts = s.match(/\b\d+(?:\.\d+)?%/g) || [];
+      const ratios = s.match(/\b\d+(?:\.\d+)?x\b/g) || [];
+      return [...pcts, ...ratios].some((p) => !allowedPct.has(p));
+    };
+
+    const parsePicked = (blockLines, allowedSet) => {
+      const picked = [];
+      for (const raw of blockLines) {
+        const line = String(raw || '').trim();
+        if (!line.startsWith('-')) continue;
+        const body = line.replace(/^\-\s+/, '');
+        const idx = body.indexOf(':');
+        if (idx <= 0) return { ok: false, picked: [] };
+        const candidate = body.slice(0, idx).trim();
+        if (!allowedSet.has(candidate)) return { ok: false, picked: [] };
+        picked.push(candidate);
+      }
+      // de-dup while preserving order
+      const seen = new Set();
+      const uniq = [];
+      for (const p of picked) {
+        if (seen.has(p)) continue;
+        seen.add(p);
+        uniq.push(p);
+      }
+      return { ok: true, picked: uniq };
+    };
+
     const violatesRequiredEntities = (text, required) => {
       const s = String(text || '');
       return (required || []).some((r) => {
@@ -792,28 +946,53 @@ async function generateGeminiInsight({ orgId, timeframe }) {
       });
     };
 
-    let actionText = await safeCall(
-      buildActionAndRiskPrompt({ timeframe: timeframeLabel, dateRange, evidenceLines, top3Collect, top3Pay }),
-      proModel,
-      1100
-    );
+    let actionText = await safeCall(buildActionPlanPrompt(), proModel, 1200);
 
-    // Fall back if structure is wrong or any date is not from due_date.
-    const requiredAr = (collectSeeds || []).slice(0, 3).map((x) => ({ name: x.name, money: x.money, due: x.due }));
-    const requiredAp = (paySeeds || []).slice(0, 3).map((x) => ({ name: x.name, money: x.money, due: x.due }));
+    const stripMarkers = (s) =>
+      String(s || '')
+        .replace(/-\s*\[AR\d+\]\s*/g, '- ')
+        .replace(/-\s*\[AP\d+\]\s*/g, '- ')
+        .trim();
 
-    if (
-      !/Action Plan\b/i.test(actionText) ||
-      !/To Collect\b/i.test(actionText) ||
-      !/To Pay\b/i.test(actionText) ||
-      !/Risk Watchlist\b/i.test(actionText) ||
-      violatesAllowedDates(actionText) ||
-      violatesAllowedMoney(actionText) ||
-      violatesRequiredEntities(actionText, requiredAr) ||
-      violatesRequiredEntities(actionText, requiredAp)
-    ) {
+    const validatePicks = (fullText) => {
+      const s = String(fullText || '');
+      if (!/Action Plan\b/i.test(s) || !/To Collect\b/i.test(s) || !/To Pay\b/i.test(s) || !/Risk Watchlist\b/i.test(s)) return false;
+      if (violatesAllowedDates(s) || violatesAllowedMoney(s) || violatesAllowedPct(s)) return false;
+      if (/\bn\/a\b|\bunavailable\b/i.test(s)) return false;
+
+      const lines = s.split(/\r?\n/);
+      const idxCollect = lines.findIndex((l) => /To Collect\b/i.test(l));
+      const idxPay = lines.findIndex((l) => /To Pay\b/i.test(l));
+      const idxRisk = lines.findIndex((l) => /Risk Watchlist\b/i.test(l));
+      if (idxCollect < 0 || idxPay < 0 || idxRisk < 0) return false;
+
+      const collectBlock = lines.slice(idxCollect + 1, idxPay);
+      const payBlock = lines.slice(idxPay + 1, idxRisk);
+
+      const c = parsePicked(collectBlock, allowedLinesAr);
+      const p = parsePicked(payBlock, allowedLinesAp);
+      if (!c.ok || !p.ok) return false;
+      if (c.picked.length !== 3 || p.picked.length !== 3) return false;
+
+      // Risk watchlist must have 3 bullets and reference multiple FACTS (at least 2 different money values and 1 percent/ratio)
+      const riskLines = lines.slice(idxRisk + 1).filter((l) => /^\s*-\s+/.test(l));
+      if (riskLines.length < 3) return false;
+      const monies = s.match(/\$\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g) || [];
+      const pcts = (s.match(/\b\d+(?:\.\d+)?%/g) || []).concat(s.match(/\b\d+(?:\.\d+)?x\b/g) || []);
+      const uniqMonies = Array.from(new Set(monies));
+      const uniqPcts = Array.from(new Set(pcts));
+      if (uniqMonies.length < 2) return false;
+      if (uniqPcts.length < 1) return false;
+      return true;
+    };
+
+    if (!validatePicks(actionText)) {
       actionText = buildDeterministicActionAndRisk();
+    } else {
+      actionText = stripMarkers(actionText);
     }
+
+    actionText = addActionPlanDividers(actionText);
 
     const text = [
       `Cash Flow Performance Insight (${ym}):`,

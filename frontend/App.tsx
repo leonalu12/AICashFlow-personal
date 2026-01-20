@@ -140,10 +140,12 @@ const App: React.FC = () => {
 
   // User Profile State
   const [userProfile, setUserProfile] = useState<{
+    id: string;
     name: string;
     email: string;
     role: string;
     organizationName: string;
+    organizationId: string;
   } | null>(null);
 
   // Shared state for navigating to a specific contract
@@ -166,28 +168,38 @@ const App: React.FC = () => {
       if (userError || !userData) {
         console.warn('[App] User profile not found, using email as fallback');
         setUserProfile({
+          id: userId,
           name: email.split('@')[0],
           email,
           role: '',
-          organizationName: ''
+          organizationName: '',
+          organizationId: ''
         });
         return;
       }
 
-      const orgData = userData.organizations as { organization_name: string } | null;
+      // Supabase nested select may return an object or an array depending on the relationship.
+      const orgDataRaw: any = (userData as any).organizations;
+      const orgData: { organization_name: string } | null = Array.isArray(orgDataRaw)
+        ? (orgDataRaw[0] || null)
+        : (orgDataRaw || null);
       setUserProfile({
+        id: userId,
         name: userData.username || email.split('@')[0],
         email,
         role: userData.role || '',
-        organizationName: orgData?.organization_name || ''
+        organizationName: orgData?.organization_name || '',
+        organizationId: userData.organization_id || ''
       });
     } catch (error) {
       console.error('[App] Error fetching user profile:', error);
       setUserProfile({
+        id: userId,
         name: email.split('@')[0],
         email,
         role: '',
-        organizationName: ''
+        organizationName: '',
+        organizationId: ''
       });
     }
   };
@@ -583,7 +595,13 @@ const App: React.FC = () => {
           />
         )}
 
-        {currentView === 'cashflow' && <AnalysisPage theme={theme} />}
+        {currentView === 'cashflow' && (
+          <AnalysisPage
+            theme={theme}
+            organizationId={userProfile?.organizationId}
+            userId={userProfile?.id}
+          />
+        )}
 
         {currentView === 'contracts' && (
           <ContractListPage

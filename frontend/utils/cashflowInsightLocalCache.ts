@@ -100,6 +100,17 @@ export function isInCooldown(cooldownKey: string) {
   }
 }
 
+export function getCooldownRemainingMs(cooldownKey: string, now: number = Date.now()) {
+  try {
+    const cooldownUntilRaw = localStorage.getItem(cooldownKey);
+    const cooldownUntil = cooldownUntilRaw ? Number(cooldownUntilRaw) : 0;
+    if (!cooldownUntil) return 0;
+    return Math.max(0, cooldownUntil - now);
+  } catch {
+    return 0;
+  }
+}
+
 export function setCooldown(cooldownKey: string, durationMs: number) {
   try {
     localStorage.setItem(cooldownKey, String(Date.now() + durationMs));

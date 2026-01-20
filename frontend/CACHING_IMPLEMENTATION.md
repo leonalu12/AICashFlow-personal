@@ -14,7 +14,9 @@
 
 ## 前端缓存结构
 ### Key（按月）
-`aicashflow:cashflowInsight:month:YYYY-MM`
+`aicashflow:user:<USER_ID>:org:<ORG_ID>:cashflowInsight:month:YYYY-MM`
+
+> 旧格式（不含 orgId）已废弃：`aicashflow:cashflowInsight:month:YYYY-MM`，避免切换组织账号后串缓存。
 
 ### Value（新格式）
 ```json
@@ -29,7 +31,7 @@
 如果 localStorage 里存的是旧格式（直接存 `{text, meta}`），读取时会使用 `meta.generatedAt` 推算过期时间（14 天），过期则自动清理。
 
 ### 429 冷却 Key
-`aicashflow:cashflowInsight:month:YYYY-MM:cooldownUntil`
+`aicashflow:user:<USER_ID>:org:<ORG_ID>:cashflowInsight:month:YYYY-MM:cooldownUntil`
 
 ## 后端缓存
 后端仅对 `timeframe=month` 使用内存 Map 做缓存与并发去重（inflight），并将 `expiresAt` 统一设置为 **当前时间 + 14 天**。

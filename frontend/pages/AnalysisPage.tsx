@@ -35,6 +35,7 @@ import { sendCashflowChat, ChatMessage } from '../services/chatService';
 import {
   clearCooldown,
   getCashflowInsightCooldownKey,
+  getCooldownRemainingMs,
   isInCooldown,
   readCashflowInsightFromStorage,
   removeCashflowInsightFromStorage,
@@ -46,6 +47,8 @@ import { parseInsightModules, type InsightModuleKey } from '../utils/parseInsigh
 
 interface AnalysisPageProps {
   theme?: Theme;
+  organizationId?: string;
+  userId?: string;
 }
 
 const GrowthIndicator = ({ 
@@ -90,7 +93,7 @@ const LoadingOverlay = ({ zIndexClass = 'z-20' }: { zIndexClass?: string }) => {
     </div>
   );
 };
-export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) => {
+export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', organizationId, userId }) => {
   // --- State Management ---
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
   const [isFullScreen, setIsFullScreen] = useState(false);
@@ -118,26 +121,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [loadingMsg, setLoadingMsg] = useState('');
-
-  const loadingMessages = [
-    'Crunching numbers...',
-    'Counting your money...',
-    'Brewing financial magic...',
-    'Cooking the books (legally)...',
-    'Analyzing cash flow patterns...',
-    'Summoning spreadsheet wizards...',
-    'Making sense of your data...',
-    'Almost there...',
-  ];
-
-  // Pick a random message when loading starts
-  useEffect(() => {
-    if (loading) {
-      const randomIndex = Math.floor(Math.random() * loadingMessages.length);
-      setLoadingMsg(loadingMessages[randomIndex]);
-    }
-  }, [loading]);
 
   const [hoveredCard, setHoveredCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
   const [clickedCard, setClickedCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
@@ -150,13 +133,23 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const [insightLoading, setInsightLoading] = useState(false);
   const [insightError, setInsightError] = useState<string | null>(null);
   const insightStorageKey = useMemo(() => {
-    return `aicashflow:cashflowInsight:month:${dayjs().format('YYYY-MM')}`;
-  }, []);
-  const insightCooldownKey = useMemo(() => getCashflowInsightCooldownKey(insightStorageKey), [insightStorageKey]);
+    // NOTE: must be scoped by org to avoid cross-org cache leakage after switching accounts.
+    // Include userId as an extra guard for shared devices.
+    const org = String(organizationId || '').trim();
+    const uid = String(userId || '').trim();
+    if (!org) return null;
+    const month = dayjs().format('YYYY-MM');
+    return uid
+      ? `aicashflow:user:${uid}:org:${org}:cashflowInsight:month:${month}`
+      : `aicashflow:org:${org}:cashflowInsight:month:${month}`;
+  }, [organizationId, userId]);
+  const insightCooldownKey = useMemo(
+    () => (insightStorageKey ? getCashflowInsightCooldownKey(insightStorageKey) : null),
+    [insightStorageKey]
+  );
 
-  const [insight, setInsight] = useState<CashflowInsightResponse | null>(() => {
-    return readCashflowInsightFromStorage(insightStorageKey);
-  });
+  const [insight, setInsight] = useState<CashflowInsightResponse | null>(null);
+  const [cooldownNow, setCooldownNow] = useState(() => Date.now());
 
   // Chat Widget State
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -171,6 +164,19 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   const textPrimary = isDark ? 'text-white' : 'text-black';
   const textSecondary = isDark ? 'text-[#888]' : 'text-slate-600';
   const shadowStyle = isDark ? '' : 'shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]';
+
+  const cooldownRemainingMs = useMemo(() => {
+    if (!insightCooldownKey) return 0;
+    return getCooldownRemainingMs(insightCooldownKey, cooldownNow);
+  }, [insightCooldownKey, cooldownNow]);
+
+  const refreshTooltip = useMemo(() => {
+    if (cooldownRemainingMs > 0) {
+      const secs = Math.ceil(cooldownRemainingMs / 1000);
+      return `冷却中，请约 ${secs} 秒后再试（为避免频控）`;
+    }
+    return 'Refresh monthly insight and cache';
+  }, [cooldownRemainingMs]);
 
   const actionItems = useMemo(() => {
     if (!insight?.text) return [];
@@ -214,13 +220,13 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     setInsightLoading(true);
     setInsightError(null);
     try {
-      if (isInCooldown(insightCooldownKey)) {
+      if (insightCooldownKey && isInCooldown(insightCooldownKey)) {
         throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
       }
       const data = await getCashflowMonthlyInsight({ strict: true });
       setInsight(data);
-      writeCashflowInsightToStorage(insightStorageKey, data);
-      clearCooldown(insightCooldownKey);
+      if (insightStorageKey) writeCashflowInsightToStorage(insightStorageKey, data);
+      if (insightCooldownKey) clearCooldown(insightCooldownKey);
     } catch (error: any) {
       console.error('Failed to fetch insight', error);
       const msg = error?.message || 'Failed to load AI insights';
@@ -228,7 +234,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
       try {
         const status = Number(error?.status || 0);
         if (status === 429) {
-          setCooldown(insightCooldownKey, 2 * 60 * 1000);
+          if (insightCooldownKey) setCooldown(insightCooldownKey, 2 * 60 * 1000);
         }
       } catch {} // ignore
     } finally {
@@ -240,15 +246,15 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
     setInsightLoading(true);
     setInsightError(null);
     try {
-      if (isInCooldown(insightCooldownKey)) {
+      if (insightCooldownKey && isInCooldown(insightCooldownKey)) {
         throw Object.assign(new Error('Rate limited. Please retry shortly.'), { status: 429 });
       }
       // ✅ 强制重新生成：同时清掉前端 localStorage 缓存，避免读到旧的短内容
-      removeCashflowInsightFromStorage(insightStorageKey);
+      if (insightStorageKey) removeCashflowInsightFromStorage(insightStorageKey);
       const data = await getCashflowMonthlyInsight({ strict: true, force: true });
       setInsight(data);
-      writeCashflowInsightToStorage(insightStorageKey, data);
-      clearCooldown(insightCooldownKey);
+      if (insightStorageKey) writeCashflowInsightToStorage(insightStorageKey, data);
+      if (insightCooldownKey) clearCooldown(insightCooldownKey);
     } catch (error: any) {
       console.error('Failed to regenerate insight', error);
       const msg = error?.message || 'Failed to regenerate AI insights';
@@ -256,7 +262,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
       try {
         const status = Number(error?.status || 0);
         if (status === 429) {
-          setCooldown(insightCooldownKey, 2 * 60 * 1000);
+          if (insightCooldownKey) setCooldown(insightCooldownKey, 2 * 60 * 1000);
         }
       } catch {} // ignore
     } finally {
@@ -265,11 +271,40 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light' }) =
   };
 
   useEffect(() => {
-    if (!insight) {
+    // Cleanup legacy (non-org-scoped) keys to avoid accidental reuse.
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('aicashflow:cashflowInsight:')) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    // Update countdown tooltip during cooldown.
+    if (!insightCooldownKey) return;
+    if (!isInCooldown(insightCooldownKey)) return;
+    const id = window.setInterval(() => setCooldownNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [insightCooldownKey]);
+
+  useEffect(() => {
+    // Re-load from cache whenever org/user changes; if no cache, fetch.
+    if (!insightStorageKey) {
+      setInsight(null);
+      return;
+    }
+    const cached = readCashflowInsightFromStorage(insightStorageKey);
+    setInsight(cached);
+    if (!cached) {
       fetchMonthlyInsight();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [insightStorageKey]);
 
   useEffect(() => {
     // Non-blocking: load item counts for buttons
@@ -491,18 +526,20 @@ const chartData = useMemo(() => {
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="font-black uppercase tracking-wider text-base">AI Performance Insight</h4>
                         <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              regenerateMonthlyInsight();
-                            }}
-                            disabled={insightLoading}
-                            className={`px-3 py-1.5 text-xs font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
-                            title="Refresh monthly insight and cache"
-                          >
-                            Refresh
-                          </button>
+                          <span title={refreshTooltip}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                regenerateMonthlyInsight();
+                              }}
+                              disabled={insightLoading || cooldownRemainingMs > 0}
+                              className={`px-3 py-1.5 text-xs font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
+                              aria-disabled={insightLoading || cooldownRemainingMs > 0}
+                            >
+                              Refresh
+                            </button>
+                          </span>
 
                           <button
                             onClick={() => setIsInsightExpanded(false)}
@@ -557,11 +594,8 @@ const chartData = useMemo(() => {
             )}
 
             {loading && (
-              <div className="absolute inset-0 bg-black/50 z-20 flex flex-col items-center justify-center backdrop-blur-sm gap-4">
-                <div className="w-10 h-10 border-4 border-[#ccff00] border-t-transparent animate-spin"></div>
-                <span className="font-mono font-bold text-sm text-white uppercase tracking-wider animate-pulse">
-                  {loadingMsg}
-                </span>
+              <div className="absolute inset-0 bg-black/50 z-20 flex items-center justify-center backdrop-blur-sm">
+                <div className="w-8 h-8 border-4 border-[#ccff00] border-t-transparent animate-spin"></div>
               </div>
             )}
 
@@ -839,18 +873,20 @@ const chartData = useMemo(() => {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
                   <h4 className="font-black uppercase tracking-wider text-sm">AI Performance Insight</h4>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      regenerateMonthlyInsight();
-                    }}
-                    disabled={insightLoading}
-                    className={`px-2 py-0.5 text-[10px] font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
-                    title="Refresh monthly insight and cache"
-                  >
-                    Refresh
-                  </button>
+                  <span title={refreshTooltip}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        regenerateMonthlyInsight();
+                      }}
+                      disabled={insightLoading || cooldownRemainingMs > 0}
+                      className={`px-2 py-0.5 text-[10px] font-black border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'} transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
+                      aria-disabled={insightLoading || cooldownRemainingMs > 0}
+                    >
+                      Refresh
+                    </button>
+                  </span>
                   <button
                     type="button"
                     onClick={(e) => {
