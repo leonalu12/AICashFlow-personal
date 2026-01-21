@@ -276,6 +276,28 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     }>;
   }
 
+  // 日期格式转换函数：将各种日期格式转换为 yyyy-MM-dd
+  function normalizeDate(dateStr: string | null | undefined): string | null {
+    if (!dateStr || typeof dateStr !== 'string') return null;
+    
+    // 如果已经是 yyyy-MM-dd 格式，直接返回
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      return dateStr;
+    }
+
+    try {
+      // 尝试用 Date 对象解析（可以处理 "30th June 2025" 这样的格式）
+      const date = new Date(dateStr);
+      if (!isNaN(date.getTime())) {
+        return date.toISOString().slice(0, 10);
+      }
+    } catch (e) {
+      // 解析失败，返回 null
+    }
+
+    return null;
+  }
+
 
   const processFile = async (uploadedFile: File) => {
     setFile(uploadedFile);
@@ -413,7 +435,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       customerId: extractedData.customerId || null,
       projectId: extractedData.projectId || null,
 
-      signedDate: extractedData.issueDate || null,
+      signedDate: normalizeDate(extractedData.issueDate),
       expirationDate: null,
 
       purchaseOrderNumber: extractedData.purchaseOrderNumber || null,
@@ -457,7 +479,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
             sortOrder: i + 1,
             stageName: p.stage_name || '',
             amount: Number(p.amount || 0),
-            dueDate: p.dueDate || null,
+            dueDate: normalizeDate(p.dueDate),
             direction: extractedData.type === 'receivable' ? 'RECEIVABLE' : 'PAYABLE',
             paymentPolicyId: p.payment_policy_id || null,
             paymentPolicyName: p.payment_policy_name || null,

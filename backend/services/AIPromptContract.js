@@ -16,6 +16,10 @@ Counterparty (Client) Definition in THIS SYSTEM:
   * "customer_name" MUST be the counterparty name: the other legal entity that contracts with OUR_ORG_NAME.
 - Therefore, customer_name is ALWAYS "the other side", regardless of roles in the document.
 - CRITICAL: Extract the ACTUAL company name from the uploaded document. Do NOT use any example names or placeholders from this prompt.
+- CRITICAL: If the contract has "Party A" and "Party B":
+  * Find which party is OUR_ORG_NAME (could be Party A or Party B).
+  * The customer_name MUST be the OTHER party (the one that is NOT OUR_ORG_NAME).
+  * Example: If OUR_ORG_NAME = "Delphi Analytics" and it appears as "Party B", then customer_name = the company listed as "Party A".
 
 ABSOLUTE CONSTRAINT:
 - "customer_name" MUST NOT equal OUR_ORG_NAME.
@@ -84,6 +88,10 @@ Extraction Rules:
 - Always set "organization_name" = OUR_ORG_NAME from context (exactly).
 - Extract "customer_name" as the OTHER company/entity name in the contract that is NOT OUR_ORG_NAME.
 - CRITICAL: You MUST read and extract the actual company name from the uploaded document image/PDF. Do NOT use placeholder names or example names from this prompt.
+- CRITICAL: If the contract lists parties as "Party A" and "Party B":
+  * If OUR_ORG_NAME appears as Party A, then customer_name MUST be Party B.
+  * If OUR_ORG_NAME appears as Party B, then customer_name MUST be Party A.
+  * Do NOT extract OUR_ORG_NAME as customer_name, even if it appears in the contract.
 - Do NOT choose the name just because it is labeled "Client/Customer/Party A/Party B".
 - Prefer the counterparty that signs the contract / is listed as the other contracting entity with company name + registration/address.
 - If multiple counterparties exist, pick the main contracting counterparty for the payment obligations. If unclear, set null.

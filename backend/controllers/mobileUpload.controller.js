@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { extractContract } = require('../services/extract.service');
 const { getS3Url } = require('../services/s3service');
+const { supabase } = require('../config/supabase');
 
 // ===== 内存版存储（开发/演示可用，上线建议换 Redis） =====
 /**
@@ -111,7 +112,28 @@ exports.createSession = async (req, res) => {
     const sessionId = randomId('ms');
     const createdAt = now();
     const expiresAt = createdAt + SESSION_TTL_MS;
-    const { orgId, userId, orgName } = req.auth || {};
+    const { orgId, userId } = req.auth || {};
+
+    // 获取 orgName（用于 AI 提取识别交易对手）
+    let orgName = null;
+    if (orgId) {
+      try {
+        const { data: orgData, error: orgError } = await supabase
+          .from('organizations')
+          .select('organization_name')
+          .eq('id', orgId)
+          .single();
+
+        if (!orgError && orgData) {
+          orgName = orgData.organization_name;
+          console.log(`[mobileUpload.controller] Using orgName: ${orgName} for orgId: ${orgId}`);
+        } else {
+          console.warn(`[mobileUpload.controller] Failed to fetch orgName for orgId: ${orgId}`, orgError);
+        }
+      } catch (orgErr) {
+        console.warn('[mobileUpload.controller] Error fetching organization name:', orgErr);
+      }
+    }
 
     sessions.set(sessionId, {
       createdAt,

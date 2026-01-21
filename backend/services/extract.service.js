@@ -200,14 +200,29 @@ async function extractContract(files, options = {}) {
   try {
     const extracted = tryParseJsonLenient(text);
 
+    console.log(`[extract.service] ourOrgName = "${ourOrgName}"`);
+    console.log(`[extract.service] AI extracted customer_name = "${extracted.customer_name}"`);
+    console.log(`[extract.service] AI extracted organization_name = "${extracted.organization_name}"`);
+
     // ✅ 强硬：organization_name 永远用 DB 的
-    if (ourOrgName) extracted.organization_name = ourOrgName;
+    if (ourOrgName) {
+      extracted.organization_name = ourOrgName;
+      console.log(`[extract.service] Forced organization_name = "${ourOrgName}"`);
+    } else {
+      console.warn('[extract.service] ⚠️ ourOrgName is null/undefined, cannot set organization_name');
+    }
 
     // ✅ 强硬：customer_name 绝对不能等于我方
     if (ourOrgName && isSameCompany(extracted.customer_name, ourOrgName)) {
+      console.log(`[extract.service] ⚠️ customer_name "${extracted.customer_name}" equals ourOrgName "${ourOrgName}", setting to null`);
       extracted.customer_name = null;
       const guessed = extractCounterpartyByRegex(text, ourOrgName);
-      if (guessed) extracted.customer_name = guessed;
+      if (guessed) {
+        extracted.customer_name = guessed;
+        console.log(`[extract.service] ✅ Regex extracted customer_name = "${guessed}"`);
+      } else {
+        console.log(`[extract.service] ⚠️ Regex extraction failed, customer_name remains null`);
+      }
     }
 
     // ✅ 更硬：如果还是没有 customer_name，用同一份 PDF 再问一次“只要对手方”
@@ -225,7 +240,7 @@ If cannot find, return null.
         const partyFixResp = await geminiGenerateContent({
           model: process.env.GEMINI_TEXT_MODEL || 'gemini-1.5-flash',
           temperature: 0,
-          maxTokens: 256,
+          maxTokens: 512, // 增加 maxTokens 避免截断
           contents: [{ role: 'user', parts: [...parts, { text: partyFixPrompt }] }],
         });
 
@@ -233,12 +248,36 @@ If cannot find, return null.
           partyFixResp?.candidates?.[0]?.content?.parts?.map((p) => p?.text || '').join('') || '';
         partyFixText = normalizeModelJsonText(partyFixText);
 
-        const partyFixJson = tryParseJsonLenient(partyFixText);
-        if (partyFixJson?.customer_name && !isSameCompany(partyFixJson.customer_name, ourOrgName)) {
-          extracted.customer_name = partyFixJson.customer_name;
+        try {
+          const partyFixJson = tryParseJsonLenient(partyFixText);
+          if (partyFixJson?.customer_name && !isSameCompany(partyFixJson.customer_name, ourOrgName)) {
+            extracted.customer_name = partyFixJson.customer_name;
+            console.log(`✅ partyFix: extracted customer_name = "${extracted.customer_name}"`);
+          }
+        } catch (parseErr) {
+          // 如果 JSON 解析失败，尝试从文本中直接提取 customer_name
+          console.warn('⚠️ partyFix JSON parse failed, trying regex extraction...', parseErr?.preview?.substring(0, 200));
+          
+          // 尝试从文本中提取 customer_name（即使JSON不完整）
+          const customerNameMatch = partyFixText.match(/"customer_name"\s*:\s*"([^"]+)"/);
+          if (customerNameMatch && customerNameMatch[1]) {
+            const extractedName = customerNameMatch[1].trim();
+            if (extractedName && !isSameCompany(extractedName, ourOrgName)) {
+              extracted.customer_name = extractedName;
+              console.log(`✅ partyFix (regex fallback): extracted customer_name = "${extracted.customer_name}"`);
+            }
+          }
         }
       } catch (e) {
         console.error('❌ partyFix failed:', e);
+        // partyFix 失败时，尝试用正则表达式从原始文本中提取
+        if (!extracted.customer_name) {
+          const guessed = extractCounterpartyByRegex(text, ourOrgName);
+          if (guessed) {
+            extracted.customer_name = guessed;
+            console.log(`✅ partyFix (regex fallback): extracted customer_name = "${extracted.customer_name}"`);
+          }
+        }
       }
     }
 
