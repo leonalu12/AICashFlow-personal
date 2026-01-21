@@ -209,6 +209,27 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
             })),
           };
 
+          // 手机端上传后，也进行client校验（与PC端逻辑一致）
+          const extractedClientName =
+            extracted?.customer_name || extracted?.organization_name || "";
+
+          if (extractedClientName) {
+            try {
+              const r = await matchCustomer(extractedClientName);
+              if (r.matched && r.customer) {
+                mapped.clientName = r.customer.customer_name;
+                mapped.customerId = r.customer.id as any;
+              } else {
+                setCustomerMatchModalMsg(
+                  `Customer not found: "${extractedClientName}". Please create a new customer.`
+                );
+              }
+            } catch (e: any) {
+              console.warn("match customer error:", e?.message || e);
+              // 不阻断保存流程也行：你也可以选择 alert
+            }
+          }
+
           setExtractedData(mapped);
           // setConfidence({
           //   clientName: 0.9,

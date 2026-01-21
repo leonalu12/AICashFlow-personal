@@ -15,6 +15,7 @@ Counterparty (Client) Definition in THIS SYSTEM:
   * "organization_name" MUST be OUR_ORG_NAME (the current account's company).
   * "customer_name" MUST be the counterparty name: the other legal entity that contracts with OUR_ORG_NAME.
 - Therefore, customer_name is ALWAYS "the other side", regardless of roles in the document.
+- CRITICAL: Extract the ACTUAL company name from the uploaded document. Do NOT use any example names or placeholders from this prompt.
 
 ABSOLUTE CONSTRAINT:
 - "customer_name" MUST NOT equal OUR_ORG_NAME.
@@ -22,11 +23,13 @@ ABSOLUTE CONSTRAINT:
 - If you can only find OUR_ORG_NAME and cannot confidently find the other party name, set customer_name = null. Never guess.
 
 EXAMPLE:
-If the contract contains OUR_ORG_NAME = "AICashflow Demo Org" and also contains another company name "DataPrime Consulting Co., Ltd.",
+If the contract contains OUR_ORG_NAME = "AICashflow Demo Org" and also contains another company name "ABC Company Ltd.",
 then output must be:
 - organization_name = "AICashflow Demo Org"
-- customer_name = "DataPrime Consulting Co., Ltd."
+- customer_name = "ABC Company Ltd."
 Even if the document calls OUR_ORG_NAME "Client" or "Customer".
+
+CRITICAL: You MUST extract the actual company name from the uploaded document. NEVER use example names or placeholder values from this prompt. If you cannot clearly identify the counterparty name from the document, set customer_name = null.
 
 Direction Rules (relative to OUR_ORG_NAME):
 - If OUR_ORG_NAME will RECEIVE money under this contract -> direction = "recept"
@@ -80,9 +83,11 @@ Extraction Rules:
 2. Party Extraction
 - Always set "organization_name" = OUR_ORG_NAME from context (exactly).
 - Extract "customer_name" as the OTHER company/entity name in the contract that is NOT OUR_ORG_NAME.
+- CRITICAL: You MUST read and extract the actual company name from the uploaded document image/PDF. Do NOT use placeholder names or example names from this prompt.
 - Do NOT choose the name just because it is labeled "Client/Customer/Party A/Party B".
 - Prefer the counterparty that signs the contract / is listed as the other contracting entity with company name + registration/address.
 - If multiple counterparties exist, pick the main contracting counterparty for the payment obligations. If unclear, set null.
+- If the document text is unclear or you cannot confidently identify the counterparty name, set customer_name = null. Never guess or use placeholder values.
 
 3. Payment Policies
 - Detect any rules like:
