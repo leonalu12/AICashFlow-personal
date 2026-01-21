@@ -590,13 +590,34 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     return `${days} day${days > 1 ? "s" : ""} ago`;
   }
 
+  // 重置所有状态到初始上传页面
+  const handleDiscard = () => {
+    // 清理所有状态
+    setStep('upload');
+    setExtractedData(null);
+    setFile(null);
+    setFileUrl(null);
+    setCategory(undefined);
+    setUploadedS3Key(null);
+    setIsSaving(false);
+    saveOnceRef.current = false;
+    setCustomerMatchModalMsg(null);
+    // 重置手机上传状态
+    setMobileHandledDone(false);
+    setMobileStatus("WAITING");
+    // 清理文件URL
+    if (fileUrl) {
+      URL.revokeObjectURL(fileUrl);
+    }
+  };
+
   // --- REVIEW VIEW ---
   if (step === 'review' && extractedData) {
     return (
       <div className="cup" data-theme={theme}>
         <div className="cupReviewHeader">
           <div className="cupReviewHeaderLeft">
-            <button onClick={() => setStep('upload')} className="cupBackBtn">
+            <button onClick={handleDiscard} className="cupBackBtn">
               <ChevronLeft size={24} />
             </button>
 
@@ -608,7 +629,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
           <div className="cupReviewActions">
             <button
-              onClick={() => setStep('upload')}
+              onClick={handleDiscard}
               className="cupBtn cupBtnDiscard"
             >
               Discard
