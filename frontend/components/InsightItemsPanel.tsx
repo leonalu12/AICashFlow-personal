@@ -56,9 +56,11 @@ export function InsightItemsPanel(props: {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="font-black text-xs uppercase tracking-wide truncate">
+                {/* Prefer customer name in the card title */}
                 {c.customerName || c.contractTitle || c.contractNumber || 'UNMAPPED_CONTRACT'}
               </div>
               <div className={`font-mono text-[10px] ${isDark ? 'text-white/60' : 'text-slate-500'}`}>
+                {/* Subtitle: contract title + contract number (avoid repeating customer name) */}
                 {c.contractTitle ? `${c.contractTitle}` : ''}
                 {c.contractTitle && c.contractNumber ? ' · ' : ''}
                 {c.contractNumber || ''}
@@ -91,7 +93,8 @@ export function InsightItemsPanel(props: {
         Back
       </button>
 
-      <div className="mt-2 border-2 p-3">
+      {/* Detail header: no "boxed" company name; keep minimal context (Scheme A) */}
+      <div className="mt-2 px-1">
         <div className="font-black text-xs uppercase tracking-wide">
           {selected?.customerName || selected?.contractTitle || selected?.contractNumber || 'Contract'}
         </div>
@@ -107,13 +110,13 @@ export function InsightItemsPanel(props: {
           <div key={inv.id} className={`border-2 p-3 ${isDark ? 'border-white/20 bg-[#0f0f0f]' : 'border-black/20 bg-white'}`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="font-black text-xs uppercase tracking-wide">
-                  {inv.direction || 'UNKNOWN'} · {inv.status || 'UNKNOWN'}
+                {/* Primary: invoice name (stageName). Avoid using "PAYABLE · PENDING" as the headline. */}
+                <div className="font-black text-xs uppercase tracking-wide truncate">
+                  {inv.stageName || 'Invoice'}
                 </div>
                 <div className={`font-mono text-[10px] ${isDark ? 'text-white/60' : 'text-slate-500'}`}>
-                  due {inv.dueDate || 'n/a'}
+                  {inv.dueDate ? `due ${inv.dueDate}` : 'due n/a'}
                   {inv.invoiceDate ? ` · invoice ${inv.invoiceDate}` : ''}
-                  {inv.paidDate ? ` · paid ${inv.paidDate}` : ''}
                 </div>
               </div>
               <div className="shrink-0 text-right">
@@ -124,7 +127,16 @@ export function InsightItemsPanel(props: {
                 </div>
               </div>
             </div>
-            {inv.stageName ? <div className={`mt-1 font-mono text-[10px] ${isDark ? 'text-white/60' : 'text-slate-500'}`}>{inv.stageName}</div> : null}
+            {/* Secondary: direction/status as a subtle badge (kept for clarity) */}
+            <div className="mt-2">
+              <span
+                className={`inline-block font-mono text-[10px] uppercase border px-1.5 py-0.5 ${
+                  isDark ? 'border-white/20 text-white/60' : 'border-black/20 text-slate-500'
+                }`}
+              >
+                {(inv.direction || 'UNKNOWN') + ' · ' + (inv.status || 'UNKNOWN')}
+              </span>
+            </div>
           </div>
         ))}
       </div>

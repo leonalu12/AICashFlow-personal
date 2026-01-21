@@ -372,6 +372,23 @@ async function getCashflowInsightItems({ orgId, timeframe, moduleKey }) {
     };
   }
 
+  // Action Plan items should ONLY include what maps to To Collect (AR) and To Pay (AP),
+  // not the full evidence pool. Keep it tight: union of Top(by $) and Top(urgency) for each side.
+  if (moduleKey === 'action_plan') {
+    const arTop = await getArOverdueTopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate });
+    const apTop = await getApNext30TopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate });
+    const items = [...(arTop.items || []), ...(apTop.items || [])];
+    const contracts = groupByContract(items, { today });
+    return {
+      moduleKey,
+      timeframe,
+      today,
+      invoiceCount: items.length,
+      contractCount: contracts.length,
+      contracts
+    };
+  }
+
   if (moduleKey === 'ap_next30') {
     const { items } = await getApNext30TopUnionItems({ orgId, startDate, endDate, today, upcomingEndDate });
     const contracts = groupByContract(items, { today });
@@ -422,7 +439,6 @@ async function getCashflowInsightItems({ orgId, timeframe, moduleKey }) {
 
   let items = [];
   if (moduleKey === 'fixed_variable') items = paidPayables;
-  else if (moduleKey === 'action_plan') items = [...openOverdue, ...upcomingPayables];
   else items = [];
 
   const contracts = groupByContract(items, { today });
@@ -464,7 +480,7 @@ async function getCashflowInsightItemsSummary({ orgId, timeframe }) {
   const arContracts = groupByContract(openOverdueAR, { today });
   const apContracts = groupByContract(upcomingPayables, { today });
   const paidContracts = groupByContract(paidPayables, { today });
-  const actionContracts = groupByContract([...openOverdueAR, ...upcomingPayables], { today });
+  const actionContractsTop = groupByContract([...(arTop.items || []), ...(apTop.items || [])], { today });
 
   return {
     timeframe,
@@ -479,7 +495,8 @@ async function getCashflowInsightItemsSummary({ orgId, timeframe }) {
       // Overdue Aging (AR only): only show high-risk buckets (61-90 & 90+)
       aging_ar: { invoiceCount: agingHighRisk.length, contractCount: agingContractsHighRisk.length },
       fixed_variable: { invoiceCount: paidPayables.length, contractCount: paidContracts.length },
-      action_plan: { invoiceCount: openOverdueAR.length + upcomingPayables.length, contractCount: actionContracts.length }
+      // Action Plan: only show what maps to To Collect/To Pay (top unions), not the full evidence pool
+      action_plan: { invoiceCount: (arTop.items || []).length + (apTop.items || []).length, contractCount: actionContractsTop.length }
     }
   };
 }

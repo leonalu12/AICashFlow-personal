@@ -44,6 +44,13 @@ import {
 } from '../utils/cashflowInsightLocalCache';
 import { renderHighlightedInsightText } from '../utils/highlightInsightText';
 import { parseInsightModules, type InsightModuleKey } from '../utils/parseInsightModules';
+import {
+  buildCashflowItemsCachePrefix,
+  readSessionJSON,
+  removeSessionKeysByPrefix,
+  writeSessionJSON,
+  type InsightItemsSummaryModules
+} from '../utils/cashflowItemsSessionCache';
 
 interface AnalysisPageProps {
   theme?: Theme;
@@ -96,6 +103,8 @@ const LoadingOverlay = ({ zIndexClass = 'z-20' }: { zIndexClass?: string }) => {
 export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', organizationId, userId }) => {
   // Bump this when the insight text "module schema" changes so localStorage caches auto-invalidate.
   const INSIGHT_SCHEMA_VERSION = 11;
+  // Session-only cache for items panels/counts (avoid re-fetch on navigation within the app).
+  const ITEMS_SCHEMA_VERSION = 1;
   // --- State Management ---
   const [timeframe, setTimeframe] = useState<AnalysisTimeframe>('month');
   const [isFullScreen, setIsFullScreen] = useState(false);
@@ -145,6 +154,24 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
       ? `aicashflow:user:${uid}:org:${org}:cashflowInsight:month:${month}:schema_v${INSIGHT_SCHEMA_VERSION}`
       : `aicashflow:org:${org}:cashflowInsight:month:${month}:schema_v${INSIGHT_SCHEMA_VERSION}`;
   }, [organizationId, userId, INSIGHT_SCHEMA_VERSION]);
+
+  // Items endpoints are currently tied to a fixed monthly window in this page.
+  const itemsTimeframe: AnalysisTimeframe = 'month';
+  const itemsCachePrefix = useMemo(() => {
+    return buildCashflowItemsCachePrefix({
+      orgId: organizationId,
+      userId,
+      timeframe: itemsTimeframe,
+      schemaVersion: ITEMS_SCHEMA_VERSION
+    });
+  }, [organizationId, userId, itemsTimeframe, ITEMS_SCHEMA_VERSION]);
+
+  const itemsSummaryCacheKey = useMemo(() => {
+    return itemsCachePrefix ? `${itemsCachePrefix}summary` : null;
+  }, [itemsCachePrefix]);
+
+  const itemsModuleCacheKey = (moduleKey: InsightModuleKey) =>
+    itemsCachePrefix ? `${itemsCachePrefix}module:${String(moduleKey)}` : null;
   const insightCooldownKey = useMemo(
     () => (insightStorageKey ? getCashflowInsightCooldownKey(insightStorageKey) : null),
     [insightStorageKey]
@@ -257,6 +284,12 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
       }
       // ✅ 强制重新生成：同时清掉前端 localStorage 缓存，避免读到旧的短内容
       if (insightStorageKey) removeCashflowInsightFromStorage(insightStorageKey);
+      // Also clear session-cached items so the panel/counts refresh only on explicit user action.
+      if (itemsCachePrefix) {
+        removeSessionKeysByPrefix(itemsCachePrefix);
+        setItemsSummary(null);
+        setItemsByModule({});
+      }
       const data = await getCashflowMonthlyInsight({ force: true });
       setInsight(data);
       if (insightStorageKey) writeCashflowInsightToStorage(insightStorageKey, data);
@@ -313,17 +346,28 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
   }, [insightStorageKey]);
 
   useEffect(() => {
-    // Non-blocking: load item counts for buttons
+    // Non-blocking: load item counts for buttons (session-cached while the page/app is open)
     (async () => {
       try {
-        const insightTimeframe: AnalysisTimeframe = 'month';
-        const s = await getCashflowInsightItemsSummary(insightTimeframe);
-        setItemsSummary(s?.modules || null);
+        // 1) Try session cache first
+        if (itemsSummaryCacheKey) {
+          const cachedSummary = readSessionJSON<InsightItemsSummaryModules>(itemsSummaryCacheKey);
+          if (cachedSummary) {
+            setItemsSummary(cachedSummary);
+            return;
+          }
+        }
+
+        // 2) Fetch once per session (unless user explicitly refreshes)
+        const s = await getCashflowInsightItemsSummary(itemsTimeframe);
+        const modules = (s?.modules || null) as InsightItemsSummaryModules;
+        setItemsSummary(modules);
+        if (itemsSummaryCacheKey && modules) writeSessionJSON(itemsSummaryCacheKey, modules);
       } catch {
         // ignore
       }
     })();
-  }, []);
+  }, [itemsSummaryCacheKey, itemsTimeframe]);
 
   // --- Data Processing ---
 const chartData = useMemo(() => {
@@ -389,8 +433,6 @@ const chartData = useMemo(() => {
     setItemsPanel({ moduleKey, title: titles[moduleKey] });
     setItemsError(null);
 
-    const insightTimeframe: AnalysisTimeframe = 'month';
-
     // If we already have cached data for this module, keep the mini-card count in sync immediately.
     if (itemsByModule[moduleKey]) {
       const cached = itemsByModule[moduleKey];
@@ -401,15 +443,38 @@ const chartData = useMemo(() => {
       return;
     }
 
+    // Try session cache (survives navigating away/back to this page within the app session)
+    const modKey = itemsModuleCacheKey(moduleKey);
+    if (modKey) {
+      const cachedModule = readSessionJSON<InsightItemsResponse>(modKey);
+      if (cachedModule) {
+        setItemsByModule((prev) => ({ ...prev, [moduleKey]: cachedModule }));
+        setItemsSummary((prev) => {
+          const next: InsightItemsSummaryModules = {
+            ...(prev || {}),
+            [moduleKey]: { invoiceCount: cachedModule.invoiceCount, contractCount: cachedModule.contractCount }
+          };
+          if (itemsSummaryCacheKey && next) writeSessionJSON(itemsSummaryCacheKey, next);
+          return next;
+        });
+        return;
+      }
+    }
+
     try {
       setItemsLoading(true);
-      const data = await getCashflowInsightItems(insightTimeframe, moduleKey);
+      const data = await getCashflowInsightItems(itemsTimeframe, moduleKey);
       setItemsByModule((prev) => ({ ...prev, [moduleKey]: data }));
+      if (modKey) writeSessionJSON(modKey, data);
       // Keep the mini-card "ITEMS N" button count in sync with the actual panel data.
-      setItemsSummary((prev) => ({
-        ...(prev || {}),
-        [moduleKey]: { invoiceCount: data.invoiceCount, contractCount: data.contractCount }
-      }));
+      setItemsSummary((prev) => {
+        const next: InsightItemsSummaryModules = {
+          ...(prev || {}),
+          [moduleKey]: { invoiceCount: data.invoiceCount, contractCount: data.contractCount }
+        };
+        if (itemsSummaryCacheKey && next) writeSessionJSON(itemsSummaryCacheKey, next);
+        return next;
+      });
     } catch (e: any) {
       setItemsError(e?.message || 'Failed to load items');
     } finally {
