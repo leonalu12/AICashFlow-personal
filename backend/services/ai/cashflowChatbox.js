@@ -5,8 +5,8 @@ const { supabase } = require('../../config/supabase');
 async function handleFinancialChat(orgId, userMessage, history = []) {
 
   try {
-    const balanceMatch = userMessage.match(/(?:余额|balance)\s*[:：is]?\s*(\d+)/i);
-    const safeMatch = userMessage.match(/(?:安全|safe)\s*[:：is]?\s*(\d+)/i);
+  const balanceMatch = userMessage.match(/(?:余额|balance)\s*(?:is|[:：])?\s*(\d+)/i);
+  const safeMatch = userMessage.match(/(?:安全|safe)\s*(?:is|[:：])?\s*(\d+)/i);
     if (balanceMatch || safeMatch) {
       const newBal = balanceMatch ? parseFloat(balanceMatch[1]) : null;
       const newSafe = safeMatch ? parseFloat(safeMatch[1]) : null;
