@@ -254,6 +254,7 @@ const [baselineStats, activeTransactions, projectHealth, monthlyTrend, topExpens
     
     // 生成 AI 易读的对象
     const item = {
+      client_name: t.contracts?.customers?.customer_name || 'Unknown Client',
       title: t.contracts?.title || 'Unknown',
       amount: t.amount,
       due_date: t.due_date,

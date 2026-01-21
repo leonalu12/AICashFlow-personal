@@ -520,6 +520,12 @@ const chartData = useMemo(() => {
         role: 'assistant', 
         content: "SORRY, I'M HAVING TROUBLE CONNECTING TO THE SERVER. PLEASE TRY AGAIN LATER." 
       }]);
+      if (err.status === 401 || err.status === 403) {
+        setMessages(prev => [...prev, { 
+          role: 'assistant', 
+          content: "IT SEEMS YOUR SESSION HAS EXPIRED. PLEASE LOG IN AGAIN TO CONTINUE." 
+        }]);
+    }
     } finally {
       setChatLoading(false);
     }
@@ -625,7 +631,7 @@ const chartData = useMemo(() => {
                       </div>
                       {insight?.meta && (
                         <div className={`font-mono text-[10px] uppercase ${textSecondary}`}>
-                          {insight.meta.mode === 'gemini' ? 'MODEL: GEMINI' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                          {insight.meta.mode === 'gemini' ? 'MODEL: gemini-1.5-flash' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
                         </div>
                       )}
                     </div>
@@ -978,7 +984,7 @@ const chartData = useMemo(() => {
                 </div>
                 {insight?.meta && (
                   <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>
-                    {insight.meta.mode === 'gemini' ? 'MODEL: GEMINI' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                    {insight.meta.mode === 'gemini' ? 'MODEL: gemini-1.5-flash' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
                   </div>
                 )}
                 {insightError && (
@@ -1020,7 +1026,7 @@ const chartData = useMemo(() => {
           )}
         </div>
 
-        {/* Right Panel: Chat or Items */}
+        {/* Right Panel: Chat */}
         <div className={`flex flex-col transition-all duration-300 ${isFullScreen ? 'w-[70%]' : 'w-full lg:w-[350px] shrink-0'}`}>
           {itemsPanel ? (
             <div className="h-full">

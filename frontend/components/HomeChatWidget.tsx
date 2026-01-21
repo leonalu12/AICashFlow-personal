@@ -70,7 +70,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
           
           <div className="flex flex-col justify-center">
             <h3 className="font-black uppercase tracking-wider text-sm">AI Assistant</h3>
-            <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>MODEL: Gemini</div>
+            <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>MODEL: gemini-1.5-flash</div>
           </div>
          </div>
         <button
@@ -96,7 +96,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
               {msg.role === 'user' ? (
                 <span className="whitespace-pre-wrap font-bold font-mono">{msg.text}</span>
               ) : (
-              /* AI 消息使用深度定制的 Markdown */
+              /* AI messages using Markdown */
               <ReactMarkdown 
                 remarkPlugins={[remarkGfm]}
                 components={{
