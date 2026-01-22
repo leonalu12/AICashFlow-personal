@@ -51,7 +51,16 @@ const createCustomer = async (customer) => {
             .select()
             .single();
 
-        if (error) throw error;
+        if (error) {
+            // Handle unique constraint violation (duplicate identity_number)
+            if (error.code === '23505') {
+                if (error.message && error.message.includes('identity_number')) {
+                    throw new Error(`A customer with Registration/Tax ID "${customer.identity_number}" already exists. Please use a different ID.`);
+                }
+                throw new Error('A customer with this information already exists. Please check the Registration/Tax ID.');
+            }
+            throw error;
+        }
         return data;
     } catch (error) {
         console.error('Error adding customer:', error);

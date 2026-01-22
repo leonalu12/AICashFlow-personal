@@ -524,25 +524,19 @@ const App: React.FC = () => {
     }
   };
 
-  const handleAddCustomer = async (newCustomer: Customer) => {
-    try {
-      const customerData = {
-        customer_name: newCustomer.customer_name,
-        identity_number: newCustomer.identity_number,
-        contact_email: newCustomer.contact_email,
-        contact_person: newCustomer.contact_person,
-      };
+  const handleAddCustomer = async (
+    newCustomer: Pick<Customer, 'customer_name' | 'identity_number' | 'contact_email' | 'contact_person'>
+  ) => {
+    const customerData = {
+      customer_name: newCustomer.customer_name,
+      identity_number: newCustomer.identity_number,
+      contact_email: newCustomer.contact_email,
+      contact_person: newCustomer.contact_person,
+    };
 
-      const savedCustomer = await createCustomer(customerData);
-      setCustomers(prev => [savedCustomer, ...prev]);
-      setCurrentView('customers');
-    } catch (error) {
-      console.error('Failed to create customer:', error);
-      alert(
-        `Failed to create customer: ${error instanceof Error ? error.message : 'Unknown error'
-        }`
-      );
-    }
+    const savedCustomer = await createCustomer(customerData);
+    setCustomers(prev => [savedCustomer, ...prev]);
+    setCurrentView('customers');
   };
 
   const handleOpenContract = (id: string) => {

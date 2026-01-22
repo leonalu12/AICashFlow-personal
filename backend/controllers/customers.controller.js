@@ -27,7 +27,17 @@ const createCustomerController = async (req, res) => {
     });
     res.status(201).json(customer);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    const msg = error?.message || 'Server error';
+
+    // Basic classification for better client UX (avoid reporting duplicates as 500)
+    if (msg.includes('already exists') || msg.includes('Registration/Tax ID')) {
+      return res.status(409).json({ error: msg });
+    }
+    if (msg.toLowerCase().includes('missing required fields') || msg.toLowerCase().includes('invalid email')) {
+      return res.status(400).json({ error: msg });
+    }
+
+    res.status(500).json({ error: msg });
   }
 }
 

@@ -1,11 +1,10 @@
 
 import React, { useState } from 'react';
-import { Customer, RiskLevel, Theme } from '../types';
-import { ChevronLeft, Building, Mail, User, Hash } from 'lucide-react';
-import { getAuthHeaders } from '../lib/auth';
+import { Customer, Theme } from '../types';
+import { ChevronLeft, Building, Mail, User, Hash, Loader2 } from 'lucide-react';
 
 interface NewCustomerPageProps {
-  onSave: (customer: Customer) => void;
+  onSave: (customer: Pick<Customer, 'customer_name' | 'identity_number' | 'contact_email' | 'contact_person'>) => Promise<void> | void;
   onCancel: () => void;
   theme: Theme;
 }
@@ -17,6 +16,7 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
     contactPerson: '',
     contactEmail: ''
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Theme Helpers
   const isDark = theme === 'dark';
@@ -29,55 +29,36 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     try {
-      const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
-
-      const resp = await fetch(`${API_BASE}/api/customers`, {
-        method: 'POST',
-        headers: await getAuthHeaders(),
-        body: JSON.stringify({
-          customerName: formData.customerName,
-          identityNumber: formData.identityNumber,
-          contactPerson: formData.contactPerson || null,
-          contactEmail: formData.contactEmail || null,
-        }),
+      setIsSubmitting(true);
+      await onSave({
+        customer_name: formData.customerName,
+        identity_number: formData.identityNumber,
+        contact_person: formData.contactPerson || undefined,
+        contact_email: formData.contactEmail,
       });
-
-      if (!resp.ok) {
-        const msg = await resp.text();
-        throw new Error(msg || `Failed to create customer (${resp.status})`);
-      }
-
-      const created = await resp.json();
-
-      const newCustomer: Customer = {
-        id: created.id,
-        customer_name: created.customer_name,
-        identity_number: created.identity_number,
-        contact_email: created.contact_email,
-        contact_person: created.contact_person || undefined,
-
-        // Legacy aliases (兼容你项目里其他地方可能用的字段)
-        company: created.customer_name,
-        legalName: created.customer_name,
-        taxId: created.identity_number,
-        email: created.contact_email,
-        name: created.contact_person || undefined,
-        phone: '',
-        riskScore: 0,
-        riskLevel: RiskLevel.LOW,
-        totalContracts: 0,
-        outstandingAmount: 0,
-        avgPaymentDelay: 0,
-        lastPaymentDate: 'N/A',
-        trend: 'stable',
-      };
-
-      onSave(newCustomer);
     } catch (err: any) {
-      console.error(err);
-      alert(err?.message || 'Failed to create customer');
+      console.error('Error creating customer:', err);
+      const errorMessage = err?.message || 'Failed to create customer';
+      
+      // Show user-friendly error message
+      alert(errorMessage);
+      
+      // If it's a duplicate identity_number error, highlight the field
+      if (errorMessage.includes('identity_number') || errorMessage.includes('Registration/Tax ID') || errorMessage.includes('already exists')) {
+        // Focus on the identity number input field
+        setTimeout(() => {
+          const identityInput = document.getElementById('identity-number-input') as HTMLInputElement;
+          if (identityInput) {
+            identityInput.focus();
+            identityInput.select();
+          }
+        }, 100);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -86,6 +67,7 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
       <div className="w-full max-w-4xl">
         <button
           onClick={onCancel}
+          disabled={isSubmitting}
           className={`flex items-center font-black uppercase tracking-widest mb-6 transition-all hover:-translate-x-1 ${textSecondary} hover:${textPrimary}`}
         >
           <ChevronLeft className="w-5 h-5 mr-1" /> Back to Customer List
@@ -147,6 +129,7 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
                     required
                     type="text"
                     placeholder="E.G. 123-456-789"
+                    id="identity-number-input"
                     className={`
                                     w-full h-12 px-4 bg-transparent border-2 ${borderMain} 
                                     text-base font-bold font-mono placeholder:opacity-30 uppercase
@@ -229,6 +212,7 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
               <button
                 type="button"
                 onClick={onCancel}
+                disabled={isSubmitting}
                 className={`
                             px-8 py-3 font-black uppercase tracking-widest border-2 border-transparent 
                             ${textSecondary} hover:${textPrimary} hover:border-current transition-all
@@ -238,13 +222,22 @@ export const NewCustomerPage: React.FC<NewCustomerPageProps> = ({ onSave, onCanc
               </button>
               <button
                 type="submit"
+                disabled={isSubmitting}
                 className={`
                             px-8 py-3 bg-[#ccff00] text-black font-black uppercase tracking-widest 
                             border-2 border-black hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] 
                             transition-all
+                            disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:-translate-y-0 disabled:hover:shadow-none
                         `}
               >
-                Create Customer
+                {isSubmitting ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Creating...
+                  </span>
+                ) : (
+                  'Create Customer'
+                )}
               </button>
             </div>
 
