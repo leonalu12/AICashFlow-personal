@@ -1,6 +1,6 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Sparkles, Maximize2, Minimize2, MessageSquare } from 'lucide-react';
+import { Send, Sparkles, Maximize2, Minimize2, MessageSquare, Info} from 'lucide-react';
 import { Theme } from '../types';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -159,6 +159,14 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
           </div>
         </div>
       )}
+
+      {/* Hint Section - Add this right before the Input section or after Quick Ask */}
+      <div className={`mx-4 mb-2 p-2 border ${borderMain} flex items-start gap-2 ${isDark ? 'bg-blue-900/20 text-blue-200' : 'bg-blue-50 text-blue-800'}`}>
+        {/* <Info className="w-3 h-3 mt-0.5 flex-shrink-0" /> */}
+        <p className="text-[10px] font-mono leading-tight">
+          <span className="font-bold">Hint:</span> Type <span className="font-bold bg-black/10 px-1 rounded">Balance: 5000</span> or <span className="font-bold bg-black/10 px-1 rounded">Safe: 2000</span> to update Current Balance or Safe Balance for better analysis.
+        </p>
+      </div>
 
       {/* Input */}
       <div className={`p-3 border-t-2 ${borderMain} ${isDark ? 'bg-[#1a1a1a]' : 'bg-slate-50'}`}>
