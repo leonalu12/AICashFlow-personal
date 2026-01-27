@@ -146,21 +146,63 @@ function buildAggregatedListsFromPayments({ openOverdue, upcomingDue, paidInPeri
     openOverdueBuckets.push(...tmp.values());
   }
 
-  const upcomingTopItems = (upcomingDue || [])
-    .slice()
-    .sort((a, b) => getOutstandingAmount(b) - getOutstandingAmount(a))
-    .slice(0, 8)
-    .map((p) => ({
-      direction: p?.direction || null,
-      status: p?.status || null,
-      due_date: p?.due_date || null,
-      days_until_due: p?.due_date ? Math.max(dayjs(p.due_date).diff(dayjs(today), 'day'), 0) : null,
-      outstanding_amount: getOutstandingAmount(p),
-      contract_number: p?.contracts?.contract_number || null,
-      contract_title: p?.contracts?.title || null,
-      customer_name: counterpartyLabel(p),
-      stage_name: p?.stage_name || null
-    }));
+  // NOTE: When falling back (RPC unavailable), we must still provide candidate pools for BOTH sides
+  // (RECEIVABLE and PAYABLE). If we just take the global top-N, one side can be completely missing,
+  // which makes the Insight show "None identified from evidence." even though totals are non-zero.
+  const toItem = (p) => ({
+    id: p?.id || null,
+    direction: p?.direction || null,
+    status: p?.status || null,
+    due_date: p?.due_date || null,
+    days_until_due: p?.due_date ? Math.max(dayjs(p.due_date).diff(dayjs(today), 'day'), 0) : null,
+    outstanding_amount: getOutstandingAmount(p),
+    contract_number: p?.contracts?.contract_number || null,
+    contract_title: p?.contracts?.title || null,
+    customer_name: counterpartyLabel(p),
+    stage_name: p?.stage_name || null
+  });
+
+  const byDir = (arr, dir) => (arr || []).filter((p) => String(p?.direction || '').toUpperCase() === dir);
+  const upcomingReceivable = byDir(upcomingDue, 'RECEIVABLE');
+  const upcomingPayable = byDir(upcomingDue, 'PAYABLE');
+
+  // Mixed top-N by $: take top-K per direction, then merge.
+  const K = 4;
+  const upcomingTopItems = [
+    ...upcomingReceivable.slice().sort((a, b) => getOutstandingAmount(b) - getOutstandingAmount(a)).slice(0, K),
+    ...upcomingPayable.slice().sort((a, b) => getOutstandingAmount(b) - getOutstandingAmount(a)).slice(0, K)
+  ]
+    .map(toItem)
+    .sort((a, b) => Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0))
+    .slice(0, 8);
+
+  // Mixed top-N by urgency: take earliest due per direction, then merge.
+  const cmpDue = (a, b) => String(a?.due_date || '').localeCompare(String(b?.due_date || ''));
+  const upcomingTopItemsByDueDate = [
+    ...upcomingReceivable
+      .slice()
+      .sort((a, b) => {
+        const cmp = cmpDue(a, b);
+        if (cmp !== 0) return cmp;
+        return getOutstandingAmount(b) - getOutstandingAmount(a);
+      })
+      .slice(0, K),
+    ...upcomingPayable
+      .slice()
+      .sort((a, b) => {
+        const cmp = cmpDue(a, b);
+        if (cmp !== 0) return cmp;
+        return getOutstandingAmount(b) - getOutstandingAmount(a);
+      })
+      .slice(0, K)
+  ]
+    .map(toItem)
+    .sort((a, b) => {
+      const cmp = String(a?.due_date || '').localeCompare(String(b?.due_date || ''));
+      if (cmp !== 0) return cmp;
+      return Number(b?.outstanding_amount ?? 0) - Number(a?.outstanding_amount ?? 0);
+    })
+    .slice(0, 8);
 
   const upcomingBuckets = [];
   {
@@ -238,6 +280,7 @@ function buildAggregatedListsFromPayments({ openOverdue, upcomingDue, paidInPeri
       by_direction: summarizeOutstanding(upcomingDue).byDirection,
       aging_buckets: upcomingBuckets,
       top_items: upcomingTopItems,
+      top_items_by_due_date: upcomingTopItemsByDueDate,
       payables_category_sums: payableUpcomingTopCats,
       payables_top_counterparties: payableUpcomingTopVendors
     },

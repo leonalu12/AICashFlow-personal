@@ -46,7 +46,9 @@ async function computeInsightInputs({ orgId, timeframe }) {
   if (rpcRes.ok) {
     agg = rpcRes.data;
   } else {
-    const payments = await fetchPaymentTermsForInsight(orgId, startDate, endDate, today, upcomingEndDate);
+    // RPC 失败时，fallback 需要足够的样本量，否则可能“前 50 条都是 AR”导致 upcoming AP 被错误聚合为 0。
+    // 这里把 limit 提高，优先保证方向分布和金额汇总的正确性（仍只在 RPC 不可用时触发）。
+    const payments = await fetchPaymentTermsForInsight(orgId, startDate, endDate, today, upcomingEndDate, { limit: 5000 });
     agg = buildAggregatedListsFromPayments({
       openOverdue: payments.openOverdue,
       upcomingDue: payments.upcomingDue,

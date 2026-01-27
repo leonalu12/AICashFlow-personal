@@ -105,7 +105,8 @@ begin
       and pt.paid_date is not null
       and pt.paid_date >= p_paid_start
       and pt.paid_date <= p_paid_end
-      and upper(coalesce(pt.status,'')) in ('PAID','PARTIAL')
+      -- pt.status is an enum in some schemas; coalesce(pt.status,'') would try to cast '' to enum and fail.
+      and upper(coalesce(pt.status::text,'')) in ('PAID','PARTIAL')
   ),
   base_paid_late_in_period as (
     select
@@ -221,8 +222,27 @@ begin
     from base_upcoming_due
     group by 1,2
   ),
-  upcoming_top_items_by_due_date as (
-    -- AP focus: earliest upcoming due (tie-breaker: larger outstanding first)
+  upcoming_top_items_mixed as (
+    -- Mixed evidence pool: ensure BOTH directions appear (RECEIVABLE & PAYABLE),
+    -- otherwise AP/AR top-3 sections can show "None identified" even when totals are non-zero.
+    with ranked as (
+      select
+        id,
+        direction,
+        status,
+        due_date,
+        days_until_due,
+        outstanding_amount,
+        contract_number,
+        contract_title,
+        customer_name,
+        stage_name,
+        row_number() over (
+          partition by upper(coalesce(direction::text,'UNKNOWN'))
+          order by outstanding_amount desc
+        ) as rn
+      from base_upcoming_due
+    )
     select
       id,
       direction,
@@ -234,8 +254,45 @@ begin
       contract_title,
       customer_name,
       stage_name
-    from base_upcoming_due
-    where upper(coalesce(direction::text,'')) = 'PAYABLE'
+    from ranked
+    where rn <= 4
+    order by outstanding_amount desc
+    limit 8
+  ),
+  upcoming_top_items_by_due_date as (
+    -- Mixed evidence pool: earliest due per direction (tie-breaker: larger outstanding first)
+    with ranked as (
+      select
+        id,
+        direction,
+        status,
+        due_date,
+        days_until_due,
+        outstanding_amount,
+        contract_number,
+        contract_title,
+        customer_name,
+        stage_name,
+        row_number() over (
+          partition by upper(coalesce(direction::text,'UNKNOWN'))
+          order by due_date asc, outstanding_amount desc
+        ) as rn
+      from base_upcoming_due
+      where due_date is not null
+    )
+    select
+      id,
+      direction,
+      status,
+      due_date,
+      days_until_due,
+      outstanding_amount,
+      contract_number,
+      contract_title,
+      customer_name,
+      stage_name
+    from ranked
+    where rn <= 4
     order by due_date asc, outstanding_amount desc
     limit 8
   ),
@@ -335,6 +392,7 @@ begin
         else 'OTHER'
       end as category,
       paid_cash_amount,
+      counterparty_label,
       customer_name,
       contract_title
     from base_paid_in_period
@@ -448,6 +506,7 @@ begin
       'aging_buckets', (select coalesce(jsonb_agg(jsonb_build_object('direction',direction,'bucket',bucket,'count',cnt,'amount',amt)), '[]'::jsonb) from upcoming_aging),
       'top_items', (
         select coalesce(jsonb_agg(jsonb_build_object(
+          'id', id,
           'direction', direction,
           'status', status,
           'due_date', due_date,
@@ -459,7 +518,7 @@ begin
           'stage_name', stage_name
         )), '[]'::jsonb)
         from (
-          select * from base_upcoming_due order by outstanding_amount desc limit 8
+          select * from upcoming_top_items_mixed
         ) t
       )
       ,

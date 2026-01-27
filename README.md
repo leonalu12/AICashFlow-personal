@@ -35,6 +35,10 @@ For SMB owners and financial staff, managing cash flow and tracking customer com
 - **📊 Predictive Analytics**
   - Forecast future cash flow based on contract terms and historical performance.
 
+## 📘 User Manual (Leasing Broker / Property Manager Scenario)
+
+- User manual (English, leasing broker scenario, full feature coverage): `docs/leasing-broker-user-manual-zh.md`
+
 ## 🛠 Tech Stack
 
 **Frontend**

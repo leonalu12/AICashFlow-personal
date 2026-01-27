@@ -999,8 +999,10 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     };
     const violatesAllowedPctSet = (text, allowed) => {
       const s = String(text || '');
+      // Validate both percentage-style signals and ratio-style signals (e.g. "1.2x").
       const pcts = s.match(/\b\d+(?:\.\d+)?%/g) || [];
-      return pcts.some((p) => !allowed.has(p));
+      const ratios = s.match(/\b\d+(?:\.\d+)?x\b/g) || [];
+      return [...pcts, ...ratios].some((p) => !allowed.has(p));
     };
 
     let riskText = await safeCall(riskCtx.prompt, proModel, 260);
