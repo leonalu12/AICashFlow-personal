@@ -99,13 +99,9 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const [hoveredCard, setHoveredCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
-  const [clickedCard, setClickedCard] = useState<'inflow' | 'outflow' | 'netflow' | null>(null);
   const [isActionPlanVisible, setIsActionPlanVisible] = useState(true);
 
   const chartAreaRef = useRef<HTMLDivElement>(null);
-  const carouselRef = useRef<HTMLDivElement>(null);
 
   // AI Insight State
   const [insightLoading, setInsightLoading] = useState(false);
@@ -365,12 +361,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
     }).format(val || 0);
   };
 
-  const getInsightText = () => {
-    if (insightLoading) return 'ANALYZING FINANCIAL DATA...';
-    if (insight?.text) return insight.text;
-    if (insightError) return 'UNABLE TO GENERATE AI INSIGHTS RIGHT NOW. PLEASE TRY AGAIN.';
-    return 'AI INSIGHTS NOT AVAILABLE YET.';
-  };
 
   const insightModules = useMemo(() => parseInsightModules(insight?.text || ''), [insight?.text]);
 
@@ -442,14 +432,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
 
   const handleChartMouseLeave = () => {
     if (!isActionPlanVisible) setIsActionPlanVisible(true);
-  };
-
-  // Interaction: Pause/Show Carousel when hovering itself
-  const handleCarouselMouseEnter = () => {
-    // Optional: logic to pause rotation if implemented in carousel
-  };
-  const handleCarouselMouseLeave = () => {
-    // Optional
   };
 
   // --- Chat Logic ---
@@ -637,116 +619,57 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
               </div>
             )}
 
-            {/* Left Metrics */}
-            <div className={`w-[25%] flex flex-col gap-0 border-r-2 ${borderMain} relative`}>
-              {/* Inflows Card */}
-              <div
-                className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${hoveredCard === 'inflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} ${isDark ? '' : 'transition-all'} relative overflow-hidden cursor-pointer`}
-                onMouseEnter={() => setHoveredCard('inflow')}
-                onMouseLeave={() => {
-                  setHoveredCard(null);
-                  setClickedCard(null);
-                }}
-                onClick={() => setClickedCard('inflow')}
-              >
-                {clickedCard === 'inflow' ? (
-                  <FinancialCardDetail
-                    type="inflow"
-                    breakdown={inflowBreakdown}
-                    insightText={insight?.text || ''}
-                  />
-                ) : hoveredCard === 'inflow' ? (
-                  <FinancialCardTooltip
-                    type="inflow"
-                    breakdown={inflowBreakdown}
-                    theme={theme}
-                  />
-                ) : (
+              {/* Left Metrics */}
+              <div className={`w-[25%] flex flex-col gap-0 border-r-2 ${borderMain} relative`}>
+                
+                {/* 1. Inflows Card (Static) */}
+                <div
+                  className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${isDark ? 'bg-[#111]' : 'bg-white'} relative overflow-hidden`}
+                >
                   <div className="flex flex-col justify-between w-full h-full py-1">
-                      {/* Top Row: Title + Growth  */}
-                      <div className="flex items-center justify-center w-full mb-2">
-                        <span className={`text-sm font-bold ${textSecondary}`}>
-                          Inflows
-                        </span>
-                        <GrowthIndicator value={summary.inflowChange} type="inflow" isDark={isDark} />
-                      </div>
+                    {/* Top Row: Title + Growth */}
+                    <div className="flex items-center justify-center w-full mb-2">
+                      <span className={`text-sm font-bold ${textSecondary}`}>
+                        Inflows
+                      </span>
+                      <GrowthIndicator value={summary.inflowChange} type="inflow" isDark={isDark} />
+                    </div>
 
-                      {/* Center: Value */}
-                      <div className="flex-1 flex items-center justify-center">
-                        <div className={`font-black text-[#10b981] whitespace-nowrap ${getDynamicFontSize(formatCurrency(summary.inflow))}`}>
-                          {formatCurrency(summary.inflow)}
-                        </div>
+                    {/* Center: Value */}
+                    <div className="flex-1 flex items-center justify-center">
+                      <div className={`font-black text-[#10b981] whitespace-nowrap ${getDynamicFontSize(formatCurrency(summary.inflow))}`}>
+                        {formatCurrency(summary.inflow)}
                       </div>
                     </div>
-                )}
-              </div>
-
-              {/* Outflows Card */}
-              <div
-                className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${hoveredCard === 'outflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} ${isDark ? '' : 'transition-all'} relative overflow-hidden cursor-pointer`}
-                onMouseEnter={() => setHoveredCard('outflow')}
-                onMouseLeave={() => {
-                  setHoveredCard(null);
-                  setClickedCard(null);
-                }}
-                onClick={() => setClickedCard('outflow')}
-              >
-                {clickedCard === 'outflow' ? (
-                  <FinancialCardDetail
-                    type="outflow"
-                    breakdown={outflowBreakdown}
-                    insightText={insight?.text || ''}
-                  />
-                ) : hoveredCard === 'outflow' ? (
-                  <FinancialCardTooltip
-                    type="outflow"
-                    breakdown={outflowBreakdown}
-                    theme={theme}
-                    insightText={insight?.text || ''}
-                  />
-                ) : (
-                <div className="flex flex-col items-center justify-center w-full h-full py-1">
-                  {/* Top Row: Title + Growth (Centered together) */}
-                  <div className="flex items-center justify-center gap-2 mb-1">
-                    <span className={`text-sm font-bold ${textSecondary}`}>
-                      Outflows
-                    </span>
-                    <GrowthIndicator value={summary.outflowChange} type="outflow" isDark={isDark} />
-                  </div>
-
-                  {/* Bottom: Value */}
-                  <div className={`font-black text-[#ff3366] whitespace-nowrap ${getDynamicFontSize(formatCurrency(summary.outflow))}`}>
-                    {formatCurrency(summary.outflow)}
                   </div>
                 </div>
-                )}
-              </div>
 
-              {/* Net Flow Card */}
-              <div
-                className={`flex-1 flex flex-col items-center justify-center p-3 ${hoveredCard === 'netflow' ? 'bg-black' : (isDark ? 'bg-[#111]' : 'bg-white')} ${isDark ? '' : 'transition-all'} relative overflow-hidden cursor-pointer`}
-                onMouseEnter={() => setHoveredCard('netflow')}
-                onMouseLeave={() => {
-                  setHoveredCard(null);
-                  setClickedCard(null);
-                }}
-                onClick={() => setClickedCard('netflow')}
-              >
-                {clickedCard === 'netflow' ? (
-                  <FinancialCardDetail
-                    type="netflow"
-                    breakdown={netFlowBreakdown}
-                    insightText={insight?.text || ''}
-                  />
-                ) : hoveredCard === 'netflow' ? (
-                  <FinancialCardTooltip
-                    type="netflow"
-                    breakdown={netFlowBreakdown}
-                    theme={theme}
-                  />
-                ) : (
+                {/* 2. Outflows Card (Static) */}
+                <div
+                  className={`flex-1 flex flex-col items-center justify-center p-3 border-b-2 ${borderMain} ${isDark ? 'bg-[#111]' : 'bg-white'} relative overflow-hidden`}
+                >
                   <div className="flex flex-col items-center justify-center w-full h-full py-1">
-                    {/* Top Row: Title + Growth (Centered together) */}
+                    {/* Top Row: Title + Growth */}
+                    <div className="flex items-center justify-center gap-2 mb-1">
+                      <span className={`text-sm font-bold ${textSecondary}`}>
+                        Outflows
+                      </span>
+                      <GrowthIndicator value={summary.outflowChange} type="outflow" isDark={isDark} />
+                    </div>
+
+                    {/* Bottom: Value */}
+                    <div className={`font-black text-[#ff3366] whitespace-nowrap ${getDynamicFontSize(formatCurrency(summary.outflow))}`}>
+                      {formatCurrency(summary.outflow)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Net Flow Card (Static) */}
+                <div
+                  className={`flex-1 flex flex-col items-center justify-center p-3 ${isDark ? 'bg-[#111]' : 'bg-white'} relative overflow-hidden`}
+                >
+                  <div className="flex flex-col items-center justify-center w-full h-full py-1">
+                    {/* Top Row: Title + Growth */}
                     <div className="flex items-center justify-center gap-2 mb-1">
                       <span className={`text-sm font-bold ${textSecondary}`}>
                         Net Flow
@@ -759,9 +682,8 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
                       {formatCurrency(summary.net)}
                     </div>
                   </div>
-                )}
+                </div>
               </div>
-            </div>
 
             {/* Chart Area */}
             <div 
