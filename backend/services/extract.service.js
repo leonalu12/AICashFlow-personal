@@ -60,6 +60,79 @@ function isSameCompany(a, b) {
   return normName(a) === normName(b);
 }
 
+// 从 description 中提取合同双方的实际公司名
+function extractPartiesFromDescription(description) {
+  if (!description) return [];
+  
+  const parties = [];
+  
+  // 匹配 "between X and Y" 或 "between X (role) and Y (role)" 模式
+  const betweenMatch = description.match(/between\s+([^(]+?)(?:\s*\([^)]+\))?\s+and\s+([^(]+?)(?:\s*\([^)]+\))?[.,]/i);
+  if (betweenMatch) {
+    if (betweenMatch[1]) parties.push(betweenMatch[1].trim());
+    if (betweenMatch[2]) parties.push(betweenMatch[2].trim());
+  }
+  
+  // 匹配带公司后缀的名称
+  const companyRegex = /\b([A-Z][A-Za-z0-9&.,'\- ]{2,60}?(?:Limited|Ltd\.?|LLC|INC\.?|Inc\.?|Company|Co\.?,?\s*Ltd\.?|Pty\.?\s*Ltd\.?|GmbH|S\.?A\.?|AG))\b/g;
+  let m;
+  while ((m = companyRegex.exec(description)) !== null) {
+    const name = String(m[1] || '').trim();
+    if (name && !parties.some(p => isSameCompany(p, name))) {
+      parties.push(name);
+    }
+  }
+  
+  return parties;
+}
+
+// 检查 ourOrgName 是否在合同实际双方中
+function isOurOrgInContractParties(ourOrgName, description) {
+  if (!ourOrgName || !description) return false;
+  
+  const parties = extractPartiesFromDescription(description);
+  console.log(`[extract.service] Parties found in description: ${JSON.stringify(parties)}`);
+  
+  // 检查 ourOrgName 是否匹配任一方
+  for (const party of parties) {
+    if (isSameCompany(party, ourOrgName)) {
+      return true;
+    }
+    // 也检查部分匹配（如 "Delphi Analytics" 是否包含在 "Delphi Analytics Ltd."）
+    if (normName(party).includes(normName(ourOrgName)) || normName(ourOrgName).includes(normName(party))) {
+      return true;
+    }
+  }
+  
+  return false;
+}
+
+// 检查原始文本中是否提到 ourOrgName（用于没有 description 时的兜底检查）
+function isOurOrgMentionedInText(ourOrgName, rawText) {
+  if (!ourOrgName || !rawText) return false;
+  
+  const normalizedOrg = normName(ourOrgName);
+  const normalizedText = normName(rawText);
+  
+  // 检查是否在原始文本中出现
+  if (normalizedText.includes(normalizedOrg)) {
+    console.log(`[extract.service] ✅ ourOrgName "${ourOrgName}" found in raw text`);
+    return true;
+  }
+  
+  // 检查部分匹配（如 "Delphi" in "Delphi Analytics"）
+  const orgParts = normalizedOrg.split(' ').filter(p => p.length > 3);
+  for (const part of orgParts) {
+    if (normalizedText.includes(part)) {
+      console.log(`[extract.service] ✅ ourOrgName part "${part}" found in raw text`);
+      return true;
+    }
+  }
+  
+  console.log(`[extract.service] ⚠️ ourOrgName "${ourOrgName}" NOT found in raw text`);
+  return false;
+}
+
 // 从PDF文本里直接找公司名（不依赖 Party A/B/Client 标签）
 function extractCounterpartyByRegex(rawText, ourOrgName) {
   const our = normName(ourOrgName);
@@ -121,7 +194,22 @@ async function extractContract(files, options = {}) {
       original_name: file.originalname,
     }));
 
-    return { uploaded_files, extracted };
+    // 交易双方与登录公司不符的提示：检查 description 中的实际合同双方是否包含 ourOrgName
+    let partyMismatchWarning = null;
+    if (ourOrgName && extracted.description) {
+      const ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
+      if (!ourOrgInContract) {
+        partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
+      }
+    } else if (ourOrgName) {
+      // 如果没有 description，回退到原有逻辑
+      if (!isSameCompany(extracted.organization_name, ourOrgName) &&
+          !isSameCompany(extracted.customer_name, ourOrgName)) {
+        partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
+      }
+    }
+
+    return { uploaded_files, extracted, party_mismatch_warning: partyMismatchWarning };
   }
 
   // 2. 构造 Gemini parts（PDF / 图片）
@@ -204,6 +292,32 @@ async function extractContract(files, options = {}) {
     console.log(`[extract.service] AI extracted customer_name = "${extracted.customer_name}"`);
     console.log(`[extract.service] AI extracted organization_name = "${extracted.organization_name}"`);
 
+    // 交易双方与登录公司不符的提示：
+    // 关键：检查 description 中提到的实际合同双方是否包含 ourOrgName
+    // 因为 AI 被指示总是设置 organization_name = ourOrgName，所以不能依赖 AI 的 organization_name 来判断
+    let partyMismatchWarning = null;
+    if (ourOrgName && extracted.description) {
+      // 从 description 中检查 ourOrgName 是否是实际的合同方之一
+      const ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
+      console.log(`[extract.service] Is ourOrgName "${ourOrgName}" in contract parties? ${ourOrgInContract}`);
+      
+      if (!ourOrgInContract) {
+        // ourOrgName 不在合同双方中，说明这份合同与当前登录账户无关
+        partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
+        console.log(`[extract.service] ⚠️ Party mismatch detected: ourOrgName not found in contract parties`);
+      }
+    } else if (ourOrgName) {
+      // 如果没有 description，检查原始 Gemini 文本中是否提到 ourOrgName
+      // 因为 AI 会强制设置 organization_name = ourOrgName，所以不能依赖这个字段
+      const ourOrgInText = isOurOrgMentionedInText(ourOrgName, text);
+      console.log(`[extract.service] Is ourOrgName "${ourOrgName}" mentioned in raw text? ${ourOrgInText}`);
+      
+      if (!ourOrgInText) {
+        partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
+        console.log(`[extract.service] ⚠️ Party mismatch detected: ourOrgName not found in raw text`);
+      }
+    }
+
     // ✅ 强硬：organization_name 永远用 DB 的
     if (ourOrgName) {
       extracted.organization_name = ourOrgName;
@@ -281,9 +395,7 @@ If cannot find, return null.
       }
     }
 
-    return { uploaded_files, extracted };
-
-
+    return { uploaded_files, extracted, party_mismatch_warning: partyMismatchWarning };
   } catch (err) {
     console.error('❌ JSON.parse failed:', err);
     if (err?.preview) console.error('❌ Model output preview:', err.preview);
@@ -315,6 +427,25 @@ ${text}
 
       const extracted = tryParseJsonLenient(fixedText);
 
+      // 交易双方与登录公司不符的提示（与主流程逻辑一致）
+      let partyMismatchWarning = null;
+      if (ourOrgName && extracted.description) {
+        const ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
+        console.log(`[extract.service] (JSON fix) Is ourOrgName "${ourOrgName}" in contract parties? ${ourOrgInContract}`);
+        if (!ourOrgInContract) {
+          partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
+          console.log(`[extract.service] (JSON fix) ⚠️ Party mismatch detected`);
+        }
+      } else if (ourOrgName) {
+        // 检查原始文本（使用 text 变量，它是原始的 Gemini 返回，即使截断了也保留了合同原文的部分信息）
+        const ourOrgInText = isOurOrgMentionedInText(ourOrgName, text);
+        console.log(`[extract.service] (JSON fix) Is ourOrgName "${ourOrgName}" mentioned in raw text? ${ourOrgInText}`);
+        if (!ourOrgInText) {
+          partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
+          console.log(`[extract.service] (JSON fix) ⚠️ Party mismatch detected: ourOrgName not in raw text`);
+        }
+      }
+
       if (ourOrgName) extracted.organization_name = ourOrgName;
 
       if (ourOrgName && isSameCompany(extracted.customer_name, ourOrgName)) {
@@ -323,8 +454,7 @@ ${text}
         if (guessed) extracted.customer_name = guessed;
       }
 
-      return { uploaded_files, extracted };
-
+      return { uploaded_files, extracted, party_mismatch_warning: partyMismatchWarning };
     } catch (fixErr) {
       console.error('❌ JSON fix attempt failed:', fixErr);
     }

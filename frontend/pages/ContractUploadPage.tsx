@@ -51,6 +51,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   const saveOnceRef = useRef(false);
 
   const [customerMatchModalMsg, setCustomerMatchModalMsg] = useState<string | null>(null);
+  const [partyMismatchWarning, setPartyMismatchWarning] = useState<string | null>(null);
 
   // Mobile upload states
   const [mobileSessionId, setMobileSessionId] = useState<string | null>(null);
@@ -209,24 +210,33 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
             })),
           };
 
-          // 手机端上传后，也进行client校验（与PC端逻辑一致）
-          const extractedClientName =
-            extracted?.customer_name || extracted?.organization_name || "";
+          // 优先检查：合同双方是否都不匹配登录账户（与PC端逻辑一致）
+          const partyMismatch = st.party_mismatch_warning || null;
+          if (partyMismatch) {
+            // 如果合同双方都不匹配登录账户，直接显示账户不匹配警告，不进行客户匹配，也不进入 review
+            setPartyMismatchWarning(partyMismatch);
+            // 不进入 review，保持在 upload 页面，等待用户点击 OK 后跳转到合同列表
+            return;
+          } else {
+            // 只有在没有账户不匹配警告时，才进行客户匹配
+            const extractedClientName =
+              extracted?.customer_name || extracted?.organization_name || "";
 
-          if (extractedClientName) {
-            try {
-              const r = await matchCustomer(extractedClientName);
-              if (r.matched && r.customer) {
-                mapped.clientName = r.customer.customer_name;
-                mapped.customerId = r.customer.id as any;
-              } else {
-                setCustomerMatchModalMsg(
-                  `Customer not found: "${extractedClientName}". Please create a new customer.`
-                );
+            if (extractedClientName) {
+              try {
+                const r = await matchCustomer(extractedClientName);
+                if (r.matched && r.customer) {
+                  mapped.clientName = r.customer.customer_name;
+                  mapped.customerId = r.customer.id as any;
+                } else {
+                  setCustomerMatchModalMsg(
+                    `Customer not found: "${extractedClientName}". Please create a new customer.`
+                  );
+                }
+              } catch (e: any) {
+                console.warn("match customer error:", e?.message || e);
+                // 不阻断保存流程也行：你也可以选择 alert
               }
-            } catch (e: any) {
-              console.warn("match customer error:", e?.message || e);
-              // 不阻断保存流程也行：你也可以选择 alert
             }
           }
 
@@ -329,7 +339,8 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
       const json = await resp.json();
       const extracted = json?.data?.extracted;
-
+      const partyMismatch = json?.data?.party_mismatch_warning || null;
+      
       const s3Key = json?.data?.uploaded_files?.[0]?.s3_key || null;
       setUploadedS3Key(s3Key);
       console.log('[ContractUploadPage] s3Key from extract:', s3Key);
@@ -357,23 +368,30 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
         })),
       };
 
-      const extractedClientName =
-        extracted?.customer_name || extracted?.organization_name || "";
+      // 优先检查：合同双方是否都不匹配登录账户
+      if (partyMismatch) {
+        // 如果合同双方都不匹配登录账户，直接显示账户不匹配警告，不进行客户匹配
+        setPartyMismatchWarning(partyMismatch);
+      } else {
+        // 只有在没有账户不匹配警告时，才进行客户匹配
+        const extractedClientName =
+          extracted?.customer_name || extracted?.organization_name || "";
 
-      if (extractedClientName) {
-        try {
-          const r = await matchCustomer(extractedClientName);
-          if (r.matched && r.customer) {
-            mapped.clientName = r.customer.customer_name;
-            mapped.customerId = r.customer.id as any;
-          } else {
-            setCustomerMatchModalMsg(
-              `Customer not found: "${extractedClientName}". Please create a new customer.`
-            );
+        if (extractedClientName) {
+          try {
+            const r = await matchCustomer(extractedClientName);
+            if (r.matched && r.customer) {
+              mapped.clientName = r.customer.customer_name;
+              mapped.customerId = r.customer.id as any;
+            } else {
+              setCustomerMatchModalMsg(
+                `Customer not found: "${extractedClientName}". Please create a new customer.`
+              );
+            }
+          } catch (e: any) {
+            console.warn("match customer error:", e?.message || e);
+            // 不阻断保存流程也行：你也可以选择 alert
           }
-        } catch (e: any) {
-          console.warn("match customer error:", e?.message || e);
-          // 不阻断保存流程也行：你也可以选择 alert
         }
       }
 
@@ -602,6 +620,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     setIsSaving(false);
     saveOnceRef.current = false;
     setCustomerMatchModalMsg(null);
+    setPartyMismatchWarning(null);
     // 重置手机上传状态
     setMobileHandledDone(false);
     setMobileStatus("WAITING");
@@ -1001,6 +1020,26 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
           </div>
         )}
 
+        {partyMismatchWarning && (
+          <div className="cupModalOverlay" role="dialog" aria-modal="true">
+            <div className="cupModal">
+              <div className="cupModalMessage">
+                {partyMismatchWarning}
+              </div>
+              <button
+                type="button"
+                className="cupModalBtn"
+                onClick={() => {
+                  setPartyMismatchWarning(null);
+                  onCancel(); // 跳转到合同列表
+                }}
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        )}
+
       </div>
     );
   }
@@ -1219,6 +1258,27 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 手机端上传时的账户不匹配警告 modal */}
+      {partyMismatchWarning && (
+        <div className="cupModalOverlay" role="dialog" aria-modal="true">
+          <div className="cupModal">
+            <div className="cupModalMessage">
+              {partyMismatchWarning}
+            </div>
+            <button
+              type="button"
+              className="cupModalBtn"
+              onClick={() => {
+                setPartyMismatchWarning(null);
+                onCancel(); // 跳转到合同列表
+              }}
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

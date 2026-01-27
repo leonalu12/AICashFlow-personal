@@ -42,6 +42,7 @@ export interface SessionStatusResp {
   extracted?: any;
   s3Key?: string | null;
   organizationId?: string | null;
+  party_mismatch_warning?: string | null;
 
   // 可选：失败原因
   error?: string;
@@ -129,6 +130,7 @@ export async function getMobileUploadSessionStatus(sessionId: string) {
     fileUrl: json?.data?.fileUrl || null,
     s3Key: json?.data?.s3Key || json?.data?.result?.uploaded_files?.[0]?.s3_key || null,
     organizationId: json?.data?.organizationId ?? null,
+    party_mismatch_warning: json?.data?.result?.party_mismatch_warning ?? json?.data?.party_mismatch_warning ?? null,
     error: json?.data?.error || null,
   };
 }
