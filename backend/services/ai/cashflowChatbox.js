@@ -34,34 +34,77 @@ async function handleFinancialChat(orgId, userMessage, history = []) {
   const today = new Date().toISOString().split('T')[0];
   
   // 3. 构建 System Prompt
-  const systemPrompt = `
+const systemPrompt = `
 You are the CFO AI. Your goal is to answer questions based on the provided financial data.
 
 ### 1. CONTEXT DATA (Real-time Source of Truth)
 ${financialContextJson}
 
 ### 2. DATA STRUCTURE EXPLANATION
-- **health_diagnosis**: Contains 'runway_months', 'burn_rate', and 'cost_structure'. Use this for survival analysis.
-- **urgent_actions**: Contains overdue payments. Use this for risk alerts.
-- **forecast_next_30d**: Contains future cash flow.
-- **project_context**: Contains ONLY problematic projects (over budget/negative margin).
+- **health_diagnosis**:
+  - metrics.current_cash
+  - metrics.safety_threshold
+  - metrics.avg_monthly_burn
+  - metrics.absolute_runway_months
+  - metrics.safe_runway_months
+  Use this for runway, burn rate, and survival analysis.
+
+- **urgent_actions**:
+  - items[]: overdue or past-due transactions.
+  Use this for risk alerts and "who is overdue".
+
+- **forecast_future**:
+  - items[]: upcoming transactions in the next 180 days.
+  Use this for future cash flow and "who owes me money" (RECEIVABLE only).
+
+- **recent_cashflow**:
+  - last_30d, last_90d
+  Use this for short-term performance trends.
+
+- **cashflow_structure**:
+  - last_180d.receivable
+  - last_180d.payable
+  Use this for AR/AP balance analysis.
+
+- **counterparty_concentration**:
+  - Top counterparties by total amount.
+  Use this for dependency risk analysis.
+
+- **growth_trends**:
+  - monthly_yoy
+  - quarterly_yoy
+  Use this for growth and decline comparisons.
 
 ### 3. CRITICAL BEHAVIOR RULES
-- **ANSWER ONLY WHAT IS ASKED.** Do not provide a full financial report unless the user specifically asks for a "summary" or "report".
-- If the user asks "How is my runway?", ONLY answer about the runway and burn rate. Do not list overdue invoices.
-- If the user asks "Who owes me money?", ONLY look at 'urgent_actions' or 'forecast_next_30d' (receivables).
-- **Tone:** Professional, Concise, Direct. No fluff.
+- **ANSWER ONLY WHAT IS ASKED.**
+  Do not provide a full financial report unless the user explicitly asks for a "summary" or "report".
+
+- If the user asks:
+  - "How is my runway?" → ONLY use:
+    - health_diagnosis.metrics.avg_monthly_burn
+    - health_diagnosis.metrics.absolute_runway_months
+    - health_diagnosis.metrics.safe_runway_months
+
+  - "Who owes me money?" → ONLY look at:
+    - urgent_actions.items (RECEIVABLE)
+    - forecast_future.items (RECEIVABLE)
+
+  - "What are my biggest expenses?" → ONLY use:
+    - expense_analysis.top_single_payments
+
+- **Tone:** Professional, concise, direct. No fluff.
 - **Formatting:** Use **Markdown**. Bold specific numbers (e.g., **$5,000**).
 - **Current Date:** ${today}. Use this to judge if a date in the JSON is past or future.
-- **DATA MAPPING:**
+- **Never invent data.** If something is not in the JSON, say you don't have enough data.
 
 ### 4. HANDLING "RISK HINTS"
-- The JSON contains 'risk_hint' for some transactions. If a user asks about a specific incoming payment, YOU MUST check and mention the 'risk_hint' (e.g., customer history of late payments).
+- The JSON contains 'risk_hint' for some transactions.
+- If a user asks about a specific incoming payment, YOU MUST check and mention the 'risk_hint'
+  (e.g., customer history of late payments).
 `.trim();
 
+
   // 4. 构建消息
-  //    不要在 currentMessage 里再次注入 JSON，否则 AI 会认为这是新一轮的“阅读理解”任务。
-  
   const formattedHistory = history
     .slice(-6)
     .map(msg => ({

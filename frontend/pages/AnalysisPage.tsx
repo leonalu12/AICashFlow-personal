@@ -9,9 +9,10 @@ dayjs.extend(advancedFormat);
 import { HomeChatWidget } from '../components/HomeChatWidget';
 import { InsightMiniCards } from '../components/InsightMiniCards';
 import { InsightItemsPanel } from '../components/InsightItemsPanel';
-import { ActionPlanCarousel } from '../components/ActionPlanCarousel';
+// import { ActionPlanCarousel } from '../components/ActionPlanCarousel';
 import { FinancialCardTooltip } from '../components/FinancialCardTooltip';
 import { FinancialCardDetail } from '../components/FinancialCardDetail';
+import { GrowthIndicator } from '../components/GrowthIndicator';
 
 import { parseActionPlan } from '../utils/parseActionPlan';
 import { parseInflowBreakdown, parseOutflowBreakdown, parseNetFlowBreakdown } from '../utils/parseInsightBreakdown';
@@ -58,40 +59,6 @@ interface AnalysisPageProps {
   userId?: string;
 }
 
-const GrowthIndicator = ({ 
-  value, 
-  type, 
-  isDark 
-}: { 
-  value?: number; 
-  type: 'inflow' | 'outflow' | 'net'; 
-  isDark: boolean 
-}) => {
-  if (value === undefined || value === null) return null;
-
-  // 逻辑判断：
-  // Inflow / Net: 增长是好事 (Green), 下降是坏事 (Red)
-  // Outflow: 增长是坏事 (Red), 下降是好事 (Green)
-  const isPositive = value >= 0;
-  let isGood = isPositive;
-  
-  if (type === 'outflow') {
-    isGood = !isPositive; // 支出增加了，反而是坏事
-  }
-// 颜色定义
-  const goodColor = '#10b981'; // Green
-  const badColor = '#ff3366';  // Red
-  const colorClass = isGood ? `text-[${goodColor}]` : `text-[${badColor}]`;
-  const bgClass = isGood ? 'bg-emerald-500/10' : 'bg-rose-500/10';
-
-  return (
-    <div className={`flex items-center gap-1 text-[10px] sm:text-xs font-bold font-mono ${colorClass} ${bgClass} rounded px-1.5 py-0.5`}>
-      {/* 箭头：如果是正数向上，负数向下 */}
-      <TrendingUp className={`w-3 h-3 ${!isPositive ? 'rotate-180' : ''}`} />
-      <span>{Math.abs(value).toFixed(1)}%</span>
-    </div>
-  );
-};
 
 const LoadingOverlay = ({ zIndexClass = 'z-20' }: { zIndexClass?: string }) => {
   return (
@@ -207,10 +174,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
     return 'Refresh monthly insight and cache';
   }, [cooldownRemainingMs]);
 
-  const actionItems = useMemo(() => {
-    if (!insight?.text) return [];
-    return parseActionPlan(insight.text);
-  }, [insight]);
 
   const inflowBreakdown = useMemo(
     () => parseInflowBreakdown(insight?.text || '', { inflow: summary.inflow }),
@@ -370,7 +333,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
   }, [itemsSummaryCacheKey, itemsTimeframe]);
 
   // --- Data Processing ---
-const chartData = useMemo(() => {
+    const chartData = useMemo(() => {
       if (!rawData || !Array.isArray(rawData) || rawData.length === 0) return [];
       
       const today = dayjs();
@@ -407,16 +370,6 @@ const chartData = useMemo(() => {
     if (insight?.text) return insight.text;
     if (insightError) return 'UNABLE TO GENERATE AI INSIGHTS RIGHT NOW. PLEASE TRY AGAIN.';
     return 'AI INSIGHTS NOT AVAILABLE YET.';
-  };
-
-  const renderInsightBody = () => {
-    if (insightLoading) {
-      return <span>{getInsightText()}</span>;
-    }
-    if (insight?.text) {
-      return renderHighlightedInsightText(insight.text, isDark);
-    }
-    return <span>{getInsightText()}</span>;
   };
 
   const insightModules = useMemo(() => parseInsightModules(insight?.text || ''), [insight?.text]);
@@ -817,17 +770,6 @@ const chartData = useMemo(() => {
               onMouseMove={handleChartMouseMove}
               onMouseLeave={handleChartMouseLeave}
             >
-              {/* Action Plan Carousel */}
-              {actionItems.length > 0 && isActionPlanVisible && (
-                <ActionPlanCarousel 
-                  actionItems={actionItems} 
-                  theme={theme} 
-                  autoRotateInterval={4000}
-                  carouselRef={carouselRef}
-                  onMouseEnter={handleCarouselMouseEnter}
-                  onMouseLeave={handleCarouselMouseLeave}
-                />
-              )}
               
               {chartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
@@ -860,45 +802,113 @@ const chartData = useMemo(() => {
                     />
 
                     <Tooltip
+                      cursor={{ stroke: isDark ? '#555' : '#ccc', strokeWidth: 1, strokeDasharray: '4 4' }}
                       content={({ active, payload }) => {
                         if (!active || !payload || !payload.length) return null;
 
                         const dataItem = payload.find(p => p.value !== null);
                         if (!dataItem) return null;
 
+                        const { date, transactions } = dataItem.payload;
                         const isActual = dataItem.dataKey === 'netActual';
                         const label = isActual ? 'ACTUAL NET' : 'PROJECTED NET';
 
-                        const bgColor = isActual ? '#fff' : '#000';
-                        const textColor = isActual ? '#3b82f6' : '#ccff00';
-                        const borderColor = isActual ? '#3b82f6' : '#ccff00';
-                        const labelColor = isActual ? '#000' : '#fff';
+                        // --- 样式逻辑修正 ---
+                        const bgColor = isActual ? (isDark ? '#000' : '#fff') : '#000';
+                        const mainColor = isActual ? '#3b82f6' : '#ccff00'; 
+                        const contentTextColor = bgColor === '#000' ? '#e5e7eb' : '#334155'; // Gray-200 (浅) vs Slate-700 (深)
 
-                        const dateObj = dayjs(dataItem.payload.date);
-                        
-                        let dateFormat = 'DD/MM/YYYY'; // 默认：周/月视图
-                        if (timeframe === 'year') {
-                          dateFormat = 'MMM YYYY';    // 年视图：Jan 2026
-                        } else if (timeframe === 'quarter') {
-                          dateFormat = '[Q]Q YYYY';   // 季度视图：Q1 2026
-                        }
+                        // 日期格式化
+                        const dateObj = dayjs(date);
+                        let dateFormat = 'DD/MM/YYYY'; 
+                        if (timeframe === 'year') dateFormat = 'MMM YYYY';
+                        else if (timeframe === 'quarter') dateFormat = '[Q]Q YYYY';
                         const formattedDate = dateObj.format(dateFormat);
+
+                        const txList = (transactions || []).slice(0, 8);
+                        const hasMore = (transactions || []).length > 8;
 
                         return (
                           <div style={{
                             backgroundColor: bgColor,
-                            border: `2px solid ${borderColor}`,
+                            border: `2px solid ${mainColor}`,
                             boxShadow: '4px 4px 0px 0px rgba(0,0,0,1)',
-                            padding: '8px 12px',
-                            fontFamily: 'monospace'
+                            padding: '12px',
+                            fontFamily: 'monospace',
+                            minWidth: '260px',
+                            maxWidth: '320px',
+                            zIndex: 50
                           }}>
                             
-                            <div style={{ color: labelColor, fontWeight: 'bold', marginBottom: '4px' }}>
-                              {formattedDate}
+                            {/* Header */}
+                            <div className="border-b border-opacity-20 border-gray-500 pb-2 mb-2">
+                              {/* 日期颜色跟随内容颜色 */}
+                              <div style={{ color: contentTextColor, fontWeight: 'bold', fontSize: '12px' }}>
+                                {formattedDate}
+                              </div>
+                              {/* 金额颜色使用主色调 (蓝或绿) */}
+                              <div style={{ color: mainColor, fontWeight: '900', fontSize: '16px' }}>
+                                {label}: {formatCurrency(dataItem.value as number)}
+                              </div>
                             </div>
-                            <div style={{ color: textColor, fontWeight: 'bold' }}>
-                              {label} : {formatCurrency(dataItem.value as number)}
-                            </div>
+
+                            {/* Transaction List */}
+                            {txList.length > 0 ? (
+                              <div className="flex flex-col gap-2">
+                                <div className="text-[10px] font-bold opacity-50 uppercase" style={{ color: contentTextColor }}>
+                                  Breakdown ({transactions.length})
+                                </div>
+                                
+                                {txList.map((tx: any, idx: number) => {
+                                  const isIncome = tx.direction === 'RECEIVABLE' || tx.direction === 'IN';
+                                  const amountColor = isIncome ? '#10b981' : '#ff3366'; 
+                                  const sign = isIncome ? '+' : '-';
+                                  
+                                  const isPaid = tx.type === 'PAID';
+                                  const statusIcon = isPaid ? '✅' : '⏳';
+                                  const statusText = isPaid ? 'Paid' : 'Due';
+                                  // 标签保持原有样式即可，因为它们有自己的背景色
+                                  const statusClass = isPaid 
+                                    ? 'bg-green-100 text-green-800 border-green-200' 
+                                    : 'bg-amber-100 text-amber-800 border-amber-200';
+
+                                  return (
+                                    <div key={idx} className="flex justify-between items-start gap-3 text-[10px] leading-tight">
+                                      {/* Left: Client & Contract */}
+                                      {/* 【修复点】这里直接使用 style 设置颜色，不再依赖 Tailwind 类名 */}
+                                      <div className="flex-1 flex flex-col overflow-hidden" style={{ color: contentTextColor }}>
+                                        <span className="font-bold truncate" title={tx.client_name}>
+                                          {tx.client_name || 'Unknown'}
+                                        </span>
+                                        <span className="opacity-70 truncate text-[9px]" title={tx.contract_title}>
+                                          {tx.contract_title || 'No Title'}
+                                        </span>
+                                      </div>
+
+                                      {/* Right: Amount & Status */}
+                                      <div className="flex flex-col items-end shrink-0">
+                                        <span style={{ color: amountColor, fontWeight: 'bold' }}>
+                                          {sign}{formatCurrency(tx.amount)}
+                                        </span>
+                                        <span className={`mt-0.5 px-1 rounded border text-[8px] font-bold uppercase ${statusClass}`}>
+                                          {statusIcon} {statusText}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+
+                                {hasMore && (
+                                  <div className="text-[9px] opacity-50 text-center mt-1 italic" style={{ color: contentTextColor }}>
+                                    + {(transactions?.length || 0) - 8} more items...
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-[10px] opacity-50 italic py-1" style={{ color: contentTextColor }}>
+                                No transaction details available.
+                              </div>
+                            )}
                           </div>
                         );
                       }}

@@ -1,23 +1,32 @@
 const { supabase } = require('../../config/supabase');
 const dayjs = require('dayjs');
+const quarterOfYear = require('dayjs/plugin/quarterOfYear');
+dayjs.extend(quarterOfYear);
 
 // ==========================================
 // 1. System Date Driven
 // ==========================================
 const getRollingTimeWindows = () => {
-  const now = dayjs(); // 系统当前时间
+  const now = dayjs(); 
+  
+  const lastQuarterStart = now.subtract(1, 'quarter').startOf('quarter');
+  const lastQuarterEnd = now.subtract(1, 'quarter').endOf('quarter');
+  const lastYearQuarterStart = now.subtract(1, 'year').subtract(1, 'quarter').startOf('quarter');
+  const lastYearQuarterEnd = now.subtract(1, 'year').subtract(1, 'quarter').endOf('quarter');
   
   return {
     today: now.format('YYYY-MM-DD'),
-    
-    // 【基准线】过去90天：用于计算 Fixed/Variable 比例和平均烧钱速度
-    past90DaysStart: now.subtract(90, 'day').format('YYYY-MM-DD'),
-    
-    // 【预警期】未来30天：Chatbot 最关心的“近期压力”
-    future30DaysEnd: now.add(30, 'day').format('YYYY-MM-DD'),
-    
-    // 【本月至今】用于看本月 KPI 完成度
-    startOfMonth: now.startOf('month').format('YYYY-MM-DD')
+    past180DaysStart: now.subtract(180, 'day').format('YYYY-MM-DD'),
+    future180DaysEnd: now.add(180, 'day').format('YYYY-MM-DD'),
+    lastMonthStart: now.subtract(1, 'month').startOf('month').format('YYYY-MM-DD'),
+    lastMonthEnd: now.subtract(1, 'month').endOf('month').format('YYYY-MM-DD'),
+    lastQuarterStart: lastQuarterStart.format('YYYY-MM-DD'),
+    lastQuarterEnd: lastQuarterEnd.format('YYYY-MM-DD'),
+    lastYearQuarterStart: lastYearQuarterStart.format('YYYY-MM-DD'),
+    lastYearQuarterEnd: lastYearQuarterEnd.format('YYYY-MM-DD'),
+    quarterLabel: `${lastQuarterStart.format('MMM')} - ${lastQuarterEnd.format('MMM YYYY')}`,
+    lastYearMonthStart: now.subtract(1, 'year').subtract(1, 'month').startOf('month').format('YYYY-MM-DD'),
+    lastYearMonthEnd: now.subtract(1, 'year').subtract(1, 'month').endOf('month').format('YYYY-MM-DD'),
   };
 };
 
@@ -25,131 +34,129 @@ const getRollingTimeWindows = () => {
 // 2. 数据获取层
 // ==========================================
 
-// A. 获取过去 90 天的成本结构 (建立 AI 的判断基准)
 async function fetchBaselineStats(orgId, startDate) {
   const { data, error } = await supabase
     .from('payment_terms')
-    .select(`
-      amount,
-      contracts!inner ( cashflow_type, direction )
-    `)
+    .select(`amount, contracts!inner ( cashflow_type, direction, customer_id )`)
     .eq('organization_id', orgId)
-    .eq('contracts.direction', 'PAYABLE') // 只看支出
+    .eq('contracts.direction', 'PAYABLE') 
     .gte('due_date', startDate) 
-    .lt('due_date', dayjs().format('YYYY-MM-DD')); // 不包含未来的，只算历史发生的
+    .lt('due_date', dayjs().format('YYYY-MM-DD'));
 
   if (error) throw error;
 
   let total = 0;
   let fixed = 0;
+  let variable = 0;
+
+  const activeCustomerIds = new Set();
+  const months = Math.max(
+    1,
+    dayjs().diff(dayjs(startDate), 'month', true)
+  );
+
   data.forEach(item => {
     const amt = Number(item.amount || 0);
     total += amt;
+
     if (item.contracts?.cashflow_type === 'FIXED') fixed += amt;
-  });
+    if (item.contracts?.cashflow_type === 'VARIABLE') variable += amt;
 
-  return {
-    total_90d: total,
-    avg_monthly_burn: total / 3, // 过去3个月的平均月烧钱数
-    fixed_ratio: total ? (fixed / total) : 0,
-    variable_ratio: total ? (1 - (fixed / total)) : 0
-  };
-}
-
-async function fetchMonthlyTrend(orgId) {
-  const startMonth = dayjs().subtract(5, 'month').startOf('month').format('YYYY-MM-DD');
-  const endMonth = dayjs().endOf('month').format('YYYY-MM-DD');
-
-  // 获取过去 6 个月所有的已支付或发生的流水
-  const { data, error } = await supabase
-    .from('payment_terms')
-    .select('amount, direction, due_date, status')
-    .eq('organization_id', orgId)
-    // 逻辑：只统计已生效的（PAID）或者虽然未付但已过期的（算作应付/应收）
-    // 为了简单展示趋势，这里通常统计实际发生的业务日期(due_date)
-    .gte('due_date', startMonth)
-    .lte('due_date', endMonth)
-    .order('due_date', { ascending: true });
-
-  if (error) throw error;
-
-  // JS 聚合：按月分组计算 Net Flow
-  const trendMap = {};
-
-  // 初始化过去6个月的 Key，防止某个月没数据导致断层
-  for (let i = 5; i >= 0; i--) {
-    const monthKey = dayjs().subtract(i, 'month').format('YYYY-MM'); // e.g., "2023-08"
-    trendMap[monthKey] = { month: monthKey, in: 0, out: 0, net: 0 };
-  }
-
-  data.forEach(item => {
-    const monthKey = dayjs(item.due_date).format('YYYY-MM');
-    if (trendMap[monthKey]) {
-      const amt = Number(item.amount || 0);
-      if (item.direction === 'RECEIVABLE') {
-        trendMap[monthKey].in += amt;
-        trendMap[monthKey].net += amt;
-      } else {
-        trendMap[monthKey].out += amt;
-        trendMap[monthKey].net -= amt;
-      }
+    if (item.contracts?.customer_id) {
+      activeCustomerIds.add(item.contracts.customer_id);
     }
   });
 
-  return Object.values(trendMap);
+  return {
+    avg_monthly_burn: total / months,
+    involved_customer_ids: Array.from(activeCustomerIds),
+    cost_structure: {
+      fixed_total: fixed,
+      variable_total: variable,
+      fixed_ratio: total > 0 ? fixed / total : 0,
+      variable_ratio: total > 0 ? variable / total : 0
+    }
+  };
 }
 
-// B. 获取“紧急 & 未来”的流水 (AI 关注的焦点)
-// 包含：所有已逾期的 + 未来30天要付/收的
-async function fetchActiveTransactions(orgId, today, futureEnd) {
+
+async function fetchPeriodComparison(orgId, label, t1Start, t1End, t2Start, t2End) {
+  const getSum = async (start, end) => {
+    const { data } = await supabase
+      .from('payment_terms')
+      .select('amount, contracts!inner(direction)')
+      .eq('organization_id', orgId)
+      .gte('due_date', start)
+      .lte('due_date', end)
+      .in('contracts.direction', ['RECEIVABLE', 'PAYABLE']);
+          
+    let income = 0, expense = 0;
+    data?.forEach(d => {
+      const val = Number(d.amount || 0);
+      if (d.contracts.direction === 'RECEIVABLE') income += val;
+      else expense += val;
+    });
+    return { income, expense, net: income - expense };
+  };
+
+  const [curr, prev] = await Promise.all([
+    getSum(t1Start, t1End), 
+    getSum(t2Start, t2End)
+  ]);
+
+  const calcGrowth = (c, p) => {
+    if (!p || p === 0) return c > 0 ? '+100%' : '0%';
+    const growth = ((c - p) / Math.abs(p)) * 100;
+    return (growth > 0 ? '+' : '') + growth.toFixed(1) + '%';
+  };
+
+  return {
+    period: label,
+    income: { amount: curr.income, growth_yoy: calcGrowth(curr.income, prev.income) },
+    expense: { amount: curr.expense, growth_yoy: calcGrowth(curr.expense, prev.expense) },
+    net_cash: { amount: curr.net, growth_yoy: calcGrowth(curr.net, prev.net) }
+  };
+}
+
+async function fetchActiveTransactions(orgId, futureEnd) {
   const { data, error } = await supabase
     .from('payment_terms')
     .select(`
-      id, due_date, amount, direction, status,
-      contracts (
-        title,
-        cashflow_type,
-        customer_id,
-        customers (customer_name)
-      )
+      id, due_date, amount, status,
+      contracts ( id, title, customer_id, direction, customers (customer_name) )
     `)
     .eq('organization_id', orgId)
-    // 逻辑：状态是逾期 OR (状态是PENDING 且 日期 < 未来30天)
-    // Supabase Postgrest 语法：
-    .or(`status.eq.OVERDUE,and(status.eq.PENDING,due_date.lte.${futureEnd})`)
+    .or(`status.eq.OVERDUE,and(status.eq.PENDING,due_date.lte.${futureEnd})`, { foreignTable: null })
     .order('due_date', { ascending: true });
 
   if (error) throw error;
-  return data;
+  return data || [];
 }
 
-// C. 获取项目盈亏 (全生命周期)
-async function fetchProjectHealth(orgId) {
+async function fetchTopExpenses(orgId, startDate) {
   const { data, error } = await supabase
-    .from('projects')
+    .from('payment_terms')
     .select(`
-      project_name,
-      contracts ( direction, total_amount, total_paid )
+      id, amount, due_date,
+      contracts!inner ( title, direction, customers (customer_name) )
     `)
     .eq('organization_id', orgId)
-    .limit(10); // 限制数量，防止 Token 溢出
+    .eq('contracts.direction', 'PAYABLE')
+    .gte('due_date', startDate)
+    .order('amount', { ascending: false })
+    .limit(5);
 
   if (error) throw error;
 
-  return data.map(p => {
-    let income = 0, expense = 0;
-    p.contracts?.forEach(c => {
-      const amt = Number(c.total_amount || 0);
-      if (c.direction === 'RECEIVABLE') income += amt;
-      else expense += amt;
-    });
-    // 简单的健康标记
-    const status = (income > expense) ? 'PROFITABLE' : (expense > income * 1.1) ? 'OVER_BUDGET' : 'INVESTING';
-    return { name: p.project_name, status, margin: income - expense };
-  });
+  return (data || []).map(item => ({
+    vendor: item.contracts?.customers?.customer_name || 'Unknown',
+    contract_title: item.contracts?.title || 'No Title',
+    amount: Number(item.amount || 0),
+    date: item.due_date,
+    payment_id: item.id
+  }));
 }
 
-// D. 获取客户画像 (利用 View)
 async function fetchCustomerInsights(orgId, customerIds) {
   if (!customerIds.length) return [];
   const { data } = await supabase
@@ -160,64 +167,72 @@ async function fetchCustomerInsights(orgId, customerIds) {
   return data || [];
 }
 
-// ==========================================
-// [新增] 获取过去 90 天的支出排行榜 (Top Vendors/Contracts)
-// ==========================================
-async function fetchTopExpenses(orgId, startDate) {
-  const { data, error } = await supabase
+async function fetchRecentNetTrend(orgId, days) {
+  const start = dayjs().subtract(days, 'day').format('YYYY-MM-DD');
+  const { data } = await supabase
+    .from('payment_terms')
+    .select('amount, contracts!inner(direction)')
+    .eq('organization_id', orgId)
+    .gte('due_date', start)
+    .lte('due_date', dayjs().format('YYYY-MM-DD'));
+
+  let income = 0, expense = 0;
+  data?.forEach(d => {
+    const val = Number(d.amount || 0);
+    if (d.contracts.direction === 'RECEIVABLE') income += val;
+    else expense += val;
+  });
+
+  return { period_days: days, income, expense, net: income - expense };
+}
+
+async function fetchARAPBreakdown(orgId, startDate) {
+  const { data } = await supabase
+    .from('payment_terms')
+    .select('amount, contracts!inner(direction)')
+    .eq('organization_id', orgId)
+    .gte('due_date', startDate);
+
+  let ar = 0, ap = 0;
+  data?.forEach(d => {
+    const val = Number(d.amount || 0);
+    if (d.contracts.direction === 'RECEIVABLE') ar += val;
+    else ap += val;
+  });
+
+  return { receivable: ar, payable: ap };
+}
+
+async function fetchCounterpartyConcentration(orgId, startDate) {
+  const { data } = await supabase
     .from('payment_terms')
     .select(`
       amount,
-      contracts!inner (
-        title,
-        direction,
-        customers (customer_name) 
-      )
+      contracts!inner(direction, customer_id, customers(customer_name))
     `)
     .eq('organization_id', orgId)
-    .eq('contracts.direction', 'PAYABLE') // 只看支出
-    .gte('due_date', startDate)           // 过去 90 天
-    .order('amount', { ascending: false }); // 按金额排序（初步排序，后面还需要聚合）
+    .gte('due_date', startDate);
 
-  if (error) throw error;
-
-  // JS 聚合逻辑：按 "供应商名称" 或 "合同标题" 归类
-  const expenseMap = {};
-  let totalExpense = 0;
-
-  data.forEach(item => {
-    // 优先取 Vendor Name，如果没有则取 Contract Title
-    const sourceName = item.contracts?.customers?.customer_name || item.contracts?.title || 'Unknown Vendor';
-    const amount = Number(item.amount || 0);
-
-    if (!expenseMap[sourceName]) {
-      expenseMap[sourceName] = 0;
-    }
-    expenseMap[sourceName] += amount;
-    totalExpense += amount;
+  const map = {};
+  data?.forEach(d => {
+    const key = d.contracts?.customer_id || 'UNKNOWN';
+    map[key] = (map[key] || 0) + Number(d.amount || 0);
   });
 
-  // 转为数组并排序
-  const sortedExpenses = Object.entries(expenseMap)
-    .map(([source, amount]) => ({
-      source,
-      amount,
-      percentage: totalExpense ? ((amount / totalExpense) * 100).toFixed(1) + '%' : '0%'
-    }))
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, 5); // 只取前 5 名
+  const sorted = Object.entries(map)
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([id, total]) => ({ counterparty_id: id, total }));
 
-  return sortedExpenses;
+  return sorted;
 }
 
 // ==========================================
-// 3. 主入口：AI 上下文组装器
+// 3. 主入口
 // ==========================================
 async function getFinancialContext(orgId) {
-  // 1. System Date
-  const timeWindow = getRollingTimeWindows();
+  const t = getRollingTimeWindows();
 
-  // 2. 获取当前余额 (Live Balance)
   const { data: orgData } = await supabase
     .from('organizations')
     .select('base_cash_balance, min_safe_balance')
@@ -227,91 +242,154 @@ async function getFinancialContext(orgId) {
   const currentBalance = Number(orgData?.base_cash_balance || 0);
   const minSafeBalance = Number(orgData?.min_safe_balance || 0);
 
-  // 3. 并行获取分析数据
-const [baselineStats, activeTransactions, projectHealth, monthlyTrend, topExpenses] = await Promise.all([
-    fetchBaselineStats(orgId, timeWindow.past90DaysStart),
-    fetchActiveTransactions(orgId, timeWindow.today, timeWindow.future30DaysEnd),
-    fetchProjectHealth(orgId),
-    fetchMonthlyTrend(orgId),
-    fetchTopExpenses(orgId, timeWindow.past90DaysStart) // <--- 新增：传过去90天作为范围
+  const [
+    baselineStats,
+    activeTransactions,
+    topExpenses,
+    monthStats,
+    quarterStats,
+    trend30,
+    trend90,
+    arapStats,
+    concentrationStats
+  ] = await Promise.all([
+    fetchBaselineStats(orgId, t.past180DaysStart),
+    fetchActiveTransactions(orgId, t.future180DaysEnd),
+    fetchTopExpenses(orgId, t.past180DaysStart),
+    fetchPeriodComparison(orgId, "Last Month", t.lastMonthStart, t.lastMonthEnd, t.lastYearMonthStart, t.lastYearMonthEnd),
+    fetchPeriodComparison(orgId, `Last Quarter (${t.quarterLabel})`, t.lastQuarterStart, t.lastQuarterEnd, t.lastYearQuarterStart, t.lastYearQuarterEnd),
+    fetchRecentNetTrend(orgId, 30),
+    fetchRecentNetTrend(orgId, 90),
+    fetchARAPBreakdown(orgId, t.past180DaysStart),
+    fetchCounterpartyConcentration(orgId, t.past180DaysStart)
   ]);
 
-  // 4. 客户画像增强 (Enrichment)
-  const involvedCustomerIds = [...new Set(activeTransactions
-    .filter(t => t.contracts?.customer_id)
-    .map(t => t.contracts.customer_id)
-  )];
-  const customerStats = await fetchCustomerInsights(orgId, involvedCustomerIds);
+  const futureCustomerIds = activeTransactions
+    .filter(txn => txn.contracts?.customer_id)
+    .map(txn => txn.contracts.customer_id);
+  
+  const allCustomerIds = [...new Set([
+    ...baselineStats.involved_customer_ids, 
+    ...futureCustomerIds
+  ])];
 
-  // 5. 整理交易列表，打标 "Risk"
-  // 分离出 "逾期 (Action Needed)" 和 "未来 (Forecast)"
+  const customerStats = await fetchCustomerInsights(orgId, allCustomerIds);
+
   const overdueItems = [];
   const upcomingItems = [];
   
-  activeTransactions.forEach(t => {
-    // 找到对应客户画像
-    const custStat = customerStats.find(c => c.customer_id === t.contracts?.customer_id);
-    
-    // 生成 AI 易读的对象
+  activeTransactions.forEach(txn => {
+    const custStat = customerStats.find(c => c.customer_id === txn.contracts?.customer_id);
     const item = {
-      client_name: t.contracts?.customers?.customer_name || 'Unknown Client',
-      title: t.contracts?.title || 'Unknown',
-      amount: t.amount,
-      due_date: t.due_date,
-      direction: t.direction,
-      // 关键：如果这是收入，且客户历史上爱拖欠，给 AI 一个 Hint
-      risk_hint: (t.direction === 'RECEIVABLE' && custStat?.in_avg_overdue_days > 10) 
-        ? `High Risk: Customer avg delay ${Math.round(custStat.in_avg_overdue_days)} days` 
+      client_name: txn.contracts?.customers?.customer_name || 'Unknown',
+      title: txn.contracts?.title || 'Unknown',
+      amount: Number(txn.amount || 0),
+      due_date: txn.due_date,
+      direction: txn.contracts?.direction,
+      risk_hint: (txn.contracts?.direction === 'RECEIVABLE' && custStat?.in_avg_overdue_days > 10) 
+        ? `High Risk: Avg delay ${Math.round(custStat.in_avg_overdue_days)} days` 
         : 'Normal'
     };
 
-    if (t.status === 'OVERDUE' || dayjs(t.due_date).isBefore(dayjs())) {
+    if (txn.status === 'OVERDUE' || dayjs(txn.due_date).isBefore(dayjs())) {
       overdueItems.push(item);
     } else {
       upcomingItems.push(item);
     }
   });
 
-  // 6. 计算 Runway (生存期)
-  const avgBurn = baselineStats.avg_monthly_burn || 1;
-  const runwayMonths = (currentBalance / avgBurn).toFixed(1);
+      // 以最近 90 天真实净现金流作为 burn 的优先来源
+      let avgBurn;
 
-  // ==========================================
-  // 4. 最终 Payload (AI Prompt Material)
-  // ==========================================
+      const netBurn90 = trend90?.net ?? 0; // trend90.net < 0 表示在烧钱
+
+      if (netBurn90 < 0) {
+        // 最近 3 个月真实在烧钱
+        avgBurn = Math.abs(netBurn90 / 3);
+      } else if (baselineStats.avg_monthly_burn > 0) {
+        // 兜底：用历史 PAYABLE
+        avgBurn = baselineStats.avg_monthly_burn;
+      } else {
+        // 最差兜底：防止除 0
+        avgBurn = 1;
+      }
+
+  const totalRunwayMonths = currentBalance / avgBurn;
+  const safeRunwayMonths = (currentBalance - minSafeBalance) / avgBurn;
+
+  let healthStatus = "HEALTHY";
+  let healthReason = "";
+
+  if (currentBalance < minSafeBalance) {
+    healthStatus = "BREACHED";
+    healthReason = `Cash balance is BELOW safety threshold of $${minSafeBalance.toLocaleString()}. Immediate injection needed.`;
+  } else if (safeRunwayMonths < 3) {
+    healthStatus = "CRITICAL";
+    healthReason = `Less than 3 months before hitting safety threshold.`;
+  } else if (safeRunwayMonths < 6) {
+    healthStatus = "WARNING";
+    healthReason = `Less than 6 months before hitting safety threshold.`;
+  } else {
+    healthStatus = "HEALTHY";
+    healthReason = `Strong buffer above safety threshold.`;
+  }
+
   const contextData = {
-    system_date: timeWindow.today,
+    system_date: t.today,
     
-    // 宏观健康诊断
     health_diagnosis: {
-      current_cash: currentBalance,
-      safety_threshold: minSafeBalance,
-      avg_monthly_burn: Math.round(avgBurn),
-      runway_months: runwayMonths,
-      status: runwayMonths < 3 ? "CRITICAL" : (runwayMonths < 6 ? "WARNING" : "HEALTHY"),
-      cost_structure: {
-        fixed: (baselineStats.fixed_ratio * 100).toFixed(0) + '%',
-        variable: (baselineStats.variable_ratio * 100).toFixed(0) + '%'
+      status: healthStatus,
+      summary: healthReason,
+      metrics: {
+        current_cash: currentBalance,
+        safety_threshold: minSafeBalance,
+        avg_monthly_burn: Math.round(avgBurn),
+        absolute_runway_months: totalRunwayMonths.toFixed(1),
+        safe_runway_months: safeRunwayMonths.toFixed(1) 
       }
     },
- 
+    
+    growth_trends: {
+      monthly_yoy: monthStats,
+      quarterly_yoy: quarterStats
+    },
+
     expense_analysis: {
-      summary: "Top expense sources in the last 90 days. Use this to identify where money is going.",
-      top_sources: topExpenses 
+      summary: "Top 5 single largest payments in the last 180 days.",
+      top_single_payments: topExpenses
     },
-    historical_trend: {
-      summary: "Last 6 months cash flow. Use this to determine if cash flow is improving or worsening.",
-      data: monthlyTrend
-    },
+    
     urgent_actions: {
       count: overdueItems.length,
-      items: overdueItems.slice(0, 5) // 只取前5条最紧急的
+      items: overdueItems.slice(0, 5) 
     },
-    forecast_next_30d: {
-      summary: "Projected cash movements based on contracts due in next 30 days.",
-      items: upcomingItems.slice(0, 5) // 取前5条大额或最近的
+    
+    forecast_future: {
+      range: "Next 180 Days",
+      summary: "Projected cash movements for next 6 months.",
+      items: upcomingItems.slice(0, 8)
     },
-    project_context: projectHealth.filter(p => p.status === 'OVER_BUDGET' || p.margin < 0) 
+    
+    customer_risk_context: customerStats
+      .filter(c => c.in_avg_overdue_days > 15)
+      .map(c => ({ 
+         name: c.customer_name, 
+         avg_delay_days: c.in_avg_overdue_days,
+         total_spent_with_us: c.in_total_amount 
+      })),
+    
+    recent_cashflow: {
+      last_30d: trend30,
+      last_90d: trend90
+    },
+
+    cashflow_structure: {
+      last_180d: arapStats
+    },
+
+    counterparty_concentration: concentrationStats,
+
+    cost_structure: baselineStats.cost_structure
   };
 
   return JSON.stringify(contextData, null, 2);
