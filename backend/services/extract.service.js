@@ -73,8 +73,8 @@ function extractPartiesFromDescription(description) {
     if (betweenMatch[2]) parties.push(betweenMatch[2].trim());
   }
   
-  // 匹配带公司后缀的名称
-  const companyRegex = /\b([A-Z][A-Za-z0-9&.,'\- ]{2,60}?(?:Limited|Ltd\.?|LLC|INC\.?|Inc\.?|Company|Co\.?,?\s*Ltd\.?|Pty\.?\s*Ltd\.?|GmbH|S\.?A\.?|AG))\b/g;
+  // 匹配带公司后缀的名称（添加 Corp, Corporation 等常见后缀）
+  const companyRegex = /\b([A-Z][A-Za-z0-9&.,'\- ]{2,60}?(?:Limited|Ltd\.?|LLC|INC\.?|Inc\.?|Company|Co\.?,?\s*Ltd\.?|Pty\.?\s*Ltd\.?|GmbH|S\.?A\.?|AG|Corp\.?|Corporation))\b/g;
   let m;
   while ((m = companyRegex.exec(description)) !== null) {
     const name = String(m[1] || '').trim();
@@ -100,6 +100,25 @@ function isOurOrgInContractParties(ourOrgName, description) {
     }
     // 也检查部分匹配（如 "Delphi Analytics" 是否包含在 "Delphi Analytics Ltd."）
     if (normName(party).includes(normName(ourOrgName)) || normName(ourOrgName).includes(normName(party))) {
+      return true;
+    }
+  }
+  
+  // 后备检查：如果正则没有提取到公司名（可能因为公司名没有后缀），
+  // 直接在 description 文本中搜索 ourOrgName
+  const normalizedDesc = normName(description);
+  const normalizedOrg = normName(ourOrgName);
+  
+  if (normalizedDesc.includes(normalizedOrg)) {
+    console.log(`[extract.service] ✅ ourOrgName "${ourOrgName}" found directly in description text`);
+    return true;
+  }
+  
+  // 检查主要词汇匹配（如 "Delphi" 在 "Delphi Analytics"）
+  const orgParts = normalizedOrg.split(' ').filter(p => p.length > 3);
+  for (const part of orgParts) {
+    if (normalizedDesc.includes(part)) {
+      console.log(`[extract.service] ✅ ourOrgName part "${part}" found in description text`);
       return true;
     }
   }
@@ -140,8 +159,8 @@ function extractCounterpartyByRegex(rawText, ourOrgName) {
 
   const candidates = new Set();
 
-  // 典型公司后缀（你可以继续加）
-  const companyRegex = /\b([A-Z][A-Za-z0-9&.,'\- ]{2,80}?(?:Limited|Ltd\.?|LLC|INC\.?|Inc\.?|Company|Co\.?,?\s*Ltd\.?|Pty\.?\s*Ltd\.?|GmbH|S\.?A\.?|AG))\b/g;
+  // 典型公司后缀（包含 Corp, Corporation 等常见后缀）
+  const companyRegex = /\b([A-Z][A-Za-z0-9&.,'\- ]{2,80}?(?:Limited|Ltd\.?|LLC|INC\.?|Inc\.?|Company|Co\.?,?\s*Ltd\.?|Pty\.?\s*Ltd\.?|GmbH|S\.?A\.?|AG|Corp\.?|Corporation))\b/g;
 
   let m;
   while ((m = companyRegex.exec(rawText)) !== null) {

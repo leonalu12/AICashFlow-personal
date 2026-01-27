@@ -9,7 +9,13 @@ import {
   Plus,
   ChevronLeft,
   Sparkles,
-  X
+  X,
+  Building,
+  User,
+  Mail,
+  Hash,
+  Loader2,
+  UserPlus
 } from 'lucide-react';
 
 import './ContractUploadPage.css';
@@ -25,6 +31,7 @@ import {
 } from "../services/mobileUploadService";
 
 import { getAuthHeaders } from '../lib/auth';
+import { createCustomer } from '../services/customerService';
 
 
 interface ContractUploadPageProps {
@@ -52,6 +59,17 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
   const [customerMatchModalMsg, setCustomerMatchModalMsg] = useState<string | null>(null);
   const [partyMismatchWarning, setPartyMismatchWarning] = useState<string | null>(null);
+
+  // Inline customer creation panel states
+  const [showCustomerPanel, setShowCustomerPanel] = useState(false);
+  const [extractedCustomerName, setExtractedCustomerName] = useState<string>('');
+  const [customerFormData, setCustomerFormData] = useState({
+    customerName: '',
+    identityNumber: '',
+    contactPerson: '',
+    contactEmail: ''
+  });
+  const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
 
   // Mobile upload states
   const [mobileSessionId, setMobileSessionId] = useState<string | null>(null);
@@ -608,6 +626,81 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     return `${days} day${days > 1 ? "s" : ""} ago`;
   }
 
+  // Handle opening the inline customer creation panel
+  const handleOpenCustomerPanel = (extractedName: string) => {
+    setExtractedCustomerName(extractedName);
+    setCustomerFormData({
+      customerName: extractedName,
+      identityNumber: '',
+      contactPerson: '',
+      contactEmail: ''
+    });
+    setCustomerMatchModalMsg(null);
+    setShowCustomerPanel(true);
+  };
+
+  // Handle inline customer creation
+  const handleCreateCustomerInline = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isCreatingCustomer) return;
+
+    try {
+      setIsCreatingCustomer(true);
+      
+      const newCustomer = await createCustomer({
+        customer_name: customerFormData.customerName,
+        identity_number: customerFormData.identityNumber,
+        contact_email: customerFormData.contactEmail,
+        contact_person: customerFormData.contactPerson || undefined,
+      });
+
+      // Update extracted data with the new customer
+      if (extractedData) {
+        setExtractedData({
+          ...extractedData,
+          clientName: newCustomer.customer_name,
+          customerId: newCustomer.id,
+        });
+      }
+
+      // Close the panel
+      setShowCustomerPanel(false);
+      setCustomerFormData({
+        customerName: '',
+        identityNumber: '',
+        contactPerson: '',
+        contactEmail: ''
+      });
+
+    } catch (err: any) {
+      console.error('Error creating customer:', err);
+      const errorMessage = err?.message || 'Failed to create customer';
+      alert(errorMessage);
+      
+      // If it's a duplicate identity_number error, highlight the field
+      if (errorMessage.includes('identity_number') || errorMessage.includes('Registration/Tax ID') || errorMessage.includes('already exists')) {
+        const identityInput = document.getElementById('inline-identity-number-input') as HTMLInputElement;
+        if (identityInput) {
+          identityInput.focus();
+          identityInput.select();
+        }
+      }
+    } finally {
+      setIsCreatingCustomer(false);
+    }
+  };
+
+  // Close customer panel
+  const handleCloseCustomerPanel = () => {
+    setShowCustomerPanel(false);
+    setCustomerFormData({
+      customerName: '',
+      identityNumber: '',
+      contactPerson: '',
+      contactEmail: ''
+    });
+  };
+
   // 重置所有状态到初始上传页面
   const handleDiscard = () => {
     // 清理所有状态
@@ -621,6 +714,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     saveOnceRef.current = false;
     setCustomerMatchModalMsg(null);
     setPartyMismatchWarning(null);
+    // 重置客户创建面板状态
+    setShowCustomerPanel(false);
+    setExtractedCustomerName('');
+    setCustomerFormData({
+      customerName: '',
+      identityNumber: '',
+      contactPerson: '',
+      contactEmail: ''
+    });
+    setIsCreatingCustomer(false);
     // 重置手机上传状态
     setMobileHandledDone(false);
     setMobileStatus("WAITING");
@@ -656,15 +759,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
             <button
               onClick={handleAIReviewSave}
-              disabled={isSaving}
+              disabled={isSaving || showCustomerPanel}
               className="cupBtn cupBtnPrimary"
+              title={showCustomerPanel ? 'Please complete customer creation first' : ''}
             >
               {isSaving ? 'Saving...' : 'Confirm & Save'}
             </button>
           </div>
         </div>
 
-        <div className="cupReviewGrid">
+        <div className={showCustomerPanel ? "cupReviewGridWithPanel" : "cupReviewGrid"}>
           {/* Left: Preview */}
           <div className="cupPreviewCard">
             <div className="cupPreviewBar">
@@ -996,6 +1100,143 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
             </div>
           </div>
+
+          {/* Customer Creation Panel (Right Side) */}
+          {showCustomerPanel && (
+            <div className="cupCustomerPanel">
+              <div className="cupCustomerPanelHeader">
+                <div className="cupCustomerPanelTitle">
+                  <UserPlus size={16} style={{ color: 'var(--accent)' }} />
+                  Create Customer
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCloseCustomerPanel}
+                  className="cupCustomerPanelClose"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateCustomerInline} className="cupCustomerPanelBody">
+                {/* Section 1: Core Identity */}
+                <div className="cupCustomerPanelSection">
+                  <div className="cupCustomerPanelSectionTitle">
+                    <div className="cupCustomerPanelSectionIcon">
+                      <Building size={12} />
+                    </div>
+                    Core Identity
+                  </div>
+
+                  <div className="cupCustomerPanelField">
+                    <label className="cupCustomerPanelLabel">
+                      Customer Name <span className="cupCustomerPanelRequired">*</span>
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      placeholder="E.G. ACME INTERNATIONAL"
+                      className={`cupCustomerPanelInput ${extractedCustomerName ? 'cupCustomerPanelInputHighlight' : ''}`}
+                      value={customerFormData.customerName}
+                      onChange={e => setCustomerFormData({ ...customerFormData, customerName: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="cupCustomerPanelField">
+                    <label className="cupCustomerPanelLabel">
+                      <Hash size={10} style={{ display: 'inline', marginRight: 4 }} />
+                      Registration/Tax ID <span className="cupCustomerPanelRequired">*</span>
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      id="inline-identity-number-input"
+                      placeholder="E.G. 123-456-789"
+                      className="cupCustomerPanelInput"
+                      value={customerFormData.identityNumber}
+                      onChange={e => setCustomerFormData({ ...customerFormData, identityNumber: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                {/* Section 2: Contact Information */}
+                <div className="cupCustomerPanelSection">
+                  <div className="cupCustomerPanelSectionTitle">
+                    <div className="cupCustomerPanelSectionIcon">
+                      <User size={12} />
+                    </div>
+                    Primary Contact
+                  </div>
+
+                  <div className="cupCustomerPanelField">
+                    <label className="cupCustomerPanelLabel">
+                      Contact Person
+                      <span style={{ 
+                        marginLeft: 8, 
+                        fontSize: 9, 
+                        padding: '1px 4px', 
+                        border: '1px solid currentColor',
+                        opacity: 0.7 
+                      }}>OPTIONAL</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="E.G. JOHN SMITH"
+                      className="cupCustomerPanelInput"
+                      value={customerFormData.contactPerson}
+                      onChange={e => setCustomerFormData({ ...customerFormData, contactPerson: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="cupCustomerPanelField">
+                    <label className="cupCustomerPanelLabel">
+                      Contact Email <span className="cupCustomerPanelRequired">*</span>
+                    </label>
+                    <div className="cupCustomerPanelInputWithIcon">
+                      <div className="cupCustomerPanelInputIcon">
+                        <Mail size={14} />
+                      </div>
+                      <input
+                        required
+                        type="email"
+                        placeholder="E.G. ACCOUNTS@COMPANY.COM"
+                        className="cupCustomerPanelInput"
+                        value={customerFormData.contactEmail}
+                        onChange={e => setCustomerFormData({ ...customerFormData, contactEmail: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="cupCustomerPanelActions">
+                    <button
+                      type="button"
+                      onClick={handleCloseCustomerPanel}
+                      disabled={isCreatingCustomer}
+                      className="cupCustomerPanelCancelBtn"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCreateCustomerInline}
+                      disabled={isCreatingCustomer || !customerFormData.customerName || !customerFormData.identityNumber || !customerFormData.contactEmail}
+                      className="cupCustomerPanelSubmitBtn"
+                    >
+                      {isCreatingCustomer ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <Loader2 size={14} className="animate-spin" style={{ animation: 'cupSpin 0.9s linear infinite' }} />
+                          Creating...
+                        </span>
+                      ) : (
+                        'Create'
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          )}
         </div>
 
         {customerMatchModalMsg && (
@@ -1009,8 +1250,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                 type="button"
                 className="cupModalBtn"
                 onClick={() => {
-                  setCustomerMatchModalMsg(null);
-                  window.location.hash = "#/customers-new";
+                  // Extract customer name from the message
+                  const match = customerMatchModalMsg.match(/Customer not found: "([^"]+)"/);
+                  const extractedName = match ? match[1] : '';
+                  handleOpenCustomerPanel(extractedName);
                 }}
               >
                 Create Customer
