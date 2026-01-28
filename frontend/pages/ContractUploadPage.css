@@ -698,6 +698,12 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
+  transition: border-color 0.2s ease;
+}
+
+.cupToggleWrapError {
+  border-color: var(--danger) !important;
+  border-width: 2px;
 }
 
 .cupToggleBtn {

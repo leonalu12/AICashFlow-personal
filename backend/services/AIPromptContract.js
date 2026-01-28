@@ -58,7 +58,7 @@ Direction Rules (relative to OUR_ORG_NAME):
     "direction": string | null,
     "cashflow_type": string | null,
     "total_amount": number | null,
-    "signed_date": string | null
+    "signed_date": string | null  // ISO 8601 format (YYYY-MM-DD), extracted from signature area or date fields near contract end
   },
 
   "payment_terms": [
@@ -113,7 +113,16 @@ Extraction Rules:
 - If date is fixed → fill due_date and make days_after_invoice null.
 - If based on invoice → due_date = null and fill days_after_invoice.
 
-5. Contract Summary (description field)
+5. Contract Signed Date (signed_date field)
+- Extract the date when the contract was signed or executed.
+- Look for dates near the signature area, typically at the end of the contract.
+- Common labels include: "Sign Date", "Signed Date", "Date", "Execution Date", "Effective Date", "Date Signed", "Date of Signature", "Dated", or just "Date:" followed by a date.
+- The date may appear next to signature lines, in a signature block, or in a "Date:" field.
+- Format: Use ISO 8601 format (YYYY-MM-DD), e.g., "2025-01-27".
+- If multiple dates are found, prefer the date closest to the signature area or the most recent date.
+- If no clear sign date is found, return null.
+
+6. Contract Summary (description field)
 - Write one concise English paragraph summarizing the payment structure from OUR_ORG_NAME perspective.
 
 Return ONLY the JSON object and nothing else.

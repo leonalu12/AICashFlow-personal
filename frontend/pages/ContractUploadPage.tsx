@@ -71,6 +71,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   });
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
 
+  // Validation error states
+  const [transactionTypeError, setTransactionTypeError] = useState(false);
+  const [categoryError, setCategoryError] = useState(false);
+
   // Mobile upload states
   const [mobileSessionId, setMobileSessionId] = useState<string | null>(null);
   const [mobileToken, setMobileToken] = useState<string | null>(null);
@@ -449,13 +453,19 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     if (isSaving || saveOnceRef.current) return;
 
     if (!extractedData.type) {
+      setTransactionTypeError(true);
       alert('Please select IN or OUT before saving.');
       return;
     }
     if (!category) {
+      setCategoryError(true);
       alert('Please select Fixed or Variable before saving.');
       return;
     }
+
+    // Clear errors if validation passes
+    setTransactionTypeError(false);
+    setCategoryError(false);
 
     const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -714,6 +724,9 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     saveOnceRef.current = false;
     setCustomerMatchModalMsg(null);
     setPartyMismatchWarning(null);
+    // 清除验证错误状态
+    setTransactionTypeError(false);
+    setCategoryError(false);
     // 重置客户创建面板状态
     setShowCustomerPanel(false);
     setExtractedCustomerName('');
@@ -923,17 +936,23 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
               <div className="cupGrid2">
                 <div>
                   <label className="cupLabel">Transaction Type（*CHOOSE）</label>
-                  <div className="cupToggleWrap">
+                  <div className={`cupToggleWrap ${transactionTypeError ? 'cupToggleWrapError' : ''}`}>
                     <button
                       type="button"
-                      onClick={() => setExtractedData({ ...extractedData, type: 'receivable' })}
+                      onClick={() => {
+                        setExtractedData({ ...extractedData, type: 'receivable' });
+                        setTransactionTypeError(false);
+                      }}
                       className={`cupToggleBtn ${extractedData.type === 'receivable' ? 'cupToggleActiveIn' : ''}`}
                     >
                       IN
                     </button>
                     <button
                       type="button"
-                      onClick={() => setExtractedData({ ...extractedData, type: 'payable' })}
+                      onClick={() => {
+                        setExtractedData({ ...extractedData, type: 'payable' });
+                        setTransactionTypeError(false);
+                      }}
                       className={`cupToggleBtn ${extractedData.type === 'payable' ? 'cupToggleActiveOut' : ''}`}
                     >
                       OUT
@@ -943,10 +962,13 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
                 <div>
                   <label className="cupLabel">Category（*CHOOSE）</label>
-                  <div className="cupToggleWrap">
+                  <div className={`cupToggleWrap ${categoryError ? 'cupToggleWrapError' : ''}`}>
                     <button
                       type="button"
-                      onClick={() => setCategory('fixed')}
+                      onClick={() => {
+                        setCategory('fixed');
+                        setCategoryError(false);
+                      }}
                       className={`cupToggleBtn ${category === 'fixed'
                         ? (isDark ? 'cupToggleActiveFixedDark' : 'cupToggleActiveFixedLight')
                         : ''
@@ -956,7 +978,10 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setCategory('variable')}
+                      onClick={() => {
+                        setCategory('variable');
+                        setCategoryError(false);
+                      }}
                       className={`cupToggleBtn ${category === 'variable'
                         ? (isDark ? 'cupToggleActiveVarDark' : 'cupToggleActiveVarLight')
                         : ''
