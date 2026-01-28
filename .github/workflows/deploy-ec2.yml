@@ -1,4 +1,4 @@
-name: Deploy to EC2 (Docker Compose)
+name: Deploy to EC2 (Self-hosted)
 
 on:
   push:
@@ -11,20 +11,20 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
-      - name: SSH and deploy
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          port: ${{ secrets.EC2_PORT || 22 }}
-          script: |
-            set -euo pipefail
-            cd "${{ secrets.EC2_APP_DIR }}"
-            git fetch --all --prune
-            git checkout main
-            git pull --ff-only
-            docker compose up -d --build
-            docker image prune -f
+      - name: Deploy on EC2 (local)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="/home/ubuntu/AICashFlow"
+
+          git config --global --add safe.directory "$APP_DIR" || true
+          cd "$APP_DIR"
+
+          git fetch --all --prune
+          git checkout main
+          git pull --ff-only
+
+          sudo docker compose up -d --build
+          sudo docker image prune -f
