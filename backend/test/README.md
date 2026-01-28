@@ -161,11 +161,13 @@ export GEMINI_API_KEY="your-api-key"
 # 禁用MOCK模式
 export MOCK_EXTRACT=false
 
-# 配置S3凭证（用于文件上传）
+
 export AWS_REGION="your-region"
 export S3_BUCKET_NAME="your-bucket"
-export AWS_ACCESS_KEY_ID="your-access-key"
-export AWS_SECRET_ACCESS_KEY="your-secret-key"
+export AWS_PROFILE="school"
+# First, complete a login on this machine (a browser will open).
+aws sso login --profile school
+
 ```
 
 ## 📝 测试数据
