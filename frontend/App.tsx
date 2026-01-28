@@ -11,8 +11,8 @@ import { NewCustomerPage } from './pages/NewCustomerPage';
 import { AnalysisPage } from './pages/AnalysisPage';
 import { LoginModal } from './components/LoginModal';
 import { SessionTimeoutModal } from './components/SessionTimeoutModal';
-import { getCustomers, createCustomer } from './services/customerService';
-import { getProjects, createProject } from './services/projectService';
+import { getCustomers, createCustomer, updateCustomer, deleteCustomer } from './services/customerService';
+import { getProjects, createProject, deleteProject } from './services/projectService';
 import { clearCashflowCache } from './services/analysisChartService';
 import { clearHomeCache } from './services/homeService';
 import { supabase } from './lib/supabase';
@@ -20,6 +20,7 @@ import { getAuthHeaders } from './lib/auth';
 import { setSessionTimeoutCallback } from './lib/api';
 import { Contract, Project, Customer, ContractStatus, PaymentStatus, Theme } from './types';
 import { MobileUploadPage } from './pages/MobileUploadPage';
+import { X, Save, AlertCircle } from 'lucide-react';
 
 // ===== 后端 /api/contract 返回结构 + 映射函数 =====
 
@@ -139,6 +140,12 @@ const App: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
+  const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [deleteProjectConfirm, setDeleteProjectConfirm] = useState<{isOpen: boolean, projectId: string | null}>({
+    isOpen: false,
+    projectId: null
+  });
 
   // User Profile State
   const [userProfile, setUserProfile] = useState<{
@@ -524,6 +531,46 @@ const App: React.FC = () => {
     }
   };
 
+const handleDeleteProject = (projectId: string) => {
+    // 可以在这里再做一次防守检查，虽然 UI 已经禁用了
+    const hasContracts = contracts.some(c => c.projectId === projectId);
+    if (hasContracts) {
+       alert("Cannot delete project with active contracts.");
+       return;
+    }
+    setDeleteProjectConfirm({ isOpen: true, projectId });
+  };
+
+  // 2. 在弹窗中点击 "Delete" 确认后触发
+  const confirmDeleteProject = async () => {
+    const projectId = deleteProjectConfirm.projectId;
+    if (!projectId) return;
+
+    try {
+      await deleteProject(projectId); // 调用 Service
+
+      // 更新本地状态
+      setProjects(prev => prev.filter(p => p.id !== projectId));
+      
+      console.log(`Project ${projectId} deleted`);
+      
+      // 关闭弹窗
+      setDeleteProjectConfirm({ isOpen: false, projectId: null });
+
+    } catch (error: any) {
+      console.error("Delete project failed", error);
+      // 这里的错误处理是为了防止有人绕过前端 UI 直接调接口
+      const isContractConflict = error.code === 'HAS_CONTRACTS' || error.status === 409;
+      if (isContractConflict) {
+        alert("🚫 无法删除：该项目下还有关联的合同。");
+      } else {
+        alert(`❌ 删除失败: ${error.message}`);
+      }
+      // 出错也要关闭弹窗
+      setDeleteProjectConfirm({ isOpen: false, projectId: null });
+    }
+  };
+
   const handleAddCustomer = async (
     newCustomer: Pick<Customer, 'customer_name' | 'identity_number' | 'contact_email' | 'contact_person'>
   ) => {
@@ -537,6 +584,66 @@ const App: React.FC = () => {
     const savedCustomer = await createCustomer(customerData);
     setCustomers(prev => [savedCustomer, ...prev]);
     setCurrentView('customers');
+  };
+
+  //  Handler: Click Edit Button
+  const handleEditCustomerClick = (customer: Customer) => {
+    setEditingCustomer({ ...customer }); // Create a copy to edit
+    setIsEditCustomerModalOpen(true);
+  };
+
+  // Handler: Delete Customer
+  const handleDeleteCustomer = async (customerId: string) => {
+    try {
+      await deleteCustomer(customerId);
+      
+      // Success: Update local state 
+      setCustomers(prev => prev.filter(c => c.id !== customerId));
+      
+      console.log(`Customer ${customerId} deleted`);
+      
+    } catch (error: any) {
+      console.error("Delete customer failed", error);
+
+      // Targeted error handling (based on error code or status from Service layer)
+      // Note: Ensure your service throws error objects with code or status properties
+      const isContractConflict = 
+        error.code === 'HAS_CONTRACTS' || 
+        error.status === 409 || 
+        (error.message && error.message.includes('contracts'));
+
+      if (isContractConflict) {
+        alert("🚫 Deletion failed: This customer has active contracts. Please resolve the contracts first.");
+      } else {
+        alert(`❌ Deletion failed: ${error.message || 'Unknown error'}`);
+      }
+    }
+  };
+
+  //  Save Edited Customer
+  const handleSaveEditedCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCustomer) return;
+
+    try {
+      // Construct update data object (remove unnecessary fields)
+      const updates = {
+        customer_name: editingCustomer.customer_name,
+        identity_number: editingCustomer.identity_number,
+        contact_person: editingCustomer.contact_person,
+        contact_email: editingCustomer.contact_email,
+      };
+
+      const updated = await updateCustomer(editingCustomer.id, updates);
+
+      setCustomers(prev => prev.map(c => c.id === updated.id ? updated : c));
+
+      setIsEditCustomerModalOpen(false);
+      setEditingCustomer(null);
+    } catch (error: any) {
+      console.error("Update customer failed", error);
+      alert(`Update customer failed: ${error.message}`);
+    }
   };
 
   const handleOpenContract = (id: string) => {
@@ -636,6 +743,8 @@ const App: React.FC = () => {
             setContracts={setContracts}
             onNavigate={setCurrentView}
             theme={theme}
+            onEdit={handleEditCustomerClick}
+            onDelete={handleDeleteCustomer}
           />
         )}
 
@@ -655,6 +764,7 @@ const App: React.FC = () => {
             onNavigate={setCurrentView}
             onOpenContract={handleOpenContract}
             theme={theme}
+            onDelete={handleDeleteProject}
           />
         )}
 
@@ -666,6 +776,143 @@ const App: React.FC = () => {
           />
         )}
       </main>
+
+    {/* Edit Customer Modal */}
+      {isEditCustomerModalOpen && editingCustomer && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className={`
+            ${theme === 'dark' ? 'bg-[#111] text-white border-[#333]' : 'bg-white text-black border-black'}
+            w-full max-w-lg border-2 
+            shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex flex-col
+          `}>
+            
+            {/* Modal Header */}
+            <div className={`flex justify-between items-center p-4 border-b-4 ${theme === 'dark' 
+                ? 'border-[#333] bg-[#222]'  
+                : 'border-black bg-[#ccff00]' 
+              }`}>
+              <h2 className={`text-xl font-black uppercase ${theme === 'dark' ? 'text-white' : 'text-black'}`}>Edit Customer</h2>
+              <button 
+                onClick={() => setIsEditCustomerModalOpen(false)} 
+                className="hover:bg-red-500 hover:text-white border border-transparent hover:border-current transition-all p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleSaveEditedCustomer} className="p-6 flex flex-col gap-4">
+              
+              <div>
+                <label className="block font-bold text-xs uppercase mb-1 opacity-70">Customer Name / Company</label>
+                <input 
+                  className={`w-full p-2 border-2 ${theme === 'dark' ? 'bg-black border-[#333] text-white focus:border-[#ccff00]' : 'bg-white border-black focus:bg-yellow-50'} font-mono text-sm outline-none transition-colors`}
+                  value={editingCustomer.customer_name || ''}
+                  onChange={e => setEditingCustomer({...editingCustomer, customer_name: e.target.value})}
+                  required 
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-xs uppercase mb-1 opacity-70">Tax ID / Identity</label>
+                  <input 
+                    className={`w-full p-2 border-2 ${theme === 'dark' ? 'bg-black border-[#333] text-white focus:border-[#ccff00]' : 'bg-white border-black focus:bg-yellow-50'} font-mono text-sm outline-none transition-colors`}
+                    value={editingCustomer.identity_number || ''}
+                    onChange={e => setEditingCustomer({...editingCustomer, identity_number: e.target.value})}
+                  />
+                </div>
+                 <div>
+                  <label className="block font-bold text-xs uppercase mb-1 opacity-70">Contact Person</label>
+                  <input 
+                    className={`w-full p-2 border-2 ${theme === 'dark' ? 'bg-black border-[#333] text-white focus:border-[#ccff00]' : 'bg-white border-black focus:bg-yellow-50'} font-mono text-sm outline-none transition-colors`}
+                    value={editingCustomer.contact_person || ''}
+                    onChange={e => setEditingCustomer({...editingCustomer, contact_person: e.target.value})}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-xs uppercase mb-1 opacity-70">Email Address</label>
+                <input 
+                  type="email"
+                  className={`w-full p-2 border-2 ${theme === 'dark' ? 'bg-black border-[#333] text-white focus:border-[#ccff00]' : 'bg-white border-black focus:bg-yellow-50'} font-mono text-sm outline-none transition-colors`}
+                  value={editingCustomer.contact_email || ''}
+                  onChange={e => setEditingCustomer({...editingCustomer, contact_email: e.target.value})}
+                  required
+                />
+              </div>
+
+              {/* Actions */}
+              <div className={`flex justify-end gap-3 mt-4 pt-4 border-t-2 ${theme === 'dark' ? 'border-[#333]' : 'border-gray-100'}`}>
+                <button 
+                  type="button"
+                  onClick={() => setIsEditCustomerModalOpen(false)}
+                  className={`px-4 py-2 font-bold uppercase border-2 border-transparent ${theme === 'dark' ? 'hover:bg-[#333]' : 'hover:bg-gray-100'}`}
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit"
+                  className="flex items-center gap-2 px-6 py-2 bg-[#ccff00] text-black font-black uppercase border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-y-0.5 hover:shadow-none transition-all"
+                >
+                  <Save className="w-4 h-4" /> Save Changes
+                </button>
+              </div>
+
+            </form>
+          </div>
+        </div>
+      )}
+
+{/* ✅ Project Delete Confirmation Modal */}
+      {deleteProjectConfirm.isOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className={`
+            ${theme === 'dark' ? 'bg-[#111] border-[#333]' : 'bg-white border-black'}
+            p-6 max-w-sm w-full border-2 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative
+          `}>
+            
+            <div className="flex flex-col items-center gap-4 text-center">
+              {/* Icon Circle */}
+              <div className="p-3 bg-red-100 border-2 border-black rounded-full text-red-600">
+                <AlertCircle className="w-8 h-8" />
+              </div>
+              
+              <h3 className={`text-xl font-black uppercase ${theme === 'dark' ? 'text-white' : 'text-black'}`}>
+                Delete Project?
+              </h3>
+              
+              <p className={`font-mono text-sm ${theme === 'dark' ? 'text-[#888]' : 'text-slate-600'}`}>
+                Are you sure you want to delete this project? This action cannot be undone.
+              </p>
+
+              {/* Buttons */}
+              <div className="flex gap-4 w-full mt-2">
+                <button
+                  onClick={() => setDeleteProjectConfirm({ isOpen: false, projectId: null })}
+                  className={`
+                    flex-1 py-2 font-bold uppercase border-2 
+                    ${theme === 'dark' 
+                      ? 'border-[#333] hover:bg-[#333] text-white' 
+                      : 'border-black hover:bg-gray-200 text-black'}
+                  `}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmDeleteProject}
+                  className="flex-1 py-2 font-bold uppercase border-2 border-black bg-red-500 text-white hover:bg-red-600 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 transition-all"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
 
       <SessionTimeoutModal
         isOpen={isSessionTimeoutModalOpen}

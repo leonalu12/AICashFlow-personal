@@ -95,9 +95,92 @@ const getCustomerBehavior = async (id, orgId) => {
     }
 };
 
+//edit customer info
+const updateCustomer = async (id, updates) => {
+    try {
+        if (!id) throw new Error('Missing customer ID');
+
+        // 1. 基础验证：如果提供了 email，则检查格式
+        if (updates.contact_email) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(updates.contact_email)) {
+                throw new Error('Invalid email format for contact_email');
+            }
+        }
+
+        // 2. 执行更新
+        const { data, error } = await supabase
+            .from('customers')
+            .update(updates)
+            .eq('id', id)
+            .select() // 返回更新后的数据
+            .single();
+
+        if (error) {
+            // 处理唯一性约束冲突 (例如改成了别人已有的税号)
+            if (error.code === '23505') {
+                throw new Error(`The Registration/Tax ID "${updates.identity_number}" is already in use by another customer.`);
+            }
+            throw error;
+        }
+
+        return data;
+    } catch (error) {
+        console.error('Error updating customer:', error);
+        throw error;
+    }
+};
+
+// ✅ 新增：删除客户 (带有关联合同检查)
+const deleteCustomer = async (id) => {
+    try {
+        if (!id) throw new Error('Missing customer ID');
+
+        // 1. 安全检查：查询该客户名下是否有合同
+        // 使用 { count: 'exact', head: true } 只获取数量，不拉取数据，性能最高
+        const { count, error: checkError } = await supabase
+            .from('contracts')
+            .select('*', { count: 'exact', head: true })
+            .eq('customer_id', id);
+
+        if (checkError) throw checkError;
+
+        if (count > 0) {
+            const error = new Error('Cannot delete customer: Active contracts exist.');
+            error.code = 'HAS_CONTRACTS'; 
+            throw error;
+        }
+
+        // 2. 执行删除
+        const { data, error } = await supabase
+            .from('customers')
+            .delete()
+            .eq('id', id)
+            .select() // 返回被删除的数据作为确认
+            .single();
+
+        if (error) {
+            // 兜底：处理数据库级的外键约束错误 (Error 23503)
+            if (error.code === '23503') {
+                const fkError = new Error('Cannot delete customer: Linked data exists (Foreign Key Constraint).');
+                fkError.code = 'DB_CONSTRAINT_VIOLATION';
+                throw fkError;
+            }
+            throw error;
+        }
+
+        return data;
+    } catch (error) {
+        console.error('Error deleting customer:', error);
+        throw error;
+    }
+};
+
 module.exports = {
     getCustomers,
-    getCustomersByOrgId, // ✅ 记得导出
+    getCustomersByOrgId, 
     createCustomer,
-    getCustomerBehavior
+    getCustomerBehavior,
+    updateCustomer,
+    deleteCustomer
 };

@@ -10,11 +10,7 @@ import { HomeChatWidget } from '../components/HomeChatWidget';
 import { InsightMiniCards } from '../components/InsightMiniCards';
 import { InsightItemsPanel } from '../components/InsightItemsPanel';
 // import { ActionPlanCarousel } from '../components/ActionPlanCarousel';
-import { FinancialCardTooltip } from '../components/FinancialCardTooltip';
-import { FinancialCardDetail } from '../components/FinancialCardDetail';
 import { GrowthIndicator } from '../components/GrowthIndicator';
-
-import { parseActionPlan } from '../utils/parseActionPlan';
 import { parseInflowBreakdown, parseOutflowBreakdown, parseNetFlowBreakdown } from '../utils/parseInsightBreakdown';
 import { Theme } from '../types';
 

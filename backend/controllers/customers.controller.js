@@ -1,4 +1,4 @@
-const { getCustomers, getCustomersByOrgId, createCustomer, getCustomerBehavior } = require('../services/customers.services');
+const { getCustomersByOrgId, createCustomer, getCustomerBehavior, updateCustomer, deleteCustomer } = require('../services/customers.services');
 
 const getCustomersController = async (req, res) => {
   try {
@@ -198,11 +198,76 @@ const matchCustomerController = async (req, res) => {
   }
 };
 
+const updateCustomerController = async (req, res) => {
+  const { id } = req.params;
+  const updates = req.body;
 
+  try {
+    // 可以在这里加一层校验，防止用户修改非法字段
+    delete updates.id; 
+    delete updates.organization_id; 
+    delete updates.created_at;
+
+    const updatedCustomer = await updateCustomer(id, updates);
+    
+    if (!updatedCustomer) {
+        return res.status(404).json({ error: 'Customer not found' });
+    }
+    res.status(200).json(updatedCustomer);
+  } catch (error) {
+    const msg = error?.message || 'Server error';
+
+    // 处理唯一性冲突 (例如改名后跟现有税号冲突)
+    if (msg.includes('already in use') || msg.includes('unique constraint')) {
+      return res.status(409).json({ error: msg });
+    }
+    // 处理格式错误
+    if (msg.includes('Invalid email')) {
+      return res.status(400).json({ error: msg });
+    }
+
+    console.error('Update Customer Error:', error);
+    res.status(500).json({ error: msg });
+  }
+};
+
+const deleteCustomerController = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const deletedCustomer = await deleteCustomer(id);
+    res.status(200).json({ 
+      success: true, 
+      message: 'Customer deleted successfully',
+      data: deletedCustomer 
+    });
+  } catch (error) {
+
+    if (error.code === 'HAS_CONTRACTS') {
+      return res.status(409).json({ 
+        error: error.message,
+        code: 'HAS_CONTRACTS' 
+      });
+    }
+
+    if (error.code === 'DB_CONSTRAINT_VIOLATION') {
+      return res.status(409).json({ 
+        error: 'Cannot delete: Customer is linked to other records.',
+        code: 'DB_CONSTRAINT_VIOLATION'
+      });
+    }
+
+    console.error('Delete Customer Error:', error);
+    res.status(500).json({ error: error.message || 'Server error' });
+  }
+};
 
 module.exports = {
   getCustomersController,
   createCustomerController,
   getCustomerBehaviorController,
-  matchCustomerController // ✅ 新增
+  matchCustomerController,
+  updateCustomerController,
+  deleteCustomerController
+
 };

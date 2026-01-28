@@ -1,9 +1,10 @@
 
 import React, { useState } from 'react';
-import { Search, Plus, Building, Mail, User, Hash, Loader2 } from 'lucide-react';
+import { Search, Plus, Building, Mail, User, Hash, Loader2, Edit, Trash2, AlertCircle } from 'lucide-react';
 import { Customer, Contract, Theme } from '../types';
 import { BarChart2 } from 'lucide-react';
 import { CustomerBehaviorSidebar } from '../components/CustomerBehaviorSidebar';
+
 
 interface CustomerInsightsPageProps {
   customers: Customer[];
@@ -12,6 +13,8 @@ interface CustomerInsightsPageProps {
   setContracts: React.Dispatch<React.SetStateAction<Contract[]>>;
   onNavigate: (view: string) => void;
   theme: Theme;
+  onEdit?: (customer: Customer) => void; 
+  onDelete?: (customerId: string) => void;
 }
 
 // 定义客户统计数据的类型 
@@ -26,7 +29,7 @@ export interface ClientStats {
   creditScore: number; // 假设 0-100
 }
 
-export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ customers, isLoadingCustomers, onNavigate, theme }) => {
+export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ customers, isLoadingCustomers, onNavigate, theme, onEdit, onDelete, contracts }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
   // Theme Helpers
@@ -48,6 +51,33 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
   });
 
   const [analyzingCustomer, setAnalyzingCustomer] = useState<{id: string, name: string} | null>(null);
+
+  const [deleteConfirm, setDeleteConfirm] = useState<{isOpen: boolean, customerId: string | null}>({
+    isOpen: false,
+    customerId: null
+  });
+
+  // 检查客户是否绑定了合同
+  const isCustomerLinkedToContract = (customerId: string): boolean => {
+    return contracts.some(c => c.customerId === customerId || c.customerId === customerId);
+  };
+
+  // 处理删除点击
+  const handleDeleteClick = (customer: Customer) => {
+    if (isCustomerLinkedToContract(customer.id)) {
+      alert("Cannot delete: This customer has active contracts.");
+      return;
+    }
+    setDeleteConfirm({ isOpen: true, customerId: customer.id });
+  };
+
+  // 确认删除
+  const confirmDelete = () => {
+    if (deleteConfirm.customerId && onDelete) {
+      onDelete(deleteConfirm.customerId);
+    }
+    setDeleteConfirm({ isOpen: false, customerId: null });
+  };
 
   return (
     <div className={`h-full ${bgMain} ${textPrimary} font-sans flex flex-col p-6 gap-6`}>
@@ -107,7 +137,7 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
                 <th className="px-4 py-3 text-xs">Registration ID</th>
                 <th className="px-4 py-3 text-xs">Contact Person</th>
                 <th className="px-4 py-3 text-xs">Email</th>
-                <th className="px-4 py-3 text-xs">Behavior Stats</th>
+                <th className="px-4 py-3 text-xs">Actions</th>
               </tr>
             </thead>
             <tbody className={`divide-y-2 ${isDark ? 'divide-[#333]' : 'divide-black'}`}>
@@ -163,7 +193,11 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
                           {(customer.contact_email || customer.email || '').toUpperCase()}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-4 py-3">
+
+                        <div className="flex gap-2">
+                        
+                          {/* 1. View Analysis Button (原有功能) */}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -173,7 +207,7 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
                               });
                             }}
                             className={`
-                              p-2 border-2 ${borderMain} 
+                              p-1.5 border-2 ${borderMain} 
                               hover:bg-[#ccff00] hover:text-black hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]
                               transition-all active:translate-y-0.5
                             `}
@@ -181,6 +215,49 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
                           >
                             <BarChart2 className="w-4 h-4" />
                           </button>
+
+                          {/* 2. Edit Button*/}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (onEdit) onEdit(customer);
+                            }}
+                            className={`
+                              p-1.5 border-2 ${borderMain} 
+                              hover:bg-blue-400 hover:text-black hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]
+                              transition-all active:translate-y-0.5
+                              ${isDark ? 'text-blue-400' : 'text-blue-600'}
+                            `}
+                            title="Edit Customer"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+
+                          {/* 3. Delete Button */}
+                          {(() => {
+                            const hasContract = isCustomerLinkedToContract(customer.id);
+                            return (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (!hasContract) handleDeleteClick(customer);
+                                }}
+                                disabled={hasContract}
+                                className={`
+                                  p-1.5 border-2 
+                                  transition-all 
+                                  ${hasContract 
+                                    ? `border-gray-500 opacity-30 cursor-not-allowed ${textSecondary}` // 禁用样式
+                                    : `${borderMain} hover:bg-red-500 hover:text-white hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 ${isDark ? 'text-red-400' : 'text-red-600'}` // 启用样式
+                                  }
+                                `}
+                                title={hasContract ? "Cannot delete: Active contracts exist" : "Delete Customer"}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            );
+                          })()}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -198,6 +275,43 @@ export const CustomerInsightsPage: React.FC<CustomerInsightsPageProps> = ({ cust
           </table>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteConfirm.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className={`${bgPanel} border-2 ${borderMain} p-6 max-w-sm w-full shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative`}>
+            
+            <div className="flex flex-col items-center gap-4 text-center">
+              <div className="p-3 bg-red-100 border-2 border-black rounded-full text-red-600">
+                <AlertCircle className="w-8 h-8" />
+              </div>
+              
+              <h3 className={`text-xl font-black uppercase ${textPrimary}`}>Confirm Deletion</h3>
+              
+              <p className={`font-mono text-sm ${textSecondary}`}>
+                Are you sure you want to delete this customer? This action cannot be undone.
+              </p>
+
+              <div className="flex gap-4 w-full mt-2">
+                <button
+                  onClick={() => setDeleteConfirm({ isOpen: false, customerId: null })}
+                  className={`flex-1 py-2 font-bold uppercase border-2 ${borderMain} hover:bg-gray-200 ${textPrimary}`}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmDelete}
+                  className="flex-1 py-2 font-bold uppercase border-2 border-black bg-red-500 text-white hover:bg-red-600 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 transition-all"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
       <CustomerBehaviorSidebar
           isOpen={!!analyzingCustomer}
           onClose={() => setAnalyzingCustomer(null)}

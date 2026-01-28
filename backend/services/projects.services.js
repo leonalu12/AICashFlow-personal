@@ -2,7 +2,6 @@ const { supabase } = require('../config/supabase');
 
 const getProjects = async (organizationId) => {
     try {
-        // Use Supabase relationship query to join contracts
         let query = supabase
             .from('projects')
             .select(`
@@ -77,7 +76,52 @@ const createProject = async (projectData) => {
     }
 }
 
+const deleteProject = async (projectId) => {
+    try {
+        if (!projectId) throw new Error('Project ID is required');
+
+        // 1. 检查该 Project 是否有关联的 Contract
+        // 使用 { count: 'exact', head: true } 只查数量，不拉数据，性能最高
+        const { count, error: checkError } = await supabase
+            .from('contracts')
+            .select('*', { count: 'exact', head: true })
+            .eq('project_id', projectId);
+
+        if (checkError) throw checkError;
+
+        if (count > 0) {
+            const error = new Error('Cannot delete project: Active contracts exist.');
+            error.code = 'HAS_CONTRACTS'; 
+            throw error;
+        }
+
+        // 2. 执行删除
+        const { data, error } = await supabase
+            .from('projects')
+            .delete()
+            .eq('id', projectId)
+            .select()
+            .single();
+
+        if (error) {
+            // 兜底：处理数据库级的外键约束错误 (Error 23503)
+            if (error.code === '23503') {
+                const fkError = new Error('Cannot delete project: Linked data exists (Foreign Key Constraint).');
+                fkError.code = 'DB_CONSTRAINT_VIOLATION';
+                throw fkError;
+            }
+            throw error;
+        }
+
+        return data;
+    } catch (error) {
+        console.error('Error deleting project:', error);
+        throw error;
+    }
+};
+
 module.exports = {
     getProjects,
-    createProject
+    createProject,
+    deleteProject   
 }

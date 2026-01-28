@@ -7,6 +7,16 @@ export interface ProjectCreateData {
   organization_id?: string;
 }
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
 // Get all projects with contracts
 export const getProjects = async (organizationId?: string): Promise<any[]> => {
   try {
@@ -100,6 +110,28 @@ export const createProject = async (projectData: ProjectCreateData): Promise<any
     return transformedProject;
   } catch (error) {
     console.error('Error creating project:', error);
+    throw error;
+  }
+};
+
+// Delete a project by ID
+export const deleteProject = async (projectId: string): Promise<void> => {
+  try { 
+    const response = await fetch(`${API_BASE_URL}/api/projects/${projectId}`, {
+      method: 'DELETE',
+      headers: await getAuthHeaders(),
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new ApiError(
+        errorData.error || 'Delete failed', 
+        response.status, 
+        errorData.code // { code: 'HAS_CONTRACTS' }
+      );
+    } 
+  } catch (error) {
+    console.error('Error deleting project:', error);
     throw error;
   }
 };

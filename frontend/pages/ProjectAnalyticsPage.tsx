@@ -1,7 +1,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Project, Contract, Theme } from '../types';
-import { Plus, Search, FileText, ChevronRight, ChevronDown } from 'lucide-react';
+import { Plus, Search, FileText, ChevronRight, ChevronDown, Trash2 } from 'lucide-react';
 import { ContractDetailModal } from '../components/ContractDetailModal';
 
 interface ProjectAnalyticsPageProps {
@@ -11,9 +11,10 @@ interface ProjectAnalyticsPageProps {
   onNavigate: (view: string) => void;
   onOpenContract: (contractId: string) => void;
   theme: Theme;
+  onDelete?: (projectId: string) => void;
 }
 
-export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, contracts, setContracts, onNavigate, onOpenContract, theme }) => {
+export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ projects, contracts, setContracts, onNavigate, onOpenContract, theme, onDelete }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [openProjectId, setOpenProjectId] = useState<string | null>(null);
   const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number } | null>(null);
@@ -216,7 +217,8 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
                 const { totalReceivable, receivedAmount, totalPayable, paidAmount } = calculatePaymentProgress(projectContracts);
                 const receivePercent = totalReceivable > 0 ? Math.min((receivedAmount / totalReceivable) * 100, 100) : 0;
                 const paidPercent = totalPayable > 0 ? Math.min((paidAmount / totalPayable) * 100, 100) : 0;
-
+                const linkedContractsCount = contracts.filter(c => c.projectId === project.id).length;
+                const hasContracts = linkedContractsCount > 0;
                 return (
                   <tr key={project.id} className={`group cursor-pointer transition-all ${isDark ? 'hover:bg-[#333]' : 'hover:bg-[#e5e5e5]'}`}>
                     <td className="px-4 py-3">
@@ -311,13 +313,36 @@ export const ProjectAnalyticsPage: React.FC<ProjectAnalyticsPageProps> = ({ proj
                         <span className={`font-mono text-xs font-bold opacity-40 uppercase ${textSecondary}`}>--</span>
                       )}
                     </td>
+                    
+                    <td>
+                      {/* 删除按钮 */}
+                        <button
+                         onClick={(e) => {
+                           e.stopPropagation();
+                           if (!hasContracts && onDelete) {
+                             onDelete(project.id);
+                           }
+                         }}
+                         disabled={hasContracts} 
+                         className={`
+                           p-1.5 border-2 transition-all
+                           ${hasContracts 
+                             ? `border-gray-400 opacity-30 cursor-not-allowed ${textSecondary}` // 禁用样式：灰色、半透明、禁止手势
+                             : `${borderMain} hover:bg-red-500 hover:text-white hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 ${isDark ? 'text-red-400' : 'text-red-600'}` // 启用样式：红色、悬停效果
+                           }
+                         `}
+                         title={hasContracts ? `Cannot delete: ${linkedContractsCount} active contracts linked` : "Delete Project"}
+                       >
+                         <Trash2 className="w-4 h-4" />
+                       </button>
+                    </td>
                   </tr>
                 );
               })}
 
               {filteredProjects.length === 0 && (
                 <tr>
-                  <td colSpan={4} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
+                  <td colSpan={5} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
                     No projects found matching query.
                   </td>
                 </tr>

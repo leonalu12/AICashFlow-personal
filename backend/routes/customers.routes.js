@@ -3,7 +3,9 @@ const {
   getCustomersController,
   createCustomerController,
   getCustomerBehaviorController,
-  matchCustomerController
+  matchCustomerController,
+  updateCustomerController,
+  deleteCustomerController
 } = require('../controllers/customers.controller');
 
 
@@ -14,7 +16,9 @@ router.post('/', createCustomerController);
 
 router.post('/match', matchCustomerController);
 
-
 router.get('/:id/behavior', getCustomerBehaviorController);
+
+router.put('/:id', updateCustomerController);
+router.delete('/:id', deleteCustomerController);
 
 module.exports = router;

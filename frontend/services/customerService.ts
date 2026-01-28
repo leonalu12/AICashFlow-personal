@@ -9,6 +9,16 @@ export interface CustomerCreateData {
   contact_person?: string;
   organization_id?: string;
 }
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
 
 // Get all customers
 export const getCustomers = async (organizationId?: string): Promise<any[]> => {
@@ -89,4 +99,47 @@ export const getCustomerBehavior = async (clientId: string): Promise<ClientBehav
     console.error(`Error fetching behavior for customer ${clientId}:`, error);
     throw error;
   }
+};
+
+export const updateCustomer = async (customerId: string, updateData: Partial<CustomerCreateData>): Promise<any> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/customers/${customerId}`, { 
+      method: 'PUT',
+      headers: await getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify(updateData),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+    }
+
+    const result = await response.json();
+    return result;
+  } catch (error) {
+    console.error(`Error updating customer ${customerId}:`, error);
+    throw error;
+  }
+};
+
+export const deleteCustomer = async (customerId: string): Promise<void> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/customers/${customerId}`, { 
+      method: 'DELETE',
+      headers: await getAuthHeaders(),
+      credentials: 'include',
+    }); 
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new ApiError(
+        errorData.error || 'Delete failed', 
+        response.status, 
+        errorData.code
+        );
+    } 
+  } catch (error) {
+    console.error(`Error deleting customer ${customerId}:`, error);
+    throw error;
+  } 
 };

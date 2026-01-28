@@ -1,4 +1,4 @@
-const { getProjects, createProject } = require('../services/projects.services');
+const { getProjects, createProject, deleteProject } = require('../services/projects.services');
 
 const getProjectsController = async (req, res) => {
     try {
@@ -31,7 +31,37 @@ const createProjectController = async (req, res) => {
     }
 };
 
+const deleteProjectController = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    await deleteProject(id);
+    res.status(200).json({ 
+      success: true, 
+      message: 'Project deleted successfully' 
+    });
+  } catch (error) {
+    if (error.code === 'HAS_CONTRACTS') {
+      return res.status(409).json({ 
+        error: error.message,
+        code: 'HAS_CONTRACTS' 
+      });
+    }
+    
+    if (error.code === 'DB_CONSTRAINT_VIOLATION') {
+      return res.status(409).json({ 
+        error: 'Cannot delete: Project is linked to other records.',
+        code: 'DB_CONSTRAINT_VIOLATION'
+      });
+    }
+    console.error('Delete Project Error:', error);
+    res.status(500).json({ error: error.message || 'Server error' });
+  }
+};
+
+
 module.exports = {
     getProjectsController,
-    createProjectController
+    createProjectController,
+    deleteProjectController
 };
