@@ -70,6 +70,7 @@ async function getCashflowStats({ org_id, timeframe }) {
         due_date,
         paid_date,
         amount,
+        status,
         paid_amount,
         contracts!inner (
           title,
@@ -130,16 +131,12 @@ async function getCashflowStats({ org_id, timeframe }) {
     
     // 特殊处理：如果是季度视图，要把具体日期归一化到该季度的 Key (e.g., 2025-02-15 -> 2025-01)
     if (timeframe === 'quarter') {
-        // quarter 下 unit='quarter', cursor add 1 quarter, key 为 YYYY-MM (季度的开始月)
-        // 我们需要把 dateObj 转换成该季度的标识
-        // [修正]: 让 key 对应预填充的逻辑
-        // 所以我们要把任意日期转成那个季度的首月
         const qStart = dateObj.startOf('quarter'); 
         key = qStart.format(dateFormat); 
     }
 
     const bucket = aggregationMap.get(key);
-    if (!bucket) return; // 理论上不应该发生，除非范围判断有误
+    if (!bucket) return; 
 
     // 2. 累加金额
     const val = Number(amount);
@@ -161,27 +158,36 @@ async function getCashflowStats({ org_id, timeframe }) {
       direction: direction,
       date: dateStr,      // 这里显示该笔金额实际发生的日期（Paid Date 或 Due Date）
       type: type,         // 'PAID' or 'DUE' (用于前端区分显示)
-      original_total: term.amount // 可选：显示原始总额
+      original_total: term.amount 
     });
   };
-
+  const today = dayjs().startOf('day');
   // --- 核心拆分循环 ---
-  rawTransactions.forEach(term => {
-    const totalAmount = Number(term.amount || 0);
-    const paidAmount = Number(term.paid_amount || 0);
-    const remainingAmount = totalAmount - paidAmount;
+    rawTransactions.forEach(term => {
+        const totalAmount = Number(term.amount || 0);
+        const paidAmount = Number(term.paid_amount || 0);
+        const remainingAmount = totalAmount - paidAmount;
 
-    // A. 处理已付部分 (Paid Portion) -> 落在 Paid Date
-    if (paidAmount > 0 && term.paid_date) {
-      addToBucket(term.paid_date, paidAmount, term, 'PAID');
-    }
+        // A. 处理已付部分 (已经落袋的钱)
+        // 只要有实付金额，就根据其实际发生日期（paid_date）计入图表
+        if (paidAmount > 0 && term.paid_date) {
+          addToBucket(term.paid_date, paidAmount, term, 'PAID');
+        }
 
-    // B. 处理未付部分 (Remaining Portion) -> 落在 Due Date
-    // 注意：只有当有剩余金额时才显示
-    if (remainingAmount > 0 && term.due_date) {
-      addToBucket(term.due_date, remainingAmount, term, 'DUE');
-    }
-  });
+        // B. 处理剩余部分 (还没到账的钱)
+        if (remainingAmount > 0 && term.due_date) {
+          const dueDateObj = dayjs(term.due_date);
+          
+          // 逻辑判断：
+          // 1. 如果 due_date 在今天之前 (isBefore today)，说明是“逾期未付”，拦截。
+          // 2. 如果 due_date 是今天或以后 (!isBefore today)，说明是“计划中”，显示。
+          if (!dueDateObj.isBefore(today)) {
+            addToBucket(term.due_date, remainingAmount, term, 'DUE');
+          } else {
+           console.log(`Filtered overdue balance: ${remainingAmount} for ${term.id}`);
+          }
+        }
+      });
 
   // ==========================================
   // 4. 组装最终数组
@@ -238,18 +244,18 @@ async function getCashflowStats({ org_id, timeframe }) {
 
   const totalNet = totalInflow - totalOutflow;
 
-  return {
-    chartData: filledChartData,
-    periodSummary: {
-      inflow: totalInflow,
-      outflow: totalOutflow,
-      net: totalNet,
-      // 注意：prevTotals 这里还是用的 RPC 结果，如果需要极致严谨，prevTotals 也要用同样的逻辑重算
-      inflowChange: calculateChange(totalInflow, Number(prevTotals.inflow)),
-      outflowChange: calculateChange(totalOutflow, Number(prevTotals.outflow)),
-      netChange: calculateChange(totalNet, Number(prevTotals.net_flow))
-    }
+  const finalResult = {
+  chartData: filledChartData,
+      periodSummary: {
+        inflow: totalInflow,
+        outflow: totalOutflow,
+        net: totalNet,
+        inflowChange: calculateChange(totalInflow, Number(prevTotals.inflow)),
+        outflowChange: calculateChange(totalOutflow, Number(prevTotals.outflow)),
+        netChange: calculateChange(totalNet, Number(prevTotals.net_flow))
+      }
   };
+  return finalResult;
 }
 
 module.exports = {

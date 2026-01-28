@@ -166,17 +166,6 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
     return 'Refresh monthly insight and cache';
   }, [cooldownRemainingMs]);
 
-
-  const inflowBreakdown = useMemo(
-    () => parseInflowBreakdown(insight?.text || '', { inflow: summary.inflow }),
-    [insight, summary.inflow]
-  );
-  const outflowBreakdown = useMemo(() => parseOutflowBreakdown(insight?.text || ''), [insight]);
-  const netFlowBreakdown = useMemo(
-    () => parseNetFlowBreakdown(insight?.text || '', summary.net),
-    [insight, summary.net]
-  );
-
   // --- Data Fetching ---
   useEffect(() => {
     const fetchData = async () => {
@@ -328,28 +317,18 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
     const chartData = useMemo(() => {
       if (!rawData || !Array.isArray(rawData) || rawData.length === 0) return [];
       
-      const today = dayjs();
-
-      // [修改点]：如果是 Year 或 Quarter 视图，只要是“同月”就算 Current
-      const comparisonUnit = (timeframe === 'year' || timeframe === 'quarter') ? 'month' : 'day';
-
+      // 直接返回后端计算好的 netActual 和 netFuture
       return rawData.map(item => {
         if (!item) return null;
         
-        const itemDate = dayjs(item.date);
-
-        const isPast = itemDate.isBefore(today, comparisonUnit);
-        const isFuture = itemDate.isAfter(today, comparisonUnit);
-        const isCurrent = itemDate.isSame(today, comparisonUnit); 
-
         return {
           ...item,
-          netActual: (isPast || isCurrent) ? item.net : null,
-          netFuture: (isFuture || isCurrent) ? item.net : null
+          netActual: item.netActual,
+          netFuture: item.netFuture
         }; 
       }).filter(Boolean);
-      
-    }, [rawData, timeframe]); 
+    }, [rawData]);
+
   // --- Helpers ---
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('en-US', {
