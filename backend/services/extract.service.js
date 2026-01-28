@@ -55,9 +55,93 @@ function normName(s) {
   return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+// 移除公司后缀，提取核心公司名
+function removeCompanySuffix(name) {
+  if (!name) return '';
+  const normalized = normName(name);
+  
+  // 常见的公司后缀（按长度从长到短排序，避免部分匹配问题）
+  const suffixes = [
+    'limited liability company',
+    'public limited company',
+    'private limited company',
+    'limited liability partnership',
+    'professional limited liability',
+    'limited liability',
+    'corporation',
+    'incorporated',
+    'company limited',
+    'limited',
+    'ltd\\.',
+    'ltd',
+    'llc',
+    'inc\\.',
+    'inc',
+    'corp\\.',
+    'corp',
+    'co\\.',
+    'co',
+    'pty\\.?\\s*ltd\\.?',
+    'pty',
+    'gmbh',
+    's\\.?a\\.?',
+    'ag',
+    'company',
+    'companies',
+  ];
+  
+  let cleaned = normalized;
+  for (const suffix of suffixes) {
+    const regex = new RegExp(`\\s*\\b${suffix}\\b\\.?\\s*$`, 'i');
+    cleaned = cleaned.replace(regex, '').trim();
+  }
+  
+  return cleaned;
+}
+
+// 精确匹配（原有逻辑）
 function isSameCompany(a, b) {
   if (!a || !b) return false;
   return normName(a) === normName(b);
+}
+
+// 模糊匹配：支持 "Delphi Analytics Ltd." 匹配 "Delphi Analytics"
+function isFuzzyMatchCompany(contractName, registeredName) {
+  if (!contractName || !registeredName) return false;
+  
+  // 1. 先尝试精确匹配
+  if (isSameCompany(contractName, registeredName)) {
+    return true;
+  }
+  
+  // 2. 移除后缀后比较核心名称
+  const contractCore = removeCompanySuffix(contractName);
+  const registeredCore = removeCompanySuffix(registeredName);
+  
+  if (contractCore && registeredCore) {
+    // 核心名称完全匹配
+    if (contractCore === registeredCore) {
+      return true;
+    }
+    
+    // 一个包含另一个（双向检查）
+    if (contractCore.includes(registeredCore) || registeredCore.includes(contractCore)) {
+      return true;
+    }
+  }
+  
+  // 3. 如果核心名称太短（少于3个字符），回退到原始名称的部分匹配
+  const normContract = normName(contractName);
+  const normRegistered = normName(registeredName);
+  
+  // 检查是否一个名称包含另一个的核心部分（至少3个字符）
+  if (normContract.length >= 3 && normRegistered.length >= 3) {
+    if (normContract.includes(normRegistered) || normRegistered.includes(normContract)) {
+      return true;
+    }
+  }
+  
+  return false;
 }
 
 // 从 description 中提取合同双方的实际公司名
@@ -86,31 +170,36 @@ function extractPartiesFromDescription(description) {
   return parties;
 }
 
-// 检查 ourOrgName 是否在合同实际双方中
+// 检查 ourOrgName 是否在合同实际双方中（使用模糊匹配）
 function isOurOrgInContractParties(ourOrgName, description) {
   if (!ourOrgName || !description) return false;
   
   const parties = extractPartiesFromDescription(description);
   console.log(`[extract.service] Parties found in description: ${JSON.stringify(parties)}`);
   
-  // 检查 ourOrgName 是否匹配任一方
+  // 使用模糊匹配检查 ourOrgName 是否匹配任一方
   for (const party of parties) {
-    if (isSameCompany(party, ourOrgName)) {
-      return true;
-    }
-    // 也检查部分匹配（如 "Delphi Analytics" 是否包含在 "Delphi Analytics Ltd."）
-    if (normName(party).includes(normName(ourOrgName)) || normName(ourOrgName).includes(normName(party))) {
+    if (isFuzzyMatchCompany(party, ourOrgName)) {
+      console.log(`[extract.service] ✅ Fuzzy match: "${party}" matches "${ourOrgName}"`);
       return true;
     }
   }
   
   // 后备检查：如果正则没有提取到公司名（可能因为公司名没有后缀），
-  // 直接在 description 文本中搜索 ourOrgName
+  // 直接在 description 文本中搜索 ourOrgName（使用模糊匹配）
   const normalizedDesc = normName(description);
   const normalizedOrg = normName(ourOrgName);
+  const orgCore = removeCompanySuffix(ourOrgName);
   
+  // 检查完整名称匹配
   if (normalizedDesc.includes(normalizedOrg)) {
     console.log(`[extract.service] ✅ ourOrgName "${ourOrgName}" found directly in description text`);
+    return true;
+  }
+  
+  // 检查核心名称匹配（移除后缀后）
+  if (orgCore && normalizedDesc.includes(normName(orgCore))) {
+    console.log(`[extract.service] ✅ ourOrgName core "${orgCore}" found in description text`);
     return true;
   }
   
@@ -126,20 +215,27 @@ function isOurOrgInContractParties(ourOrgName, description) {
   return false;
 }
 
-// 检查原始文本中是否提到 ourOrgName（用于没有 description 时的兜底检查）
+// 检查原始文本中是否提到 ourOrgName（用于没有 description 时的兜底检查，使用模糊匹配）
 function isOurOrgMentionedInText(ourOrgName, rawText) {
   if (!ourOrgName || !rawText) return false;
   
   const normalizedOrg = normName(ourOrgName);
   const normalizedText = normName(rawText);
+  const orgCore = removeCompanySuffix(ourOrgName);
   
-  // 检查是否在原始文本中出现
+  // 检查完整名称是否在原始文本中出现
   if (normalizedText.includes(normalizedOrg)) {
     console.log(`[extract.service] ✅ ourOrgName "${ourOrgName}" found in raw text`);
     return true;
   }
   
-  // 检查部分匹配（如 "Delphi" in "Delphi Analytics"）
+  // 检查核心名称（移除后缀后）是否在文本中
+  if (orgCore && normalizedText.includes(normName(orgCore))) {
+    console.log(`[extract.service] ✅ ourOrgName core "${orgCore}" found in raw text`);
+    return true;
+  }
+  
+  // 检查主要词汇匹配（如 "Delphi" in "Delphi Analytics"）
   const orgParts = normalizedOrg.split(' ').filter(p => p.length > 3);
   for (const part of orgParts) {
     if (normalizedText.includes(part)) {
@@ -166,7 +262,7 @@ function extractCounterpartyByRegex(rawText, ourOrgName) {
   while ((m = companyRegex.exec(rawText)) !== null) {
     const name = String(m[1] || '').trim();
     if (!name) continue;
-    if (isSameCompany(name, ourOrgName)) continue;
+    if (isFuzzyMatchCompany(name, ourOrgName)) continue;
     candidates.add(name);
   }
 
@@ -175,7 +271,7 @@ function extractCounterpartyByRegex(rawText, ourOrgName) {
     const labeled = rawText.match(/Company Name\s*:\s*([^\n\r]+)/gi) || [];
     for (const line of labeled) {
       const v = line.split(':').slice(1).join(':').trim();
-      if (v && !isSameCompany(v, ourOrgName)) candidates.add(v);
+      if (v && !isFuzzyMatchCompany(v, ourOrgName)) candidates.add(v);
     }
   }
 
@@ -221,9 +317,11 @@ async function extractContract(files, options = {}) {
         partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
       }
     } else if (ourOrgName) {
-      // 如果没有 description，回退到原有逻辑
-      if (!isSameCompany(extracted.organization_name, ourOrgName) &&
-          !isSameCompany(extracted.customer_name, ourOrgName)) {
+      // 如果没有 description，使用模糊匹配检查
+      const orgMatches = isFuzzyMatchCompany(extracted.organization_name, ourOrgName);
+      const customerMatches = isFuzzyMatchCompany(extracted.customer_name, ourOrgName);
+      
+      if (!orgMatches && !customerMatches) {
         partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
       }
     }
@@ -345,9 +443,9 @@ async function extractContract(files, options = {}) {
       console.warn('[extract.service] ⚠️ ourOrgName is null/undefined, cannot set organization_name');
     }
 
-    // ✅ 强硬：customer_name 绝对不能等于我方
-    if (ourOrgName && isSameCompany(extracted.customer_name, ourOrgName)) {
-      console.log(`[extract.service] ⚠️ customer_name "${extracted.customer_name}" equals ourOrgName "${ourOrgName}", setting to null`);
+    // ✅ 强硬：customer_name 绝对不能等于我方（使用模糊匹配）
+    if (ourOrgName && isFuzzyMatchCompany(extracted.customer_name, ourOrgName)) {
+      console.log(`[extract.service] ⚠️ customer_name "${extracted.customer_name}" matches ourOrgName "${ourOrgName}" (fuzzy match), setting to null`);
       extracted.customer_name = null;
       const guessed = extractCounterpartyByRegex(text, ourOrgName);
       if (guessed) {
@@ -383,7 +481,7 @@ If cannot find, return null.
 
         try {
           const partyFixJson = tryParseJsonLenient(partyFixText);
-          if (partyFixJson?.customer_name && !isSameCompany(partyFixJson.customer_name, ourOrgName)) {
+          if (partyFixJson?.customer_name && !isFuzzyMatchCompany(partyFixJson.customer_name, ourOrgName)) {
             extracted.customer_name = partyFixJson.customer_name;
             console.log(`✅ partyFix: extracted customer_name = "${extracted.customer_name}"`);
           }
@@ -395,7 +493,7 @@ If cannot find, return null.
           const customerNameMatch = partyFixText.match(/"customer_name"\s*:\s*"([^"]+)"/);
           if (customerNameMatch && customerNameMatch[1]) {
             const extractedName = customerNameMatch[1].trim();
-            if (extractedName && !isSameCompany(extractedName, ourOrgName)) {
+            if (extractedName && !isFuzzyMatchCompany(extractedName, ourOrgName)) {
               extracted.customer_name = extractedName;
               console.log(`✅ partyFix (regex fallback): extracted customer_name = "${extracted.customer_name}"`);
             }
@@ -467,7 +565,7 @@ ${text}
 
       if (ourOrgName) extracted.organization_name = ourOrgName;
 
-      if (ourOrgName && isSameCompany(extracted.customer_name, ourOrgName)) {
+      if (ourOrgName && isFuzzyMatchCompany(extracted.customer_name, ourOrgName)) {
         extracted.customer_name = null;
         const guessed = extractCounterpartyByRegex(fixedText, ourOrgName);
         if (guessed) extracted.customer_name = guessed;

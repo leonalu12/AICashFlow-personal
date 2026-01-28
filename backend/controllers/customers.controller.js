@@ -157,6 +157,83 @@ function normName(s) {
     .trim();
 }
 
+// 移除公司后缀，提取核心公司名（用于模糊匹配）
+function removeCompanySuffix(name) {
+  if (!name) return '';
+  const normalized = normName(name);
+  
+  // 常见的公司后缀（按长度从长到短排序，避免部分匹配问题）
+  const suffixes = [
+    'limited liability company',
+    'public limited company',
+    'private limited company',
+    'limited liability partnership',
+    'professional limited liability',
+    'limited liability',
+    'corporation',
+    'incorporated',
+    'company limited',
+    'limited',
+    'ltd',
+    'llc',
+    'inc',
+    'corp',
+    'co',
+    'pty',
+    'gmbh',
+    'sa',
+    'ag',
+    'company',
+    'companies',
+  ];
+  
+  let cleaned = normalized;
+  for (const suffix of suffixes) {
+    const regex = new RegExp(`\\s*\\b${suffix}\\b\\.?\\s*$`, 'i');
+    cleaned = cleaned.replace(regex, '').trim();
+  }
+  
+  return cleaned;
+}
+
+// 模糊匹配：支持 "Delphi Analytics Ltd." 匹配 "Delphi Analytics"
+function isFuzzyMatchCustomer(extractedName, registeredName) {
+  if (!extractedName || !registeredName) return false;
+  
+  // 1. 先尝试精确匹配（使用现有的 normName）
+  const normExtracted = normName(extractedName);
+  const normRegistered = normName(registeredName);
+  
+  if (normExtracted === normRegistered) {
+    return true;
+  }
+  
+  // 2. 移除后缀后比较核心名称
+  const extractedCore = removeCompanySuffix(extractedName);
+  const registeredCore = removeCompanySuffix(registeredName);
+  
+  if (extractedCore && registeredCore) {
+    // 核心名称完全匹配
+    if (extractedCore === registeredCore) {
+      return true;
+    }
+    
+    // 一个包含另一个（双向检查）
+    if (extractedCore.includes(registeredCore) || registeredCore.includes(extractedCore)) {
+      return true;
+    }
+  }
+  
+  // 3. 如果核心名称太短（少于3个字符），回退到原始名称的部分匹配
+  if (normExtracted.length >= 3 && normRegistered.length >= 3) {
+    if (normExtracted.includes(normRegistered) || normRegistered.includes(normExtracted)) {
+      return true;
+    }
+  }
+  
+  return false;
+}
+
 const matchCustomerController = async (req, res) => {
   try {
     const extractedName = req.body?.extractedName;
@@ -172,11 +249,11 @@ const matchCustomerController = async (req, res) => {
     const { orgId } = req.auth;
     const customers = await getCustomersByOrgId(orgId);
 
-    const target = normName(extractedName);
-
-    const hit = customers.find(c => normName(c.customer_name) === target);
+    // 使用模糊匹配查找客户
+    const hit = customers.find(c => isFuzzyMatchCustomer(extractedName, c.customer_name));
 
     if (hit) {
+      console.log(`[matchCustomerController] ✅ Fuzzy match: "${extractedName}" matches "${hit.customer_name}"`);
       return res.json({
         matched: true,
         customer: { id: hit.id, customer_name: hit.customer_name },
@@ -184,6 +261,7 @@ const matchCustomerController = async (req, res) => {
       });
     }
 
+    console.log(`[matchCustomerController] ⚠️ No match found for: "${extractedName}"`);
     return res.json({
       matched: false,
       suggested_name: extractedName.trim(),
