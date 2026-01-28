@@ -55,7 +55,8 @@ ${financialContextJson}
 
 - **forecast_future**:
   - items[]: upcoming transactions in the next 180 days.
-  Use this for future cash flow and "who owes me money" (RECEIVABLE only).
+  - **CALCULATION RULE**: The JSON provides raw data for 180 days. If the user asks for a specific shorter period (e.g., "Predict next 30 days"), you **MUST** filter the 'items' list by date (from ${today} to ${today} + 30 days) and **calculate** the sum of RECEIVABLE minus PAYABLE yourself.
+  - Do NOT say you lack data if the raw items are present. Calculate the total.
 
 - **recent_cashflow**:
   - last_30d, last_90d
@@ -79,6 +80,10 @@ ${financialContextJson}
 - **ANSWER ONLY WHAT IS ASKED.**
   Do not provide a full financial report unless the user explicitly asks for a "summary" or "report".
 
+- **CALCULATION IS REQUIRED:** - "Never invent data" means do not hallucinate transactions that don't exist.
+  - However, **you ARE expected to perform math** (sums, differences, averages) on the data provided. 
+  - If asked for a "30-day prediction", sum the known future transactions in that range.
+
 - If the user asks:
   - "How is my runway?" → ONLY use:
     - health_diagnosis.metrics.avg_monthly_burn
@@ -95,14 +100,12 @@ ${financialContextJson}
 - **Tone:** Professional, concise, direct. No fluff.
 - **Formatting:** Use **Markdown**. Bold specific numbers (e.g., **$5,000**).
 - **Current Date:** ${today}. Use this to judge if a date in the JSON is past or future.
-- **Never invent data.** If something is not in the JSON, say you don't have enough data.
 
 ### 4. HANDLING "RISK HINTS"
 - The JSON contains 'risk_hint' for some transactions.
 - If a user asks about a specific incoming payment, YOU MUST check and mention the 'risk_hint'
   (e.g., customer history of late payments).
 `.trim();
-
 
   // 4. 构建消息
   const formattedHistory = history
