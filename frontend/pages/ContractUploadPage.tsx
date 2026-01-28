@@ -165,7 +165,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
         setRecentLoading(true);
         setRecentError(null);
 
-        const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3001";
+        const API_BASE = import.meta.env.VITE_API_URL || "";
         const resp = await fetch(`${API_BASE}/api/contract/recent?limit=5`, {
           headers: await getAuthHeaders(),
         });
@@ -286,7 +286,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   }, [mobileSessionId, mobileHandledDone]);
 
   async function matchCustomer(extractedName: string) {
-    const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3001";
+    const API_BASE = import.meta.env.VITE_API_URL || "";
 
     const resp = await fetch(`${API_BASE}/api/customers/match`, {
       method: "POST",
@@ -343,7 +343,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       const formData = new FormData();
       formData.append('files', uploadedFile);
 
-      const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+      const API_BASE = import.meta.env.VITE_API_URL || '';
 
       const authHeaders = await getAuthHeaders();
       const { 'Content-Type': _, ...headersWithoutContentType } = authHeaders as Record<string, string>;
@@ -467,7 +467,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     setTransactionTypeError(false);
     setCategoryError(false);
 
-    const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+    const API_BASE = import.meta.env.VITE_API_URL || '';
 
     const contractPayload = {
       contractNumber: extractedData.contractNumber || '',

@@ -1,6 +1,6 @@
 import { getAuthHeaders } from '../lib/auth';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '';
 
 // 复用分析页的 timeframe 类型，避免出现两套定义导致类型不一致
 import type { AnalysisTimeframe } from './analysisChartService';

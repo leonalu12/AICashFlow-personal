@@ -37,7 +37,11 @@ For SMB owners and financial staff, managing cash flow and tracking customer com
 
 ## 📘 User Manual (Leasing Broker / Property Manager Scenario)
 
-- User manual (English, leasing broker scenario, full feature coverage): `docs/leasing-broker-user-manual-zh.md`
+- User manual (leasing broker scenario, full feature coverage): `docs/leasing-broker-user-manual-zh.md`
+
+## 🚀 Deployment
+
+- AWS deployment (EC2 + Docker Compose): `docs/deploy-aws-zh.md`
 
 ## 🛠 Tech Stack
 

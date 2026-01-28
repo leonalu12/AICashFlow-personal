@@ -5,14 +5,14 @@ FROM node:18-alpine
   # Copy package files
   COPY package*.json ./
 
-  # Install dependencies
-  RUN npm ci --only=production
+# Install production dependencies
+RUN npm ci --omit=dev
 
   # Copy application files
   COPY . .
 
-  # Expose port (adjust based on your server.js port)
-  EXPOSE 3000
+# Backend listens on PORT (default 3001)
+EXPOSE 3001
 
   # Start the application
   CMD ["npm", "start"]

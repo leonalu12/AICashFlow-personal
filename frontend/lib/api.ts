@@ -114,7 +114,9 @@ export const authenticatedFetch = async (
  * Helper function to get API base URL
  */
 export const getApiBaseUrl = (): string => {
-  return import.meta.env.VITE_API_URL || 'http://localhost:3001';
+  // Default to same-origin so production (nginx) can reverse-proxy /api to backend.
+  // If you deploy frontend/backend separately, set VITE_API_URL to your backend origin (e.g. https://api.example.com).
+  return import.meta.env.VITE_API_URL || '';
 };
 
 /**
