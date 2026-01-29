@@ -935,7 +935,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
               {/* Transaction Type + Category */}
               <div className="cupGrid2">
-                <div>
+                <div className={extractedData?.type !== 'receivable' && extractedData?.type !== 'payable' ? 'cupTxTypeUnchosen' : ''}>
                   <label className="cupLabel">Transaction Type（*CHOOSE）</label>
                   <div className={`cupToggleWrap ${transactionTypeError ? 'cupToggleWrapError' : ''}`}>
                     <button
@@ -961,7 +961,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                   </div>
                 </div>
 
-                <div>
+                <div className={!category ? 'cupCategoryUnchosen' : ''}>
                   <label className="cupLabel">Category（*CHOOSE）</label>
                   <div className={`cupToggleWrap ${categoryError ? 'cupToggleWrapError' : ''}`}>
                     <button
@@ -970,10 +970,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                         setCategory('fixed');
                         setCategoryError(false);
                       }}
-                      className={`cupToggleBtn ${category === 'fixed'
-                        ? (isDark ? 'cupToggleActiveFixedDark' : 'cupToggleActiveFixedLight')
-                        : ''
-                        }`}
+                      className={`cupToggleBtn ${category === 'fixed' ? 'cupToggleActiveIn' : ''}`}
                     >
                       Fixed
                     </button>
@@ -983,10 +980,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                         setCategory('variable');
                         setCategoryError(false);
                       }}
-                      className={`cupToggleBtn ${category === 'variable'
-                        ? (isDark ? 'cupToggleActiveVarDark' : 'cupToggleActiveVarLight')
-                        : ''
-                        }`}
+                      className={`cupToggleBtn ${category === 'variable' ? 'cupToggleActiveIn' : ''}`}
                     >
                       Variable
                     </button>

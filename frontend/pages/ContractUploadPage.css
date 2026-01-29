@@ -732,24 +732,14 @@
   color: #fff;
 }
 
-.cupToggleActiveFixedLight {
-  background: #000;
-  color: #fff;
+/* Transaction Type / Category 未选时：红色字 + 红色框；选中后恢复黑色 */
+.cupTxTypeUnchosen .cupLabel,
+.cupCategoryUnchosen .cupLabel {
+  color: var(--danger) !important;
 }
-
-.cupToggleActiveFixedDark {
-  background: #fff;
-  color: #000;
-}
-
-.cupToggleActiveVarLight {
-  background: #000;
-  color: #fff;
-}
-
-.cupToggleActiveVarDark {
-  background: #fff;
-  color: #000;
+.cupTxTypeUnchosen .cupToggleWrap,
+.cupCategoryUnchosen .cupToggleWrap {
+  border-color: var(--danger) !important;
 }
 
 /* Payment Schedule block */
