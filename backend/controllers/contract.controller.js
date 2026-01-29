@@ -179,14 +179,8 @@ const determinePaymentStatus = (dueDate, paidAmount, amount, paidDate, currentSt
       return 'OVERDUE';
     }
 
-    // If no paid_date but fully paid:
-    // - If due_date hasn't passed yet → PAID (assumed paid on time)
-    // - If due_date has passed → OVERDUE (no proof it was paid on time)
-    if (!isOverdue) {
-      return 'PAID';
-    }
-    // Due date has passed but no paid_date → OVERDUE
-    return 'OVERDUE';
+    // If no paid_date but fully paid → PAID (payment was received in full)
+    return 'PAID';
   }
 
   // Check if overdue (takes priority over partial)
@@ -203,6 +197,38 @@ const determinePaymentStatus = (dueDate, paidAmount, amount, paidDate, currentSt
   return 'PENDING';
 };
 
+// Helper function to update contract status based on payment terms
+const updateContractStatus = async (contractId, orgId) => {
+  try {
+    // Get all payment terms for this contract
+    const { data: paymentTerms, error } = await supabase
+      .from('payment_terms')
+      .select('status')
+      .eq('contract_id', contractId)
+      .eq('organization_id', orgId);
+
+    if (error) {
+      console.error('Error fetching payment terms for contract status:', error);
+      return;
+    }
+
+    // Check if any payment is overdue
+    const hasOverdue = paymentTerms?.some(pt => pt.status === 'OVERDUE');
+
+    // Update contract status - contracts only have NORMAL or ABNORMAL status
+    const contractStatus = hasOverdue ? 'ABNORMAL' : 'NORMAL';
+
+    await supabase
+      .from('contracts')
+      .update({ status: contractStatus })
+      .eq('id', contractId)
+      .eq('organization_id', orgId);
+
+  } catch (err) {
+    console.error('Error updating contract status:', err);
+  }
+};
+
 // Helper function to recalculate and update payment term statuses
 // This ensures overdue payments are correctly marked even if they weren't updated
 const recalculatePaymentTermStatuses = async (paymentTerms, orgId) => {
@@ -210,7 +236,6 @@ const recalculatePaymentTermStatuses = async (paymentTerms, orgId) => {
     return paymentTerms;
   }
 
-  const today = new Date().toISOString().split('T')[0];
   const updates = [];
 
   for (const term of paymentTerms) {
@@ -252,41 +277,17 @@ const recalculatePaymentTermStatuses = async (paymentTerms, orgId) => {
 
   if (updates.length > 0) {
     console.log(`Recalculated ${updates.length} payment term status(es)`);
+
+    // Update contract status for all affected contracts
+    const affectedContractIds = [...new Set(
+      updates.map(u => paymentTerms.find(t => t.id === u.id)?.contract_id).filter(Boolean)
+    )];
+    for (const contractId of affectedContractIds) {
+      await updateContractStatus(contractId, orgId);
+    }
   }
 
   return paymentTerms;
-};
-
-// Helper function to update contract status based on payment terms
-const updateContractStatus = async (contractId, orgId) => {
-  try {
-    // Get all payment terms for this contract
-    const { data: paymentTerms, error } = await supabase
-      .from('payment_terms')
-      .select('status')
-      .eq('contract_id', contractId)
-      .eq('organization_id', orgId);
-
-    if (error) {
-      console.error('Error fetching payment terms for contract status:', error);
-      return;
-    }
-
-    // Check if any payment is overdue
-    const hasOverdue = paymentTerms?.some(pt => pt.status === 'OVERDUE');
-
-    // Update contract status - contracts only have NORMAL or ABNORMAL status
-    const contractStatus = hasOverdue ? 'ABNORMAL' : 'NORMAL';
-
-    await supabase
-      .from('contracts')
-      .update({ status: contractStatus })
-      .eq('id', contractId)
-      .eq('organization_id', orgId);
-
-  } catch (err) {
-    console.error('Error updating contract status:', err);
-  }
 };
 
 // 2. 控制器函数：GET /api/contract
