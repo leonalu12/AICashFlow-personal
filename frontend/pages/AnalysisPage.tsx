@@ -98,6 +98,14 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
   const [isActionPlanVisible, setIsActionPlanVisible] = useState(true);
 
   const chartAreaRef = useRef<HTMLDivElement>(null);
+  const chartSplitRef = useRef<HTMLDivElement>(null);
+  const chartSplitUserResizedRef = useRef(false);
+  const [chartHeightPx, setChartHeightPx] = useState<number | null>(null);
+
+  const CHART_MIN_PX = 260;
+  const INSIGHT_MIN_PX = 220;
+  const SPLIT_DIVIDER_PX = 10;
+  const DEFAULT_CHART_SHARE = 3.5 / (3.5 + 1.5); // keep current ~70/30 default
 
   // AI Insight State
   const [insightLoading, setInsightLoading] = useState(false);
@@ -313,6 +321,78 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
     })();
   }, [itemsSummaryCacheKey, itemsTimeframe]);
 
+  const clampChartHeight = (desired: number, total: number) => {
+    const max = Math.max(CHART_MIN_PX, total - SPLIT_DIVIDER_PX - INSIGHT_MIN_PX);
+    return Math.min(Math.max(desired, CHART_MIN_PX), max);
+  };
+
+  // Initialize the chart/insight vertical split once (no persistence; don't override after user drags).
+  useEffect(() => {
+    if (isInsightExpanded) return; // when expanded, the split isn't visible/used
+    const el = chartSplitRef.current;
+    if (!el) return;
+
+    const computeInitial = () => {
+      const total = el.clientHeight || 0;
+      if (!total) return;
+      const desired = Math.round((total - SPLIT_DIVIDER_PX) * DEFAULT_CHART_SHARE);
+      const next = clampChartHeight(desired, total);
+      setChartHeightPx((prev) => prev ?? next);
+    };
+
+    computeInitial();
+
+    // Keep initial split in sync with container resizing (only until user manually resizes).
+    const ro = new ResizeObserver(() => {
+      if (chartSplitUserResizedRef.current) return;
+      computeInitial();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isInsightExpanded]);
+
+  const handleSplitMouseDown = (e: React.MouseEvent) => {
+    if (isInsightExpanded) return;
+    const el = chartSplitRef.current;
+    if (!el) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    chartSplitUserResizedRef.current = true;
+
+    const total = el.clientHeight || 0;
+    const startY = e.clientY;
+    const startHeight =
+      typeof chartHeightPx === 'number'
+        ? chartHeightPx
+        : clampChartHeight(Math.round((total - SPLIT_DIVIDER_PX) * DEFAULT_CHART_SHARE), total);
+
+    // Ensure we have a concrete starting height.
+    setChartHeightPx(startHeight);
+
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect as any;
+    document.body.style.cursor = 'ns-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev: MouseEvent) => {
+      const delta = ev.clientY - startY; // up = negative => smaller chart (as requested)
+      const next = clampChartHeight(startHeight + delta, total);
+      setChartHeightPx(next);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect || '';
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp, { once: true });
+  };
+
   // --- Data Processing ---
     const chartData = useMemo(() => {
       if (!rawData || !Array.isArray(rawData) || rawData.length === 0) return [];
@@ -341,11 +421,11 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
 
   const openItemsPanel = async (moduleKey: InsightModuleKey) => {
     const titles: Record<InsightModuleKey, string> = {
-      ar_overdue: 'AR Overdue',
-      ap_next30: 'AP & Next 30 Days',
-      ar_next30: 'AR & Next 30 Days',
-      aging_ar: 'Overdue Aging (AR only)',
-      fixed_variable: 'Fixed vs Variable (Paid Payables)',
+      ap_next30: 'Accounts Payable Due in the Next 30 Days',
+      ar_next30: 'Accounts Receivable Due in the Next 30 Days',
+      ar_overdue: 'Past-Due Accounts Receivable',
+      aging_ar: 'Overdue Aging Analysis (Accounts Receivable Only)',
+      fixed_variable: 'Fixed vs Variable Expenses Analysis',
       action_plan: 'Action Plan + Risk Watchlist'
     };
     setItemsPanel({ moduleKey, title: titles[moduleKey] });
@@ -497,8 +577,17 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
             </div>
           </div>
 
+          {/* Chart + Insight (vertical split) */}
+          <div ref={chartSplitRef} className="flex-1 min-h-0 flex flex-col">
           {/* Chart Container */}
-          <div className="flex-[3.5] flex min-h-0 relative gap-4">
+          <div
+            className={`min-h-0 relative gap-4 ${isInsightExpanded ? 'flex-1 flex' : 'flex flex-none'}`}
+            style={
+              !isInsightExpanded && typeof chartHeightPx === 'number'
+                ? { height: chartHeightPx, minHeight: CHART_MIN_PX }
+                : undefined
+            }
+          >
 
             {/* Expanded AI Insight - In-Place */}
             {isInsightExpanded && (
@@ -846,13 +935,40 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
             </div>
           </div>
 
+          {/* Draggable divider (only when not expanded) */}
+          {!isInsightExpanded && (
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              onMouseDown={handleSplitMouseDown}
+              className={`relative ${borderMain} border-t-2 z-20`}
+              style={{ height: SPLIT_DIVIDER_PX, cursor: 'ns-resize' }}
+              title="Drag to resize (↕)"
+            >
+              {/* Larger hit target + subtle hover affordance */}
+              <div className={`absolute inset-0 ${isDark ? 'hover:bg-white/5' : 'hover:bg-black/5'}`} />
+              {/* Visible handle */}
+              <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-30">
+                <div
+                  className={`px-2 py-0.5 border-2 ${borderMain} bg-[#ccff00]`}
+                  style={{ boxShadow: '2px 2px 0px 0px rgba(0,0,0,1)' }}
+                >
+                  <span className="font-black text-[16px] leading-none" style={{ color: '#000' }}>
+                    ↕
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* AI Insight Section - Hide when expanded */}
           {!isInsightExpanded && (
             <div
-              className={`relative p-4 border-t-2 ${borderMain} flex-[1.5] ${
+              className={`relative p-4 ${borderMain} flex-1 min-h-0 ${
                 // When loading, hide the scrollbar so the overlay visually covers the full right edge.
                 insightLoading ? 'overflow-hidden' : 'overflow-y-auto'
-              } ${isDark ? 'bg-[#151515]' : 'bg-slate-50'} transition-colors`}
+              } ${isDark ? 'bg-[#151515]' : 'bg-white'} transition-colors z-0`}
+              style={{ minHeight: INSIGHT_MIN_PX }}
             >
               {insightLoading && <LoadingOverlay zIndexClass="z-10" />}
             <div className="flex items-start gap-3">
@@ -931,6 +1047,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
             </div>
           </div>
           )}
+          </div>
         </div>
 
         {/* Right Panel: Chat */}
