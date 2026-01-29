@@ -1,7 +1,7 @@
 import { getAuthHeaders } from "../lib/auth";
 
-// Prefer relative "/api" so Vite proxy works even if frontend port changes.
-// If you deploy frontend/backend separately, set VITE_API_URL / VITE_MOBILE_API_URL explicitly.
+// 本地/同源：不设 VITE_MOBILE_API_URL、VITE_API_URL → API_BASE 为空 → 请求走相对路径 /api/...（Vite proxy 或 nginx 反代），无跨域。
+// 仅前后端分离部署时再设 VITE_API_URL 等。
 const API_BASE =
   import.meta.env.VITE_MOBILE_API_URL ||
   import.meta.env.VITE_API_URL ||
@@ -14,6 +14,8 @@ function apiUrl(path: string) {
 
 export type MobileSessionStatus =
   | "WAITING"
+  | "UPLOADED"
+  | "PROCESSING"
   | "RECEIVING"
   | "STORING"
   | "SUBMITTING"
@@ -119,6 +121,7 @@ export async function getMobileUploadSessionStatus(sessionId: string) {
   }
 
   const json = await res.json();
+  console.log("[poll status raw]:", json?.data ?? json);
 
   return {
     // ✅ 改这里：读 data.status（你后端现在就是这么返回的）

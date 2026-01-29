@@ -93,6 +93,68 @@ function toApiContract(row) {
 const { supabase } = require('../config/supabase');
 const { uploadBufferToS3, getSignedPreviewUrl, getSignedDownloadUrl, deleteObjectFromS3 } = require('../services/s3service');
 
+// 模块级 mapper，供 getAllContracts 等使用（文件顶部同名函数在块作用域内不可见）
+function mapContractRow(row) {
+  return {
+    id: row.id,
+    contractNumber: row.contract_number,
+    title: row.title,
+    direction: row.direction,
+    cashflowType: row.cashflow_type,
+    totalAmount: row.total_amount,
+    totalPaid: row.total_paid,
+    customerId: row.customer_id,
+    projectId: row.project_id,
+    signedDate: row.signed_date,
+    expirationDate: row.expiration_date,
+    contractUrl: row.contract_url,
+    s3Key: row.s3_key,
+    paymentTermsSummary: row.payment_terms_summary,
+    purchaseOrderNumber: row.purchase_order_number,
+    paymentPolicyId: row.payment_policy_id,
+    organizationId: row.organization_id,
+    status: row.status,
+    createdAt: row.created_at,
+    updateTime: row.update_time,
+  };
+}
+function toApiContract(row) {
+  if (!row) return row;
+  const base = mapContractRow(row);
+  const paymentTerms = row.paymentTerms || row.payment_terms || base.paymentTerms;
+  return {
+    ...base,
+    contractTitle: base.title,
+    clientName: row.clientName || row.client_name || '',
+    ...(paymentTerms ? { paymentTerms } : {}),
+    customer_id: row.customer_id ?? null,
+  };
+}
+async function attachCustomerNameToContracts(contractRows, orgId) {
+  const rows = Array.isArray(contractRows) ? contractRows : [];
+  if (rows.length === 0) return rows;
+  const customerIds = Array.from(
+    new Set(rows.map(r => (r?.customer_id ?? r?.customerId)).filter(Boolean))
+  );
+  if (customerIds.length === 0) {
+    return rows.map(r => ({ ...r, clientName: r.clientName || '' }));
+  }
+  const { data: customers, error } = await supabase
+    .from('customers')
+    .select('id, customer_name')
+    .eq('organization_id', orgId)
+    .in('id', customerIds);
+  if (error) {
+    console.warn('[attachCustomerNameToContracts] failed to fetch customers:', error);
+    return rows.map(r => ({ ...r, clientName: r.clientName || '' }));
+  }
+  const idToName = new Map((customers || []).map(c => [c.id, c.customer_name]));
+  return rows.map(r => ({
+    ...r,
+    clientName: idToName.get(r.customer_id ?? r.customerId) || r.clientName || '',
+  }));
+}
+
 const VALID_DIRECTIONS = ['RECEIVABLE', 'PAYABLE'];
 const VALID_CASHFLOW_TYPES = ['FIXED', 'VARIABLE'];
 const VALID_PAYMENT_STATUS = ['PENDING', 'PAID', 'PARTIAL', 'OVERDUE'];
@@ -241,8 +303,13 @@ const getAllContracts = async (req, res) => {
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Supabase error fetching contracts:', error);
-      return res.status(500).json({ message: 'Failed to fetch contracts' });
+      console.error('[GET /api/contract] Supabase error:', error);
+      console.error('[GET /api/contract] Supabase error.message:', error?.message);
+      return res.status(500).json({
+        message: 'Failed to fetch contracts',
+        error: error?.message || String(error),
+        detail: error?.details || error?.hint || undefined
+      });
     }
 
     if (!contracts || contracts.length === 0) {
@@ -305,8 +372,12 @@ const getAllContracts = async (req, res) => {
     const enriched = await attachCustomerNameToContracts(contractsWithStatus, orgId);
     return res.json(enriched.map(toApiContract));
   } catch (err) {
-    console.error('Unexpected error fetching contracts:', err);
-    return res.status(500).json({ message: 'Failed to fetch contracts' });
+    console.error('[GET /api/contract] error:', err);
+    console.error('[GET /api/contract] stack:', err?.stack);
+    return res.status(500).json({
+      message: 'Failed to fetch contracts',
+      error: err?.message || String(err)
+    });
   }
 };
 

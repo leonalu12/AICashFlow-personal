@@ -96,12 +96,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   const [recentLoading, setRecentLoading] = useState(false);
   const [recentError, setRecentError] = useState<string | null>(null);
 
-  // QR value
-  const PUBLIC_BASE = import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
-
+  // QR value：本地联调热点时设 VITE_LAN_HOST=电脑IP:3000，手机才能扫到；未设则用 origin（线上/部署不受影响）
+  const LAN_HOST = import.meta.env.VITE_LAN_HOST; // 例如 192.168.6.173:3000，仅 .env.local，不提交
+  const ORIGIN = LAN_HOST ? `http://${LAN_HOST.replace(/^https?:\/\//, "")}` : window.location.origin;
   const qrValue =
     mobileSessionId && mobileToken
-      ? `${PUBLIC_BASE}/m/upload?sid=${encodeURIComponent(mobileSessionId)}&t=${encodeURIComponent(mobileToken)}`
+      ? `${ORIGIN}/m/upload?sid=${encodeURIComponent(mobileSessionId)}&t=${encodeURIComponent(mobileToken)}`
       : "";
 
   // Cleanup object URL
@@ -113,10 +113,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
   // --- MOBILE UPLOAD LOGIC ---
   const activeMobileSessionIdRef = useRef<string | null>(null);
+  const mobileStatusRef = useRef<string>("WAITING");
 
   // ① create session + refresh token
   useEffect(() => {
     let refreshTimer: number | undefined;
+    const TERMINAL = ["DONE", "FAILED", "EXPIRED"];
 
     const startSession = async () => {
       try {
@@ -124,6 +126,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
         console.log("create session resp:", s);
 
         activeMobileSessionIdRef.current = s.sessionId;
+        mobileStatusRef.current = "WAITING";
         setMobileSessionId(s.sessionId);
         setMobileToken(s.token);
         setMobileStatus("WAITING");
@@ -132,6 +135,11 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
         refreshTimer = window.setInterval(async () => {
           try {
             if (activeMobileSessionIdRef.current !== s.sessionId) return;
+            if (TERMINAL.includes(mobileStatusRef.current)) {
+              if (refreshTimer) window.clearInterval(refreshTimer);
+              refreshTimer = undefined;
+              return;
+            }
             const r = await refreshMobileUploadToken(s.sessionId);
             setMobileToken(r.token);
           } catch (e: any) {
@@ -140,6 +148,11 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
               if (refreshTimer) window.clearInterval(refreshTimer);
               refreshTimer = undefined;
               await startSession();
+              return;
+            }
+            if (e?.status === 400) {
+              if (refreshTimer) window.clearInterval(refreshTimer);
+              refreshTimer = undefined;
               return;
             }
             console.error("refresh token failed:", e);
@@ -199,7 +212,12 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     pollTimer = window.setInterval(async () => {
       try {
         const st = await getMobileUploadSessionStatus(mobileSessionId);
-        setMobileStatus(st.status);
+        const normalizedStatus =
+          st.status === "UPLOADED" ? "RECEIVING" :
+          st.status === "PROCESSING" ? "EXTRACTING" :
+          st.status;
+        mobileStatusRef.current = normalizedStatus;
+        setMobileStatus(normalizedStatus);
 
         if (st.status === "DONE" && st.extracted && !mobileHandledDone) {
           setMobileHandledDone(true);
@@ -273,6 +291,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
         }
       } catch (e: any) {
         if (e?.status === 404) {
+          mobileStatusRef.current = "EXPIRED";
           setMobileStatus("EXPIRED");
           return;
         }

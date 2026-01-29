@@ -17,7 +17,7 @@ import { clearCashflowCache } from './services/analysisChartService';
 import { clearHomeCache } from './services/homeService';
 import { supabase } from './lib/supabase';
 import { getAuthHeaders } from './lib/auth';
-import { setSessionTimeoutCallback } from './lib/api';
+import { setSessionTimeoutCallback, getApiBaseUrl } from './lib/api';
 import { Contract, Project, Customer, ContractStatus, PaymentStatus, Theme } from './types';
 import { MobileUploadPage } from './pages/MobileUploadPage';
 import { X, Save, AlertCircle } from 'lucide-react';
@@ -57,9 +57,9 @@ interface ApiContract {
   }>;
 }
 
-// 把后端字段映射成前端 UI 使用的 Contract 类型
+// 把后端字段映射成前端 UI 使用的 Contract 类型（后端 toApiContract 返回 camelCase：contractNumber, totalAmount）
 const mapApiContractToUi = (api: ApiContract): Contract => {
-  const amount = Number(api.total_amount ?? 0);
+  const amount = Number((api as any).totalAmount ?? api.total_amount ?? 0);
 
   const type: Contract['type'] =
     api.direction === 'RECEIVABLE' ? 'receivable' : 'payable';
@@ -86,10 +86,10 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
     createdAt: (api as any).createdAt ?? (api as any).created_at ?? '',
     customerId: api.customer_id || '',
     projectId: api.project_id,
-    contractNumber: api.contract_number,
-    contractTitle: api.title ?? '',
-    purchaseOrderNumber: '',
-    clientName: api.title,
+    contractNumber: (api as any).contractNumber ?? api.contract_number ?? '',
+    contractTitle: api.title ?? (api as any).contractTitle ?? '',
+    purchaseOrderNumber: (api as any).purchaseOrderNumber ?? '',
+    clientName: (api as any).clientName ?? api.title ?? '',
     type,
     amount,
     signedDate,            // ✅ 新增
@@ -414,31 +414,27 @@ const App: React.FC = () => {
     }
   }, [isLoggedIn]);
 
-  // ✅ Fetch contracts from backend API on login
+  // ✅ Fetch contracts from backend API on login（失败时打印 response body 便于排查 500）
   useEffect(() => {
     const fetchContractsData = async () => {
       try {
-        console.log('📡 Fetching contracts from /api/contract ...');
-        const res = await fetch('/api/contract', {
+        const API_BASE = getApiBaseUrl();
+        console.log('📡 Fetching contracts from', API_BASE || '(same origin)', '/api/contract ...');
+        const res = await fetch(`${API_BASE}/api/contract`, {
           method: 'GET',
           headers: await getAuthHeaders(),
           credentials: 'include',
         });
 
         if (!res.ok) {
-          let message = `请求失败 (${res.status})`;
-          try {
-            const body = await res.json();
-            message = body?.message || body?.error || message;
-          } catch {
-            // ignore non-json
-          }
+          const text = await res.text().catch(() => '');
+          console.error('contracts API failed:', res.status, text);
           if (res.status === 401) {
             console.log('[App] 401 error fetching contracts - session expired');
             handleSessionTimeout();
             return;
           }
-          throw new Error(message);
+          throw new Error(`Failed to fetch contracts: ${res.status} ${text || ''}`);
         }
 
         const data: ApiContract[] = await res.json();
