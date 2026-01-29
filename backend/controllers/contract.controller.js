@@ -238,7 +238,7 @@ const getAllContracts = async (req, res) => {
       .from('contracts')
       .select('*')
       .eq('organization_id', orgId)
-      .order('signed_date', { ascending: false });
+      .order('created_at', { ascending: false });
 
     if (error) {
       console.error('Supabase error fetching contracts:', error);
@@ -303,7 +303,7 @@ const getAllContracts = async (req, res) => {
 
     // 5. Attach real client name via customer_id, then return
     const enriched = await attachCustomerNameToContracts(contractsWithStatus, orgId);
-    return res.json(enriched);
+    return res.json(enriched.map(toApiContract));
   } catch (err) {
     console.error('Unexpected error fetching contracts:', err);
     return res.status(500).json({ message: 'Failed to fetch contracts' });

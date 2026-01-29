@@ -107,6 +107,7 @@ export interface PaymentTerm {
 
 export interface Contract {
   id: string;
+  createdAt?: string;
   customerId: string;
   projectId?: string; // Link to Project
 

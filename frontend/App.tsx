@@ -32,6 +32,7 @@ interface ApiContract {
   direction: 'RECEIVABLE' | 'PAYABLE';
   cashflow_type: 'FIXED' | 'VARIABLE';
   total_amount: number;
+  created_at?: string;
   signed_date: string | null;
   expiration_date: string | null;
   status: string | null;
@@ -82,6 +83,7 @@ const mapApiContractToUi = (api: ApiContract): Contract => {
 
   return {
     id: api.id,
+    createdAt: (api as any).createdAt ?? (api as any).created_at ?? '',
     customerId: api.customer_id || '',
     projectId: api.project_id,
     contractNumber: api.contract_number,

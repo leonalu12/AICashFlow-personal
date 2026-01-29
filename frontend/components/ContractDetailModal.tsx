@@ -38,6 +38,26 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
   });
   const [showPayments, setShowPayments] = useState<boolean>(true);
 
+  type DeleteFlow =
+  | { open: false }
+  | {
+      open: true;
+      target: 'payment' | 'contract';
+      step: 1 | 2;
+      paymentIndex?: number; // only for payment
+    };
+
+  const [deleteFlow, setDeleteFlow] = useState<DeleteFlow>({ open: false });
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const closeDeleteFlow = () => setDeleteFlow({ open: false });
+
+  const openDeletePaymentFlow = (index: number) =>
+    setDeleteFlow({ open: true, target: 'payment', step: 1, paymentIndex: index });
+
+  const openDeleteContractFlow = () =>
+    setDeleteFlow({ open: true, target: 'contract', step: 1 });
+
   const [dbPayments, setDbPayments] = useState<PaymentTerm[] | null>(null);
   const [isLoadingPayments, setIsLoadingPayments] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -132,25 +152,31 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     { id: '7', name: 'Not Applicable', policy_type: 'CUSTOM', days_value: null },
   ];
 
+  const performDeleteContract = async () => {
+    if (!onDelete) return;
+    setIsDeleting(true);
+    try {
+      await onDelete(contract.id);
+      closeDeleteFlow();
+      onClose();
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // 点击删除合同按钮时：只打开第一步弹窗
   const handleDelete = async () => {
     if (!onDelete) return;
-
-    const ok = confirm(
-      'Are you sure you want to delete this contract?\n\n' +
-      'This will permanently delete:\n' +
-      '• the contract record\n' +
-      '• all related payments\n' +
-      '• all uploaded files\n\n' +
-      'This action cannot be undone.'
-    );
-
-    if (!ok) return;
-
-    await onDelete(contract.id);
-    onClose();
+    openDeleteContractFlow();
   };
 
   const handleEdit = () => {
+    setEditedContract(prev => ({
+      ...prev,
+      contractNumber: contract.contractNumber,
+      status: contract.status,
+      clientName: contract.clientName,
+    }));
     setIsEditing(true);
   };
 
@@ -191,8 +217,42 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
 
       // ✅ 用后端返回的最新合同更新前端（不要用本地 editedContract 硬塞，避免字段继续污染）
       const updatedFromApi = await res.json();
-      onUpdate(updatedFromApi.contract ?? updatedFromApi);
+      const api = updatedFromApi.contract ?? updatedFromApi;
 
+      // 把后端返回（snake_case / title 等）映射成前端 Contract 形状
+      const normalized: Contract = {
+        ...contract,               // 保留原 Contract 里前端需要的字段（clientName、payments等）
+        ...editedContract,         // 保留你在 UI 里编辑过的字段
+        id: api.id ?? contract.id,
+
+        // 后端字段映射
+        contractNumber: api.contract_number ?? editedContract.contractNumber,
+        contractTitle: api.title ?? editedContract.contractTitle,
+        amount: Number(api.total_amount ?? editedContract.amount ?? 0),
+        signedDate: api.signed_date ?? editedContract.signedDate,
+        projectId: api.project_id ?? editedContract.projectId,
+
+        // customer / status 你已经不允许编辑：这里强制保持原值（避免被后端形状污染）
+        customerId: contract.customerId,
+        clientName: contract.clientName,
+
+        // status（后端是 NORMAL/ABNORMAL 字符串；前端是 ContractStatus enum）
+        status:
+          api.status === 'ABNORMAL'
+            ? ContractStatus.ABNORMAL
+            : ContractStatus.NORMAL,
+
+        // type（后端 direction -> 前端 payable/receivable）
+        type: api.direction === 'RECEIVABLE' ? 'receivable' : 'payable',
+
+        // 可选：如果后端有这些字段就同步一下（没有就保留原来的）
+        purchaseOrderNumber: api.purchase_order_number ?? editedContract.purchaseOrderNumber,
+        paymentTermsSummary: api.payment_terms_summary ?? (editedContract as any).paymentTermsSummary,
+        s3Key: api.s3_key ?? (editedContract as any).s3Key,
+      };
+
+      onUpdate(normalized);
+      setEditedContract(normalized);
       setIsEditing(false);
     } catch (error) {
       console.error('❌ Failed to update contract:', error);
@@ -444,38 +504,45 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
     }
   };
 
-  // ContractDetailModal.tsx
-  const handleDeletePayment = async (index: number) => {
+  const performDeletePayment = async (index: number) => {
     const base = dbPayments ?? contract.payments ?? [];
     const term = base[index];
-
     if (!term) return;
 
-    if (!confirm('Are you sure you want to delete this payment?')) return;
+    setIsDeleting(true);
+    try {
+      // ✅ 如果这条还没入库（没有 id），只删前端
+      if (!term.id) {
+        const updatedPayments = base.filter((_, i) => i !== index);
+        setDbPayments(updatedPayments);
+        onUpdate({ ...contract, payments: updatedPayments });
+        return;
+      }
 
-    // ✅ 如果这条还没入库（没有 id），只删前端
-    if (!term.id) {
+      const res = await fetch(
+        `/api/contract/${contract.id}/payment-terms/${term.id}`,
+        { method: 'DELETE', headers: await getAuthHeaders() }
+      );
+
+      if (!res.ok) {
+        const msg = await res.text();
+        console.error('❌ Failed to delete payment term:', msg);
+        // 这里如果你也不想用 alert，我可以再给你做一个“错误弹窗/Toast”
+        alert('Failed to delete payment');
+        return;
+      }
+
       const updatedPayments = base.filter((_, i) => i !== index);
       setDbPayments(updatedPayments);
       onUpdate({ ...contract, payments: updatedPayments });
-      return;
+    } finally {
+      setIsDeleting(false);
     }
+  };
 
-    const res = await fetch(
-      `/api/contract/${contract.id}/payment-terms/${term.id}`,
-      { method: 'DELETE', headers: await getAuthHeaders() }
-    );
-
-    if (!res.ok) {
-      const msg = await res.text();
-      console.error('❌ Failed to delete payment term:', msg);
-      alert('Failed to delete payment');
-      return;
-    }
-
-    const updatedPayments = base.filter((_, i) => i !== index);
-    setDbPayments(updatedPayments);
-    onUpdate({ ...contract, payments: updatedPayments });
+  // 点击 payment 的 Delete 按钮时：只打开第一步弹窗
+  const handleDeletePayment = async (index: number) => {
+    openDeletePaymentFlow(index);
   };
 
   const handleInvoiceUpload = async (
@@ -668,41 +735,16 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
         <div className={`p-6 border-b-2 ${borderMain} flex justify-between items-center ${bgSub} sticky top-0 z-10`}>
           <div className="flex-1">
             <div className="flex items-center gap-3 mb-2">
-              {isEditing ? (
-                <input
-                  type="text"
-                  value={editedContract.contractNumber}
-                  onChange={e => setEditedContract({ ...editedContract, contractNumber: e.target.value })}
-                  className={`${inputClass} text-xl w-auto`}
-                />
-              ) : (
-                <h2 className={`text-xl font-black uppercase tracking-tight ${textPrimary}`}>{contract.contractNumber}</h2>
-              )}
-              {isEditing ? (
-                <select
-                  value={editedContract.status}
-                  onChange={e => setEditedContract({ ...editedContract, status: e.target.value as ContractStatus })}
-                  className={`px-3 py-1 text-xs font-black uppercase border-2 ${getStatusColor(editedContract.status)} focus:outline-none`}
-                >
-                  <option value={ContractStatus.NORMAL}>NORMAL</option>
-                  <option value={ContractStatus.ABNORMAL}>ABNORMAL</option>
-                </select>
-              ) : (
-                <span className={`px-3 py-1 text-xs font-black uppercase border-2 border-black ${getStatusColor(contract.status)}`}>
-                  {contract.status}
-                </span>
-              )}
+              <h2 className={`text-xl font-black uppercase tracking-tight ${textPrimary}`}>
+                {contract.contractNumber}
+              </h2>
+              <span className={`px-3 py-1 text-xs font-black uppercase border-2 border-black ${getStatusColor(contract.status)}`}>
+                {contract.status}
+              </span>
             </div>
-            {isEditing ? (
-              <input
-                type="text"
-                value={editedContract.clientName}
-                onChange={e => setEditedContract({ ...editedContract, clientName: e.target.value })}
-                className={inputClass}
-              />
-            ) : (
-              <p className={`font-mono text-sm font-bold uppercase ${textSecondary}`}>{contract.clientName}</p>
-            )}
+            <p className={`font-mono text-sm font-bold uppercase ${textSecondary}`}>
+              {contract.clientName}
+            </p>
           </div>
           <button onClick={onClose} className={`p-2 border-2 border-transparent hover:border-current hover:bg-red-500 hover:text-white transition-all ${textSecondary}`}>
             <X className="w-6 h-6" />
@@ -1350,6 +1392,96 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
           )}
         </div>
       </div>
+      {deleteFlow.open && (
+        <div className="fixed inset-0 z-[999] bg-black/60 backdrop-blur-sm flex items-center justify-center">
+          <div className={`w-full max-w-lg border-4 ${borderMain} ${bgPanel} shadow-[10px_10px_0px_0px_rgba(0,0,0,1)]`}>
+            <div className={`p-5 border-b-2 ${borderMain} ${bgSub}`}>
+              <div className="flex items-center justify-between">
+                <h3 className={`text-sm font-black uppercase tracking-wider ${textPrimary}`}>
+                  Confirm Deletion
+                </h3>
+                <button
+                  onClick={closeDeleteFlow}
+                  disabled={isDeleting}
+                  className={`p-2 border-2 border-transparent hover:border-current ${textSecondary}`}
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {/* Step message */}
+              <div className={`text-sm font-mono font-bold uppercase leading-relaxed ${textPrimary}`}>
+                {deleteFlow.target === 'payment' && deleteFlow.step === 1 && (
+                  <>
+                    Deleting this payment will also delete its related invoice file.
+                    <br />
+                    Are you sure you want to continue?
+                  </>
+                )}
+
+                {deleteFlow.target === 'contract' && deleteFlow.step === 1 && (
+                  <>
+                    Deleting this contract will also delete all related payments and invoice files.
+                    <br />
+                    Are you sure you want to continue?
+                  </>
+                )}
+
+                {deleteFlow.step === 2 && (
+                  <>
+                    This action cannot be undone.
+                    <br />
+                    Are you absolutely sure?
+                  </>
+                )}
+              </div>
+
+              {/* Buttons */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  disabled={isDeleting}
+                  onClick={closeDeleteFlow}
+                  className={`px-4 py-2 border-2 ${borderMain} ${textPrimary} font-black uppercase text-xs hover:bg-[rgba(255,255,255,0.06)]`}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  disabled={isDeleting}
+                  onClick={async () => {
+                    // step 1 -> step 2
+                    if (deleteFlow.step === 1) {
+                      setDeleteFlow(prev =>
+                        prev.open ? { ...prev, step: 2 } : prev
+                      );
+                      return;
+                    }
+
+                    // step 2 -> do delete
+                    if (deleteFlow.target === 'contract') {
+                      await performDeleteContract();
+                      return;
+                    }
+
+                    if (deleteFlow.target === 'payment') {
+                      const idx = deleteFlow.paymentIndex;
+                      if (typeof idx === 'number') {
+                        await performDeletePayment(idx);
+                      }
+                      closeDeleteFlow();
+                    }
+                  }}
+                  className="px-4 py-2 border-2 border-red-500 text-red-500 font-black uppercase text-xs hover:bg-red-500 hover:text-white"
+                >
+                  {isDeleting ? 'Deleting...' : 'Confirm'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

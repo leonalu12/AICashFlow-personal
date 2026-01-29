@@ -547,6 +547,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       // 3) update UI list
       onSave({
         id: contractId,
+        createdAt: new Date().toISOString(),
         customerId: resolvedCustomerId,
         projectId: extractedData.projectId || '',
         contractNumber: extractedData.contractNumber || '',

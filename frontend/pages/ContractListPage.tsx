@@ -20,7 +20,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('All');
     const [typeFilter, setTypeFilter] = useState<'all' | 'payable' | 'receivable'>('all');
-    const [sortBy, setSortBy] = useState<'date' | 'amount' | 'client'>('date');
+    const [sortBy, setSortBy] = useState<'created' | 'signed' | 'amount' | 'client'>('created');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
 
@@ -123,10 +123,18 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
         .sort((a, b) => {
             let cmp = 0;
 
-            if (sortBy === 'date') {
-                const aDate = a.signedDate ? new Date(a.signedDate).getTime() : 0;
-                const bDate = b.signedDate ? new Date(b.signedDate).getTime() : 0;
-                cmp = aDate - bDate;
+            if (sortBy === 'created') {
+            const aRaw = (a as any).createdAt ?? (a as any).created_at;
+            const bRaw = (b as any).createdAt ?? (b as any).created_at;
+            const aTime = aRaw ? new Date(aRaw).getTime() : 0;
+            const bTime = bRaw ? new Date(bRaw).getTime() : 0;
+            cmp = aTime - bTime;
+            }
+
+            if (sortBy === 'signed') {
+            const aTime = a.signedDate ? new Date(a.signedDate).getTime() : 0;
+            const bTime = b.signedDate ? new Date(b.signedDate).getTime() : 0;
+            cmp = aTime - bTime;
             }
 
             if (sortBy === 'amount') cmp = a.amount - b.amount;
@@ -177,7 +185,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
         return percentage;
     };
 
-    const toggleSort = (field: 'date' | 'amount' | 'client') => {
+    const toggleSort = (field: 'created' | 'signed' | 'amount' | 'client') => {
         if (sortBy === field) {
             setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
         } else {
@@ -293,8 +301,18 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                 <th className="px-4 py-3 cursor-pointer transition-colors text-xs" onClick={() => toggleSort('amount')}>
                                     Amount {sortBy === 'amount' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
-                                <th className="px-4 py-3 cursor-pointer transition-colors text-xs" onClick={() => toggleSort('date')}>
-                                    Signed Date {sortBy === 'date' && (sortOrder === 'asc' ? '↑' : '↓')}
+                                <th
+                                className="px-4 py-3 cursor-pointer transition-colors text-xs"
+                                onClick={() => toggleSort('created')}
+                                >
+                                Created {sortBy === 'created' && (sortOrder === 'asc' ? '↑' : '↓')}
+                                </th>
+
+                                <th
+                                className="px-4 py-3 cursor-pointer transition-colors text-xs"
+                                onClick={() => toggleSort('signed')}
+                                >
+                                Signed Date {sortBy === 'signed' && (sortOrder === 'asc' ? '↑' : '↓')}
                                 </th>
                                 <th className="px-4 py-3 text-xs">Status</th>
                                 <th className="px-4 py-3 text-center text-xs">Progress</th>
@@ -321,7 +339,15 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                         {contract.type === 'receivable' ? '+' : '-'}${contract.amount.toLocaleString()}
                                     </td>
                                     <td className="px-4 py-3 font-mono text-xs font-bold uppercase">
-                                        {contract.signedDate || '—'}
+                                    {(contract as any).createdAt
+                                        ? new Date((contract as any).createdAt).toISOString().slice(0, 10)
+                                        : (contract as any).created_at
+                                        ? new Date((contract as any).created_at).toISOString().slice(0, 10)
+                                        : '—'}
+                                    </td>
+
+                                    <td className="px-4 py-3 font-mono text-xs font-bold uppercase">
+                                    {contract.signedDate || '—'}
                                     </td>
                                     <td className="px-4 py-3">
                                         <span className={`
@@ -352,7 +378,7 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                             ))}
                             {filteredContracts.length === 0 && (
                                 <tr>
-                                    <td colSpan={8} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
+                                    <td colSpan={9} className={`px-6 py-12 text-center font-mono font-bold uppercase ${textSecondary}`}>
                                         No contracts found matching criteria.
                                     </td>
                                 </tr>
