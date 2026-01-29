@@ -71,8 +71,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
             try {
                 const year = displayedYear;
                 const month = displayedMonth + 1;
+                // Calculate the last day of the month correctly (handles Feb, Apr, Jun, Sep, Nov)
+                const lastDay = new Date(year, month, 0).getDate();
                 const startDate = `${year}-${month.toString().padStart(2, '0')}-01`;
-                const endDate = `${year}-${month.toString().padStart(2, '0')}-31`;
+                const endDate = `${year}-${month.toString().padStart(2, '0')}-${lastDay.toString().padStart(2, '0')}`;
                 const calendar = await getCalendar(organizationId, startDate, endDate);
                 setCalendarData(calendar);
             } catch (err) {
