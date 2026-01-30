@@ -91,6 +91,7 @@ function toApiContract(row) {
 
 // 1. 引入 supabase
 const { supabase } = require('../config/supabase');
+const path = require('path');
 const { uploadBufferToS3, getSignedPreviewUrl, getSignedDownloadUrl, deleteObjectFromS3 } = require('../services/s3service');
 
 // 模块级 mapper，供 getAllContracts 等使用（文件顶部同名函数在块作用域内不可见）
@@ -471,7 +472,7 @@ const getContractById = async (req, res) => {
 
     // 6. Attach real client name via customer_id
     const [enriched] = await attachCustomerNameToContracts([contract], orgId);
-    return res.json(enriched);
+    return res.json(toApiContract(enriched));
   } catch (err) {
     console.error('Unexpected error fetching contract by id:', err);
     return res.status(500).json({ message: 'Failed to fetch contract' });
@@ -537,7 +538,7 @@ const createContract = async (req, res) => {
       const { data: existing, error: existingErr } = await q.maybeSingle();
       if (!existingErr && existing) {
         const [enrichedExisting] = await attachCustomerNameToContracts([existing], orgId);
-        return res.status(200).json({ ...enrichedExisting, alreadyExists: true });
+        return res.status(200).json({ ...toApiContract(enrichedExisting), alreadyExists: true });
       }
     } catch (e) {
       // ignore dedupe failures and continue to create
@@ -583,7 +584,7 @@ const createContract = async (req, res) => {
 
     // 返回新建成功的合同（带 clientName）
     const [enrichedCreated] = await attachCustomerNameToContracts([data], orgId);
-    return res.status(201).json({ ...enrichedCreated, alreadyExists: false });
+    return res.status(201).json({ ...toApiContract(enrichedCreated), alreadyExists: false });
   } catch (err) {
     console.error('Unexpected error creating contract:', err);
     return res.status(500).json({ message: 'Failed to create contract' });
@@ -677,7 +678,7 @@ const updateContract = async (req, res) => {
 
     // 返回更新后的合同数据（带 clientName）
     const [enrichedUpdated] = await attachCustomerNameToContracts([data], orgId);
-    return res.json(enrichedUpdated);
+    return res.json(toApiContract(enrichedUpdated));
   } catch (err) {
     console.error('Unexpected error updating contract:', err);
     return res.status(500).json({ message: 'Failed to update contract' });
@@ -1230,22 +1231,34 @@ const getOriginalContractPreviewUrl = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // 只查 s3_key 就够了
     const { data, error } = await supabase
-      .from('contracts')
-      .select('id, s3_key, title, contract_number')
-      .eq('id', id)
+      .from("contracts")
+      .select("id, s3_key")
+      .eq("id", id)
       .maybeSingle();
 
     if (error) throw error;
-    if (!data) return res.status(404).json({ message: 'Contract not found' });
-    if (!data.s3_key) return res.status(400).json({ message: 'No s3_key on this contract' });
+    if (!data || !data.s3_key) {
+      return res.status(400).json({ message: "No s3_key found" });
+    }
 
-    const url = await getSignedPreviewUrl(data.s3_key, 300);
+    // ===== 【新增】基础信息打印 =====
+    console.log("[PreviewURL] s3_key:", data.s3_key);
+    console.log("[PreviewURL] AWS_REGION:", process.env.AWS_REGION);
+    console.log("[PreviewURL] AWS_ACCESS_KEY_ID exists?", !!process.env.AWS_ACCESS_KEY_ID);
+    console.log("[PreviewURL] AWS_SECRET_ACCESS_KEY exists?", !!process.env.AWS_SECRET_ACCESS_KEY);
+    console.log("[PreviewURL] AWS_SESSION_TOKEN exists?", !!process.env.AWS_SESSION_TOKEN);
+
+    // ===== 生成 presigned url =====
+    const url = await getSignedPreviewUrl(data.s3_key);
+
+    // ===== 【新增】打印最终 URL（关键）=====
+    console.log("[PreviewURL] presigned url:", url);
+
     return res.json({ url });
   } catch (err) {
-    console.error('[getOriginalContractPreviewUrl] error:', err);
-    return res.status(500).json({ message: 'Failed to generate preview url' });
+    console.error("[getOriginalContractPreviewUrl] error:", err);
+    return res.status(500).json({ message: "Failed to generate preview url" });
   }
 };
 
@@ -1264,9 +1277,19 @@ const getOriginalContractDownloadUrl = async (req, res) => {
     if (!data) return res.status(404).json({ message: 'Contract not found' });
     if (!data.s3_key) return res.status(400).json({ message: 'No s3_key on this contract' });
 
-    const filename = `${data.contract_number || data.title || 'Original_Contract'}.pdf`;
-    const url = await getSignedDownloadUrl(data.s3_key, filename, 300);
-    return res.json({ url });
+    // ✅ IMPORTANT: do NOT force ".pdf" — original file could be jpg/png/pdf
+    const extRaw = path.extname(data.s3_key || '').toLowerCase();
+    const ext = extRaw && extRaw.length <= 6 ? extRaw : '';
+
+    const baseName = (data.contract_number || data.title || 'Original_Contract')
+      .toString()
+      .replace(/[\\/:*?"<>|]/g, '-') // windows-safe filename
+      .trim();
+
+    const filename = `${baseName}${ext || ''}`;
+    const url = await getSignedDownloadUrl(data.s3_key, filename || 'Original_Contract', 300);
+
+    return res.json({ url, filename });
   } catch (err) {
     console.error('[getOriginalContractDownloadUrl] error:', err);
     return res.status(500).json({ message: 'Failed to generate download url' });

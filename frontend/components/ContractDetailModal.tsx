@@ -702,7 +702,9 @@ export const ContractDetailModal: React.FC<ContractDetailModalProps> = ({ contra
       const a = document.createElement('a');
       a.href = data.url;
       a.rel = 'noopener';
-      a.download = 'Original_Contract.pdf';
+
+      if (data?.filename) a.download = data.filename;
+
       document.body.appendChild(a);
       a.click();
       a.remove();

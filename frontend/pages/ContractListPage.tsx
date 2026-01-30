@@ -132,9 +132,11 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
             }
 
             if (sortBy === 'signed') {
-            const aTime = a.signedDate ? new Date(a.signedDate).getTime() : 0;
-            const bTime = b.signedDate ? new Date(b.signedDate).getTime() : 0;
-            cmp = aTime - bTime;
+                const aRaw = (a as any).signedDate ?? (a as any).signed_date;
+                const bRaw = (b as any).signedDate ?? (b as any).signed_date;
+                const aTime = aRaw ? new Date(aRaw).getTime() : 0;
+                const bTime = bRaw ? new Date(bRaw).getTime() : 0;
+                cmp = aTime - bTime;
             }
 
             if (sortBy === 'amount') cmp = a.amount - b.amount;
@@ -347,7 +349,11 @@ export const ContractListPage: React.FC<ContractListPageProps> = ({ contracts, s
                                     </td>
 
                                     <td className="px-4 py-3 font-mono text-xs font-bold uppercase">
-                                    {contract.signedDate || '—'}
+                                    {(() => {
+                                        const raw = (contract as any).signedDate ?? (contract as any).signed_date;
+                                        const v = raw == null ? '' : String(raw).trim();
+                                        return v ? v : '—';
+                                    })()}
                                     </td>
                                     <td className="px-4 py-3">
                                         <span className={`
