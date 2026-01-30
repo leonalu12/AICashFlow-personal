@@ -1,5 +1,14 @@
 const { getProjects, createProject, deleteProject } = require('../services/projects.services');
 
+function parsePaging(query) {
+    const limit = query?.limit != null ? Number(query.limit) : undefined;
+    const offset = query?.offset != null ? Number(query.offset) : undefined;
+    return {
+        limit: Number.isFinite(limit) ? limit : undefined,
+        offset: Number.isFinite(offset) ? offset : undefined
+    };
+}
+
 const getProjectsController = async (req, res) => {
     try {
         // Use organization_id from authenticated user (set by auth middleware)
@@ -7,7 +16,8 @@ const getProjectsController = async (req, res) => {
         if (!orgId) {
             return res.status(403).json({ error: 'No organization associated with user' });
         }
-        const projects = await getProjects(orgId);
+        const paging = parsePaging(req.query);
+        const projects = await getProjects(orgId, paging);
         res.status(200).json(projects);
     } catch (error) {
         res.status(500).json({ error: error.message });

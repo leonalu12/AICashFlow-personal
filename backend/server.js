@@ -36,27 +36,58 @@ const app = express();
 // Rate limiting configuration (more lenient in development)
 const isDevelopment = process.env.NODE_ENV !== 'production';
 
+const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000);
+// NOTE: production defaults are intentionally lenient to avoid "partial data" symptoms from concurrent page loads.
+// Tune down via env if/when you need stricter protection.
+const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX || (isDevelopment ? 10000 : 5000));
+const RATE_LIMIT_STRICT_MAX = Number(process.env.RATE_LIMIT_STRICT_MAX || (isDevelopment ? 1000 : 200));
+
+const makeRateLimitHandler = () => (req, res /*, next */) => {
+    // express-rate-limit already sets Retry-After and RateLimit-* headers when standardHeaders=true
+    res.status(429).json({
+        error: 'Too many requests',
+        message: 'Too many requests from this IP, please try again later.',
+        path: req.path
+    });
+};
+
 const generalLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: isDevelopment ? 10000 : 100, // Development: 10000 requests, Production: 100 requests per windowMs
-    message: 'Too many requests from this IP, please try again later.',
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    max: RATE_LIMIT_MAX,
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+    handler: makeRateLimitHandler()
 });
 
 // Stricter rate limiter for file uploads and resource-intensive endpoints
 const strictLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: isDevelopment ? 1000 : 10, // Development: 1000 requests, Production: 10 requests per windowMs
-    message: 'Too many file upload requests, please try again later.',
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    max: RATE_LIMIT_STRICT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
+    handler: makeRateLimitHandler()
 });
 
 // Middleware setup
 app.use(helmet()); // Security headers
+
+// CORS
+// - In production, frontend is typically served via nginx in the same origin and proxies /api -> backend.
+// - If deploying frontend/backend separately, set FRONTEND_URL or CORS_ORIGINS (comma-separated).
+const explicitOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+const defaultDevOrigins = ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002'];
+const allowedOrigins = explicitOrigins.length ? explicitOrigins : defaultDevOrigins;
+
 app.use(cors({
-    origin: ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002'],
+    origin: (origin, cb) => {
+        // allow non-browser callers (curl/server-to-server) with no Origin header
+        if (!origin) return cb(null, true);
+        if (allowedOrigins.includes(origin)) return cb(null, true);
+        return cb(null, false);
+    },
     credentials: true
 })); // Cross-origin requests
 app.use(express.json()); // Parse JSON bodies

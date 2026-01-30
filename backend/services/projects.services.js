@@ -1,7 +1,18 @@
 const { supabase } = require('../config/supabase');
 
-const getProjects = async (organizationId) => {
+function clampInt(n, { min, max, fallback }) {
+    const v = Number(n);
+    if (!Number.isFinite(v)) return fallback;
+    return Math.min(max, Math.max(min, Math.floor(v)));
+}
+
+const getProjects = async (organizationId, { limit = 2000, offset = 0 } = {}) => {
     try {
+        const safeLimit = clampInt(limit, { min: 1, max: 5000, fallback: 2000 });
+        const safeOffset = clampInt(offset, { min: 0, max: 1000000, fallback: 0 });
+        const from = safeOffset;
+        const to = safeOffset + safeLimit - 1;
+
         let query = supabase
             .from('projects')
             .select(`
@@ -21,7 +32,8 @@ const getProjects = async (organizationId) => {
                     created_at
                 )
             `)
-            .order('created_at', { ascending: false });
+            .order('created_at', { ascending: false })
+            .range(from, to);
 
         // Filter by organization if provided
         if (organizationId) {

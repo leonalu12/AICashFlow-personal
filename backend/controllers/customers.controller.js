@@ -1,5 +1,14 @@
 const { getCustomersByOrgId, createCustomer, getCustomerBehavior, updateCustomer, deleteCustomer } = require('../services/customers.services');
 
+function parsePaging(query) {
+  const limit = query?.limit != null ? Number(query.limit) : undefined;
+  const offset = query?.offset != null ? Number(query.offset) : undefined;
+  return {
+    limit: Number.isFinite(limit) ? limit : undefined,
+    offset: Number.isFinite(offset) ? offset : undefined
+  };
+}
+
 const getCustomersController = async (req, res) => {
   try {
     // Use organization_id from authenticated user
@@ -7,7 +16,8 @@ const getCustomersController = async (req, res) => {
     if (!orgId) {
       return res.status(403).json({ error: 'No organization associated with user' });
     }
-    const customers = await getCustomersByOrgId(orgId);
+    const paging = parsePaging(req.query);
+    const customers = await getCustomersByOrgId(orgId, paging);
     res.status(200).json(customers);
   } catch (error) {
     res.status(500).json({ error: error.message });

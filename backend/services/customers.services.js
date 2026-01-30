@@ -1,10 +1,22 @@
 const { supabase } = require('../config/supabase');
 
-const getCustomers = async () => {
+function clampInt(n, { min, max, fallback }) {
+    const v = Number(n);
+    if (!Number.isFinite(v)) return fallback;
+    return Math.min(max, Math.max(min, Math.floor(v)));
+}
+
+const getCustomers = async ({ limit = 5000, offset = 0 } = {}) => {
     try {
+        const safeLimit = clampInt(limit, { min: 1, max: 10000, fallback: 5000 });
+        const safeOffset = clampInt(offset, { min: 0, max: 1000000, fallback: 0 });
+        const from = safeOffset;
+        const to = safeOffset + safeLimit - 1;
+
         const { data, error } = await supabase
             .from('customers')
-            .select('*');
+            .select('*')
+            .range(from, to);
 
         if (error) throw error;
         return data;
@@ -15,14 +27,20 @@ const getCustomers = async () => {
 };
 
 // ✅ 新增：按 orgId 过滤 customers
-const getCustomersByOrgId = async (orgId) => {
+const getCustomersByOrgId = async (orgId, { limit = 5000, offset = 0 } = {}) => {
     try {
         if (!orgId) throw new Error('Missing orgId');
+
+        const safeLimit = clampInt(limit, { min: 1, max: 10000, fallback: 5000 });
+        const safeOffset = clampInt(offset, { min: 0, max: 1000000, fallback: 0 });
+        const from = safeOffset;
+        const to = safeOffset + safeLimit - 1;
 
         const { data, error } = await supabase
             .from('customers')
             .select('*')
-            .eq('organization_id', orgId); // ⚠️ 如果你表里叫 org_id，就改成 'org_id'
+            .eq('organization_id', orgId) // ⚠️ 如果你表里叫 org_id，就改成 'org_id'
+            .range(from, to);
 
         if (error) throw error;
         return data || [];
