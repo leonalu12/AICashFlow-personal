@@ -1,7 +1,10 @@
 
 // backend/routes/contract.routes.js
 const multer = require('multer');
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB (keep consistent with mobile upload)
+});
 
 const express = require('express');
 const router = express.Router();
