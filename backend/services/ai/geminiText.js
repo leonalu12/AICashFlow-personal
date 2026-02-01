@@ -284,7 +284,7 @@ async function geminiChat(
   systemText,
   model = process.env.GEMINI_TEXT_MODEL,
   temperature = 0.5,
-  maxTokens = 2000
+  maxTokens = 4000
 ) {
   const contents = (messages || []).map((m) => ({
     role: toGeminiRole(m?.role),

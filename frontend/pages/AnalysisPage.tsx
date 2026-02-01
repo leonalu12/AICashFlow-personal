@@ -39,7 +39,7 @@ import {
   setCooldown,
   writeCashflowInsightToStorage
 } from '../utils/cashflowInsightLocalCache';
-import { renderHighlightedInsightText } from '../utils/highlightInsightText';
+
 import { parseInsightModules, type InsightModuleKey } from '../utils/parseInsightModules';
 import {
   buildCashflowItemsCachePrefix,
@@ -489,6 +489,28 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
     if (!isActionPlanVisible) setIsActionPlanVisible(true);
   };
 
+  const [chatWidth, setChatWidth] = useState(350); // 初始宽度
+  const minChatWidth = 300;
+  const maxChatWidth = 800;
+  const handleChatResize = (e: React.MouseEvent) => {
+        e.preventDefault();
+        const startX = e.clientX;
+        const startWidth = chatWidth;
+
+        const onMouseMove = (moveEvent: MouseEvent) => {
+          // 往左拉（clientX 变小），宽度应该增加：startWidth + (startX - currentX)
+          const newWidth = startWidth + (startX - moveEvent.clientX);
+          if (newWidth >= minChatWidth && newWidth <= maxChatWidth) {
+            setChatWidth(newWidth);
+          }
+        };
+        const onMouseUp = () => {
+          document.removeEventListener('mousemove', onMouseMove);
+          document.removeEventListener('mouseup', onMouseUp);
+        };
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+    };
   // --- Chat Logic ---
   const handleSendMessage = async (text?: string) => {
     const messageToSend = text || input;
@@ -759,7 +781,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
               
               {chartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <AreaChart key={`${timeframe}-${rawData.length}`} data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorNetActual" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
@@ -1050,50 +1072,87 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
           </div>
         </div>
 
-        {/* Right Panel: Chat */}
-        <div className={`flex flex-col transition-all duration-300 ${isFullScreen ? 'w-[70%]' : 'w-full lg:w-[350px] shrink-0'}`}>
-          {itemsPanel ? (
-            <div className="h-full">
-              {itemsError ? (
-                <div className={`p-3 border-2 ${isDark ? 'border-white/20 bg-[#0a0a0a] text-white' : 'border-black/20 bg-white'}`}>
-                  <div className={`font-mono text-xs ${isDark ? 'text-[#ff3366]' : 'text-red-600'}`}>{itemsError}</div>
-                  <button
-                    type="button"
-                    className={`mt-2 px-2 py-1 text-[10px] font-black uppercase border-2 ${borderMain} ${isDark ? 'bg-[#222] hover:bg-[#333]' : 'bg-white hover:bg-slate-100'}`}
-                    onClick={() => openItemsPanel(itemsPanel.moduleKey)}
-                    disabled={itemsLoading}
-                  >
-                    Retry
-                  </button>
-                </div>
-              ) : itemsLoading && !itemsByModule[itemsPanel.moduleKey] ? (
-                <div className={`p-3 border-2 ${isDark ? 'border-white/20 bg-[#0a0a0a] text-white' : 'border-black/20 bg-white'}`}>
-                  <div className={`font-mono text-xs ${isDark ? 'text-white/70' : 'text-slate-600'}`}>Loading items…</div>
-                </div>
-              ) : itemsByModule[itemsPanel.moduleKey] ? (
-                <InsightItemsPanel
-                  title={itemsPanel.title}
-                  data={itemsByModule[itemsPanel.moduleKey]}
-                  theme={theme}
-                  onClose={() => setItemsPanel(null)}
-                />
-              ) : null}
-            </div>
-          ) : (
-            <HomeChatWidget
-              isFullScreen={isFullScreen}
-              onToggleFullScreen={() => setIsFullScreen(!isFullScreen)}
-              theme={theme}
-              messages={messages.map((m) => ({
-                role: m.role === 'assistant' ? 'ai' : 'user',
-                text: m.content
-              }))}
-              input={input}
-              setInput={setInput}
-              onSendMessage={handleSendMessage}
-              isLoading={chatLoading}
-            />
-          )}
+      {/* Right Panel: Chat  */}
+      <div 
+        className={`
+          flex flex-col relative transition-[box-shadow,background-color] duration-300
+          ${isFullScreen ? 'w-[70%]' : 'h-full shrink-0'}
+          ${isDark ? 'bg-[#0a0a0a]' : 'bg-white'}
+        `}
+        style={{ 
+          // 全屏时使用 70%，平时使用动态拖拽宽度
+          width: isFullScreen ? '70%' : `${chatWidth}px`,
+          // 确保在大屏幕下不会塌陷
+          minWidth: isFullScreen ? 'auto' : `${minChatWidth}px` 
+        }}
+      >
+        {/* 拖拽手柄 (Resizer Handle) - 仅在非全屏模式下显示 */}
+        {!isFullScreen && (
+          <div
+            onMouseDown={handleChatResize}
+            className={`
+              absolute left-[-4px] top-0 bottom-0 w-2 
+              cursor-ew-resize z-50 group
+              flex items-center justify-center
+            `}
+            title="Drag to resize"
+          >
+            {/* 视觉上的细线，hover时变亮 */}
+            <div className={`
+              h-full w-[2px] transition-colors
+              ${isDark ? 'bg-[#333] group-hover:bg-[#ccff00]' : 'bg-gray-200 group-hover:bg-black'}
+            `} />
+          </div>
+        )}
+
+  {/* 内容区域：ItemsPanel 或 HomeChatWidget */}
+          <div className={`flex-1 flex flex-col min-h-0 border-l-2 ${borderMain}`}>
+            {itemsPanel ? (
+              <div className="h-full overflow-hidden">
+                {itemsError ? (
+                  <div className={`p-4 border-b-2 ${borderMain}`}>
+                    <div className={`font-mono text-xs ${isDark ? 'text-[#ff3366]' : 'text-red-600'}`}>
+                      {itemsError}
+                    </div>
+                    <button
+                      type="button"
+                      className={`mt-2 px-3 py-1 text-[10px] font-black uppercase border-2 ${borderMain} ${isDark ? 'bg-[#222]' : 'bg-white'}`}
+                      onClick={() => openItemsPanel(itemsPanel.moduleKey)}
+                      disabled={itemsLoading}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : itemsLoading && !itemsByModule[itemsPanel.moduleKey] ? (
+                  <div className="p-4 flex flex-col items-center justify-center h-full opacity-50">
+                    <div className="w-6 h-6 border-2 border-current border-t-transparent animate-spin mb-2" />
+                    <div className="font-mono text-xs uppercase font-bold tracking-widest">Loading items…</div>
+                  </div>
+                ) : itemsByModule[itemsPanel.moduleKey] ? (
+                  <InsightItemsPanel
+                    title={itemsPanel.title}
+                    data={itemsByModule[itemsPanel.moduleKey]}
+                    theme={theme}
+                    onClose={() => setItemsPanel(null)}
+                  />
+                ) : null}
+              </div>
+            ) : (
+              <HomeChatWidget
+                isFullScreen={isFullScreen}
+                onToggleFullScreen={() => setIsFullScreen(!isFullScreen)}
+                theme={theme}
+                messages={messages.map((m) => ({
+                  role: m.role === 'assistant' ? 'ai' : 'user',
+                  text: m.content
+                }))}
+                input={input}
+                setInput={setInput}
+                onSendMessage={handleSendMessage}
+                isLoading={chatLoading}
+              />
+            )}
+          </div>
         </div>
 
       </div>

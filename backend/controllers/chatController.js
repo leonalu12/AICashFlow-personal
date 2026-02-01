@@ -1,4 +1,4 @@
-const { handleFinancialChat } = require('../services/ai/cashflowChatbox');
+const { handleFinancialChat } = require('../services/ai/chatbox/chatboxIndex');
 
 // POST /api/cashflow/chat
 async function chatController(req, res) {
@@ -20,7 +20,7 @@ async function chatController(req, res) {
     console.error('Chat API Error:', error);
     res.status(500).json({ 
       error: 'AI is not able to respond right now.',
-      details: error.message //开发时调试信息
+      details: error.message 
     });
   }
 }

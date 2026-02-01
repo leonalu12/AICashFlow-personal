@@ -1,4 +1,4 @@
-const { supabase } = require('../../config/supabase');
+const { supabase } = require('../../../config/supabase');
 const dayjs = require('dayjs');
 const quarterOfYear = require('dayjs/plugin/quarterOfYear');
 dayjs.extend(quarterOfYear);
@@ -31,9 +31,9 @@ const getRollingTimeWindows = () => {
 };
 
 // ==========================================
-// 2. 数据获取层
+// 2. Data Fetchers
 // ==========================================
-
+// Fetch baseline stats over past 180 days
 async function fetchBaselineStats(orgId, startDate) {
   const { data, error } = await supabase
     .from('payment_terms')
@@ -79,7 +79,7 @@ async function fetchBaselineStats(orgId, startDate) {
   };
 }
 
-
+// Fetch income, expense, net cash for two periods and calculate YoY growth
 async function fetchPeriodComparison(orgId, label, t1Start, t1End, t2Start, t2End) {
   const getSum = async (start, end) => {
     const { data } = await supabase
@@ -118,26 +118,28 @@ async function fetchPeriodComparison(orgId, label, t1Start, t1End, t2Start, t2En
   };
 }
 
+// Fetch active (overdue + upcoming) transactions within futureEnd date
 async function fetchActiveTransactions(orgId, futureEnd) {
   const { data, error } = await supabase
     .from('payment_terms')
     .select(`
-      id, due_date, amount, status,
+      id, due_date, amount, status, paid_amount, paid_date,
       contracts ( id, title, customer_id, direction, customers (customer_name) )
     `)
     .eq('organization_id', orgId)
-    .or(`status.eq.OVERDUE,and(status.eq.PENDING,due_date.lte.${futureEnd})`, { foreignTable: null })
+    .or(`status.eq.OVERDUE,and(status.in.(PENDING,PARTIAL),due_date.lte.${futureEnd})`)
     .order('due_date', { ascending: true });
 
   if (error) throw error;
   return data || [];
 }
 
+// Fetch top 5 largest expenses in the past 180 days
 async function fetchTopExpenses(orgId, startDate) {
   const { data, error } = await supabase
     .from('payment_terms')
     .select(`
-      id, amount, due_date,
+      id, amount, due_date, paid_amount, paid_date,
       contracts!inner ( title, direction, customers (customer_name) )
     `)
     .eq('organization_id', orgId)
@@ -151,12 +153,16 @@ async function fetchTopExpenses(orgId, startDate) {
   return (data || []).map(item => ({
     vendor: item.contracts?.customers?.customer_name || 'Unknown',
     contract_title: item.contracts?.title || 'No Title',
+    paid_amount: Number(item.paid_amount || 0),
+    paid_date: item.paid_date,
+    remaining_amount: Number(item.amount || 0) - Number(item.paid_amount || 0),
     amount: Number(item.amount || 0),
-    date: item.due_date,
+    due_date: item.due_date,
     payment_id: item.id
   }));
 }
 
+// Fetch customer insights
 async function fetchCustomerInsights(orgId, customerIds) {
   if (!customerIds.length) return [];
   const { data } = await supabase
@@ -167,6 +173,7 @@ async function fetchCustomerInsights(orgId, customerIds) {
   return data || [];
 }
 
+// Recent Net Cash Flow Trend
 async function fetchRecentNetTrend(orgId, days) {
   const start = dayjs().subtract(days, 'day').format('YYYY-MM-DD');
   const { data } = await supabase
@@ -186,6 +193,7 @@ async function fetchRecentNetTrend(orgId, days) {
   return { period_days: days, income, expense, net: income - expense };
 }
 
+// Receivables and Payables breakdown
 async function fetchARAPBreakdown(orgId, startDate) {
   const { data } = await supabase
     .from('payment_terms')
@@ -203,6 +211,7 @@ async function fetchARAPBreakdown(orgId, startDate) {
   return { receivable: ar, payable: ap };
 }
 
+// Counterparty concentration (top 5)
 async function fetchCounterpartyConcentration(orgId, startDate) {
   const { data } = await supabase
     .from('payment_terms')
@@ -227,10 +236,32 @@ async function fetchCounterpartyConcentration(orgId, startDate) {
   return sorted;
 }
 
+async function fetchActualCashflow(orgId, start, end) {
+  const { data, error } = await supabase
+    .from('payment_terms')
+    .select(`
+      amount, 
+      paid_amount, 
+      status, 
+      paid_date,
+      due_date,
+      contracts!inner ( title, direction, customers (customer_name) )
+    `)
+    .eq('organization_id', orgId)
+    // Logic: only consider records where paid_amount > 0 and payment occurred within this month
+    .gt('paid_amount', 0)
+    .gte('paid_date', start)
+    .lte('paid_date', end);
+
+  if (error) throw error;
+  return data;
+}
+
 // ==========================================
-// 3. 主入口
+// 3. Core Financial Context Assembler
 // ==========================================
-async function getFinancialContext(orgId) {
+async function getFinancialContext(orgId, asObject = false) {
+try { 
   const t = getRollingTimeWindows();
 
   const { data: orgData } = await supabase
@@ -251,7 +282,8 @@ async function getFinancialContext(orgId) {
     trend30,
     trend90,
     arapStats,
-    concentrationStats
+    concentrationStats,
+    actualCashflowStats
   ] = await Promise.all([
     fetchBaselineStats(orgId, t.past180DaysStart),
     fetchActiveTransactions(orgId, t.future180DaysEnd),
@@ -261,7 +293,8 @@ async function getFinancialContext(orgId) {
     fetchRecentNetTrend(orgId, 30),
     fetchRecentNetTrend(orgId, 90),
     fetchARAPBreakdown(orgId, t.past180DaysStart),
-    fetchCounterpartyConcentration(orgId, t.past180DaysStart)
+    fetchCounterpartyConcentration(orgId, t.past180DaysStart),
+    fetchActualCashflow(orgId, t.past180DaysStart, t.today)
   ]);
 
   const futureCustomerIds = activeTransactions
@@ -284,6 +317,9 @@ async function getFinancialContext(orgId) {
       client_name: txn.contracts?.customers?.customer_name || 'Unknown',
       title: txn.contracts?.title || 'Unknown',
       amount: Number(txn.amount || 0),
+      paid_amount: Number(txn.paid_amount || 0),
+      paid_date: txn.paid_date,
+      remaining_amount: Number(txn.amount || 0) - Number(txn.paid_amount || 0),
       due_date: txn.due_date,
       direction: txn.contracts?.direction,
       risk_hint: (txn.contracts?.direction === 'RECEIVABLE' && custStat?.in_avg_overdue_days > 10) 
@@ -293,24 +329,24 @@ async function getFinancialContext(orgId) {
 
     if (txn.status === 'OVERDUE' || dayjs(txn.due_date).isBefore(dayjs())) {
       overdueItems.push(item);
-    } else {
+    } else if (txn.status === 'PENDING' || txn.status === 'PARTIAL') {
       upcomingItems.push(item);
     }
   });
 
-      // 以最近 90 天真实净现金流作为 burn 的优先来源
+      // Use the actual net cash flow of the last 90 days as the primary source for burn
       let avgBurn;
 
-      const netBurn90 = trend90?.net ?? 0; // trend90.net < 0 表示在烧钱
+      const netBurn90 = trend90?.net ?? 0; // trend90.net < 0 indicates burning cash
 
       if (netBurn90 < 0) {
-        // 最近 3 个月真实在烧钱
+        // Last 3 months actually burning cash
         avgBurn = Math.abs(netBurn90 / 3);
       } else if (baselineStats.avg_monthly_burn > 0) {
-        // 兜底：用历史 PAYABLE
+        // Fallback: use historical PAYABLE
         avgBurn = baselineStats.avg_monthly_burn;
       } else {
-        // 最差兜底：防止除 0
+        // Worst fallback: prevent division by zero
         avgBurn = 1;
       }
 
@@ -337,6 +373,14 @@ async function getFinancialContext(orgId) {
   const contextData = {
     system_date: t.today,
     
+    expense_analysis: {
+      summary: "Top 5 single largest payments in the last 180 days.",
+      top_single_payments: topExpenses
+    },
+
+    actual_payments_this_period: actualCashflowStats,
+
+    
     health_diagnosis: {
       status: healthStatus,
       summary: healthReason,
@@ -348,26 +392,21 @@ async function getFinancialContext(orgId) {
         safe_runway_months: safeRunwayMonths.toFixed(1) 
       }
     },
-    
+
     growth_trends: {
       monthly_yoy: monthStats,
       quarterly_yoy: quarterStats
     },
-
-    expense_analysis: {
-      summary: "Top 5 single largest payments in the last 180 days.",
-      top_single_payments: topExpenses
-    },
     
     urgent_actions: {
       count: overdueItems.length,
-      items: overdueItems.slice(0, 5) 
+      items: overdueItems.slice(0, 7) 
     },
     
     forecast_future: {
       range: "Next 180 Days",
       summary: "Projected cash movements for next 6 months.",
-      items: upcomingItems.slice(0, 8)
+      items: upcomingItems.slice(0, 30)
     },
     
     customer_risk_context: customerStats
@@ -392,7 +431,25 @@ async function getFinancialContext(orgId) {
     cost_structure: baselineStats.cost_structure
   };
 
-  return JSON.stringify(contextData, null, 2);
+    return asObject 
+    ? contextData 
+    : JSON.stringify(contextData, null, 2);
+}
+
+catch (error) {
+    console.error('❌ FINANCIAL CONTEXT FAILURE DETAILS:');
+    console.error('Error type:', error.constructor.name);
+    console.error('Error message:', error.message);
+    console.error('Error stack:', error.stack);
+    console.error('Supabase error details:', error?.details || 'N/A');
+    
+    // 关键：记录哪个 Promise 失败
+    if (error.message.includes('Promise.all')) {
+      console.error('⚠️ One of the 11 parallel fetches failed!');
+    }
+    
+    throw new Error(`Context fetch failed: ${error.message}`);
+  } 
 }
 
 module.exports = { getFinancialContext };
