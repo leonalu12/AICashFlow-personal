@@ -65,7 +65,7 @@ const LoadingOverlay = ({ zIndexClass = 'z-20' }: { zIndexClass?: string }) => {
 };
 export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', organizationId, userId }) => {
   // Bump this when the insight text "module schema" changes so localStorage caches auto-invalidate.
-  const INSIGHT_SCHEMA_VERSION = 11;
+  const INSIGHT_SCHEMA_VERSION = 12;
   // Session-only cache for items panels/counts (avoid re-fetch on navigation within the app).
   const ITEMS_SCHEMA_VERSION = 1;
   // --- State Management ---

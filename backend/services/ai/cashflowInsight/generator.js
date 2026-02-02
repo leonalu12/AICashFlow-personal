@@ -551,6 +551,11 @@ async function generateGeminiInsight({ orgId, timeframe }) {
     const fmtRatio = (x) => (x == null ? 'n/a' : `${Number(x).toFixed(1)}x`);
     const fmtHead = (x) => (x == null ? 'n/a' : fmtMoneySigned(x));
     const fmtPct = (x) => (x == null || !Number.isFinite(Number(x)) ? 'n/a' : `${Number(x).toFixed(1)}%`);
+    // Avoid surfacing awkward "(n/a)" in narrative when a % change is missing.
+    const fmtPctParen = (x) => {
+      const t = fmtPct(x);
+      return t === 'n/a' ? '' : ` (${t})`;
+    };
 
     const fv = metrics?.payables_paid_in_period?.fixed_variable_by_supplier;
     const fixedShare = fv?.totals?.fixed_share != null ? `${(Number(fv.totals.fixed_share) * 100).toFixed(1)}%` : 'n/a';
@@ -884,10 +889,15 @@ async function generateGeminiInsight({ orgId, timeframe }) {
 
       const risks = pickRiskBullets();
 
+      const netChgText = fmtPct(netChgPct);
+      const netChgClause = netChgText === 'n/a' ? '' : ` with change vs prior net ${netChgText}`;
+      const inflowChgParen = fmtPctParen(inflowChgPct);
+      const outflowChgParen = fmtPctParen(outflowChgPct);
+
       const healthSummaryBody =
         estBufferMoney != null
-          ? `Overall liquidity is shaped by current cash flow generation and near-term timing pressure. Period net is ${periodNet != null ? fmtMoneySigned(periodNet) : 'n/a'} with change vs prior net ${fmtPct(netChgPct)}, alongside inflow ${periodInflow != null ? fmtMoneySigned(periodInflow) : 'n/a'} (${fmtPct(inflowChgPct)}) and outflow ${periodOutflow != null ? fmtMoneySigned(periodOutflow) : 'n/a'} (${fmtPct(outflowChgPct)}). Near-term payables remain the main timing constraint (AP due ${fmtMoney(ap15)} next 15 days; ${fmtMoney(upAPAction)} next 30 days) against an estimated liquidity cushion of ${fmtMoneySigned(estBufferMoney)}. This mix suggests cash timing is manageable but sensitive to slippage in the next 15–30 days.`
-          : `Overall liquidity is shaped by current cash flow generation and near-term timing pressure. Period net is ${periodNet != null ? fmtMoneySigned(periodNet) : 'n/a'} with change vs prior net ${fmtPct(netChgPct)}, alongside inflow ${periodInflow != null ? fmtMoneySigned(periodInflow) : 'n/a'} (${fmtPct(inflowChgPct)}) and outflow ${periodOutflow != null ? fmtMoneySigned(periodOutflow) : 'n/a'} (${fmtPct(outflowChgPct)}). Near-term payables remain the main timing constraint (AP due ${fmtMoney(ap15)} next 15 days; ${fmtMoney(upAPAction)} next 30 days), but the liquidity cushion versus policy settings is n/a from the available configuration. This makes the current picture more conservative and increases reliance on on-time collections.`;
+          ? `Overall liquidity is shaped by current cash flow generation and near-term timing pressure. Period net is ${periodNet != null ? fmtMoneySigned(periodNet) : 'n/a'}${netChgClause}, alongside inflow ${periodInflow != null ? fmtMoneySigned(periodInflow) : 'n/a'}${inflowChgParen} and outflow ${periodOutflow != null ? fmtMoneySigned(periodOutflow) : 'n/a'}${outflowChgParen}. Near-term payables remain the main timing constraint (AP due ${fmtMoney(ap15)} next 15 days; ${fmtMoney(upAPAction)} next 30 days) against an estimated liquidity cushion of ${fmtMoneySigned(estBufferMoney)}. This mix suggests cash timing is manageable but sensitive to slippage in the next 15–30 days.`
+          : `Overall liquidity is shaped by current cash flow generation and near-term timing pressure. Period net is ${periodNet != null ? fmtMoneySigned(periodNet) : 'n/a'}${netChgClause}, alongside inflow ${periodInflow != null ? fmtMoneySigned(periodInflow) : 'n/a'}${inflowChgParen} and outflow ${periodOutflow != null ? fmtMoneySigned(periodOutflow) : 'n/a'}${outflowChgParen}. Near-term payables remain the main timing constraint (AP due ${fmtMoney(ap15)} next 15 days; ${fmtMoney(upAPAction)} next 30 days), but the liquidity cushion versus policy settings is n/a from the available configuration. This makes the current picture more conservative and increases reliance on on-time collections.`;
 
       const outlookBody =
         estBufferMoney != null
