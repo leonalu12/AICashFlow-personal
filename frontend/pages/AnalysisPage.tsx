@@ -652,7 +652,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
                       </div>
                       {insight?.meta && (
                         <div className={`font-mono text-[10px] uppercase ${textSecondary}`}>
-                          {insight.meta.mode === 'gemini' ? 'MODEL: gemini-1.5-flash' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                          {insight.meta.mode === 'gemini' ? 'MODEL: gemini 2.5 flash' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
                         </div>
                       )}
                     </div>
@@ -1029,7 +1029,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
                 </div>
                 {insight?.meta && (
                   <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>
-                    {insight.meta.mode === 'gemini' ? 'MODEL: gemini-1.5-flash' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
+                    {insight.meta.mode === 'gemini' ? 'MODEL: gemini 2.5 flash' : 'MODEL: MOCK'} · {dayjs(insight.meta.generatedAt).format('YYYY-MM-DD HH:mm')}
                   </div>
                 )}
                 {insightError && (

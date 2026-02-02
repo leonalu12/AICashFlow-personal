@@ -70,7 +70,7 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
           
           <div className="flex flex-col justify-center">
             <h3 className="font-black uppercase tracking-wider text-sm">AI Assistant</h3>
-            <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>MODEL: gemini-1.5-flash</div>
+            <div className={`font-mono text-[10px] uppercase mb-1 ${textSecondary}`}>MODEL: gemini 2.5 flash</div>
           </div>
          </div>
         <button
@@ -100,6 +100,18 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
               <ReactMarkdown 
                 remarkPlugins={[remarkGfm]}
                 components={{
+                  // 1. 包装表格容器，实现水平滚动
+                  table: ({node, ...props}) => (
+                  <div className="w-full overflow-x-auto border-2 border-black my-2 scrollbar-thin">
+                    <table className="w-full border-collapse min-w-[400px] text-[10px]" {...props} />
+                  </div>
+                  ),
+                  // 2. 优化表头
+                  thead: ({node, ...props}) => <thead className={`${isDark ? 'bg-[#333]' : 'bg-slate-200'} font-black uppercase`} {...props} />,
+                  // 3. 单元格样式：紧凑排版，防止文字折行太乱
+                  th: ({node, ...props}) => <th className="border border-current p-1 text-left" {...props} />,
+                  td: ({node, ...props}) => <td className="border border-current p-1 break-words" {...props} />,
+                  
                   ul: ({node, ...props}) => <ul className="list-disc pl-5 mb-2 space-y-1" {...props} />,
 
                   ol: ({node, ...props}) => <ol className="list-decimal pl-5 mb-2 space-y-1" {...props} />,
