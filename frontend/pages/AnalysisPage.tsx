@@ -714,7 +714,7 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
                 >
                   <div className="flex flex-col justify-between w-full h-full py-1">
                     {/* Top Row: Title + Growth */}
-                    <div className="flex items-center justify-center w-full mb-2">
+                    <div className="flex items-center justify-center w-full mb-2 gap-2">
                       <span className={`text-sm font-bold ${textSecondary}`}>
                         Inflows
                       </span>
