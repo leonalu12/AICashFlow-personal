@@ -63,7 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onL
 
           {/* Brand - Far Left */}
           <div className="flex-shrink-0 flex items-center cursor-pointer group select-none pr-8" onClick={() => setCurrentView('home')}>
-            <span className="text-4xl font-black text-[#ccff00] mr-1 transition-transform group-hover:-rotate-12 inline-block">¥</span>
+            <span className="text-4xl font-black text-[#ccff00] mr-1 transition-transform group-hover:-rotate-12 inline-block">$</span>
             <span className={`text-2xl lg:text-3xl font-black tracking-tighter uppercase italic ${isDark ? 'text-white' : 'text-black'}`}>
               AI.CASHFLOW
             </span>

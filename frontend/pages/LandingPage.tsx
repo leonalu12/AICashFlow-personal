@@ -98,7 +98,7 @@ export const LandingPage: React.FC<{ onLogin: () => void }> = ({ onLogin }) => {
       {/* --- Sticky Header --- */}
       <header className="fixed top-0 left-0 w-full z-50 flex justify-between items-center px-8 py-6 mix-blend-difference pointer-events-none">
         <div className="text-3xl font-black tracking-tighter italic flex items-center text-[#ccff00] pointer-events-auto">
-          <span className="mr-2 text-4xl">¥</span> AI.CASHFLOW
+          <span className="mr-2 text-4xl">$</span> AI.CASHFLOW
         </div>
         <button onClick={onLogin} className="pointer-events-auto px-8 py-3 bg-[#ccff00] text-black text-sm font-bold uppercase tracking-widest hover:bg-white transition-colors skew-x-[-10deg]">
           Login // Welcome Back

@@ -694,7 +694,7 @@ const handleDeleteProject = (projectId: string) => {
       />
 
       <main>
-        {currentView === 'home' && (
+        <div style={{ display: currentView === 'home' ? 'block' : 'none' }}>
           <HomePage
             onNavigate={setCurrentView}
             contracts={contracts}
@@ -703,7 +703,7 @@ const handleDeleteProject = (projectId: string) => {
             onDeleteContract={handleDeleteContract}
             theme={theme}
           />
-        )}
+        </div>
 
         {currentView === 'cashflow' && (
           <AnalysisPage

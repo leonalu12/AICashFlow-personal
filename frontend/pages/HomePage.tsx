@@ -320,8 +320,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, contracts, onOpe
             {/* 2. Quick Action Cards (Bottom Flex) - Ratio 3 */}
             <div className="flex-[3] min-h-0 grid grid-cols-2 md:grid-cols-4 gap-6">
                 {[
+                    { id: 'cashflow', icon: PieChart, label: 'Cash Flow', sub: 'View Cash Flow' },
                     { id: 'contracts', icon: FileText, label: 'Contracts', sub: 'Manage Agreements' },
-                    { id: 'cashflow', icon: PieChart, label: 'Analytics', sub: 'View Cash Flow' },
                     { id: 'customers', icon: Users, label: 'Customers', sub: 'Client Database' },
                     { id: 'projects', icon: Briefcase, label: 'Projects', sub: 'Entity Tracking' }
                 ].map((card) => (
