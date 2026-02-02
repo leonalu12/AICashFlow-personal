@@ -123,7 +123,8 @@ Extraction Rules:
 - If no clear sign date is found, return null.
 
 6. Contract Summary (description field)
-- Write one concise English paragraph summarizing the payment structure from OUR_ORG_NAME perspective.
+- Write one concise English paragraph. CRITICAL: Start by stating the contracting parties in "Between [Provider name] and [Client name]" format (use the actual company names from the document, e.g. "Delphi Analytics Ltd" or "JANUARY CLIENT"). Then summarize the payment structure from OUR_ORG_NAME perspective.
+- Example: "Between Delphi Analytics Ltd (Provider) and January Client (Client). The total value is $1,000,000.00. Payments are structured across three phases..."
 
 Return ONLY the JSON object and nothing else.
   `.trim();

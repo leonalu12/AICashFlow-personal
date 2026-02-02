@@ -312,7 +312,10 @@ async function extractContract(files, options = {}) {
     // 交易双方与登录公司不符的提示：检查 description 中的实际合同双方是否包含 ourOrgName
     let partyMismatchWarning = null;
     if (ourOrgName && extracted.description) {
-      const ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
+      let ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
+      if (!ourOrgInContract && extracted.customer_name && !isFuzzyMatchCompany(extracted.customer_name, ourOrgName)) {
+        ourOrgInContract = true;
+      }
       if (!ourOrgInContract) {
         partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
       }
@@ -415,9 +418,16 @@ async function extractContract(files, options = {}) {
     let partyMismatchWarning = null;
     if (ourOrgName && extracted.description) {
       // 从 description 中检查 ourOrgName 是否是实际的合同方之一
-      const ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
+      let ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
       console.log(`[extract.service] Is ourOrgName "${ourOrgName}" in contract parties? ${ourOrgInContract}`);
-      
+
+      // 兜底：若 description 未包含双方（如 AI 只写了付款摘要），且 AI 已识别出对方（customer_name）且对方非我方，
+      // 说明 AI 从合同中找到了两个不同主体，可合理推断我方为其中之一（如 Delphi Analytics vs Delphi Analytics Ltd）
+      if (!ourOrgInContract && extracted.customer_name && !isFuzzyMatchCompany(extracted.customer_name, ourOrgName)) {
+        ourOrgInContract = true;
+        console.log(`[extract.service] ✅ Fallback: customer_name "${extracted.customer_name}" is distinct from ourOrg, treat as match`);
+      }
+
       if (!ourOrgInContract) {
         // ourOrgName 不在合同双方中，说明这份合同与当前登录账户无关
         partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
@@ -547,8 +557,12 @@ ${text}
       // 交易双方与登录公司不符的提示（与主流程逻辑一致）
       let partyMismatchWarning = null;
       if (ourOrgName && extracted.description) {
-        const ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
+        let ourOrgInContract = isOurOrgInContractParties(ourOrgName, extracted.description);
         console.log(`[extract.service] (JSON fix) Is ourOrgName "${ourOrgName}" in contract parties? ${ourOrgInContract}`);
+        if (!ourOrgInContract && extracted.customer_name && !isFuzzyMatchCompany(extracted.customer_name, ourOrgName)) {
+          ourOrgInContract = true;
+          console.log(`[extract.service] (JSON fix) ✅ Fallback: customer_name distinct from ourOrg, treat as match`);
+        }
         if (!ourOrgInContract) {
           partyMismatchWarning = 'The contract transaction is not in line with the registered company account. Please check again';
           console.log(`[extract.service] (JSON fix) ⚠️ Party mismatch detected`);
