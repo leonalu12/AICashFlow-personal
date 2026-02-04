@@ -19,6 +19,12 @@
 
 For SMB owners and financial staff, managing cash flow and tracking customer compliance is often manual and error-prone. **AI Cashflow** solves this by transforming static contract documents into dynamic financial data. It helps decision-makers visualize their financial health and understand customer behavior through AI-driven analysis.
 
+## 🖼️ Poster
+<img width="2245" height="3179" alt="AICashflow Poster" src="https://github.com/user-attachments/assets/5a112b7d-55c3-48d5-a103-39ef7d0d954a" />
+
+##  📺 Demo
+https://github.com/user-attachments/assets/10a29cb9-a330-4c08-ba7c-bc79a13d6ef2
+
 ## ✨ Key Features
 
 - **📄 AI-Powered Contract Extraction**
@@ -42,6 +48,7 @@ For SMB owners and financial staff, managing cash flow and tracking customer com
 ## 🚀 Deployment
 
 - AWS deployment (EC2 + Docker Compose): `docs/deploy-aws-zh.md`
+- https://d2t3nv7s9i4klw.cloudfront.net/
 
 ## 🛠 Tech Stack
 
