@@ -75,8 +75,9 @@ export const HomeChatWidget: React.FC<HomeChatWidgetProps> = ({
          </div>
         <button
           onClick={onToggleFullScreen}
-          className={`p-1.5 border-2 border-transparent hover:border-current transition-all ${textSecondary} hover:${textPrimary}`}
+          className={`w-8 h-8 border-2 ${borderMain} bg-[#ccff00] text-black flex items-center justify-center shrink-0 transition-transform hover:-translate-y-0.5`}
           title={isFullScreen ? "Exit Full Screen" : "Full Screen View"}
+          style={{ boxShadow: '2px 2px 0px 0px rgba(0,0,0,1)' }}
         >
           {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
         </button>

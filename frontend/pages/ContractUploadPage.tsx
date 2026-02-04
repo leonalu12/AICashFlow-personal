@@ -41,6 +41,8 @@ interface ContractUploadPageProps {
   theme: Theme;
 }
 
+type RequiredField = 'type' | 'category' | 'contractNumber' | 'contractTitle' | 'amount';
+
 export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   onSave,
   onCancel,
@@ -72,8 +74,20 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
 
   // Validation error states
-  const [transactionTypeError, setTransactionTypeError] = useState(false);
-  const [categoryError, setCategoryError] = useState(false);
+  const [requiredErrors, setRequiredErrors] = useState<Record<RequiredField, boolean>>({
+    type: false,
+    category: false,
+    contractNumber: false,
+    contractTitle: false,
+    amount: false,
+  });
+  const [requiredFlash, setRequiredFlash] = useState<Record<RequiredField, boolean>>({
+    type: false,
+    category: false,
+    contractNumber: false,
+    contractTitle: false,
+    amount: false,
+  });
 
   // Mobile upload states
   const [mobileSessionId, setMobileSessionId] = useState<string | null>(null);
@@ -227,15 +241,18 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
           const extracted = st.extracted;
 
+          const rawAmount = extracted?.contract?.total_amount;
           const mapped: Partial<Contract> = {
             clientName: extracted?.customer_name || extracted?.organization_name || "",
 
-            contractNumber: extracted?.contract?.contract_number || st.s3Key || mobileSessionId || "",
+            contractNumber: extracted?.contract?.contract_number || "",
             contractTitle:
               extracted?.contract?.title ||
-              extracted?.contract?.contract_number ||
               "UNTITLED CONTRACT",
-            amount: Number(extracted?.contract?.total_amount || 0),
+            amount:
+              rawAmount === "" || rawAmount == null || Number.isNaN(Number(rawAmount))
+                ? undefined
+                : Number(rawAmount),
             issueDate: extracted?.contract?.signed_date || new Date().toISOString().slice(0, 10),
             dueDate: extracted?.payment_terms?.[0]?.due_date || "",
             status: ContractStatus.NORMAL,
@@ -386,15 +403,18 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       setUploadedS3Key(s3Key);
       console.log('[ContractUploadPage] s3Key from extract:', s3Key);
 
+      const rawAmount = extracted?.contract?.total_amount;
       const mapped: Partial<Contract> = {
         clientName: extracted?.customer_name || extracted?.organization_name || '',
 
         contractNumber: extracted?.contract?.contract_number || '',
         contractTitle:
           extracted?.contract?.title ||
-          extracted?.contract?.contract_number ||
           'UNTITLED CONTRACT',
-        amount: Number(extracted?.contract?.total_amount || 0),
+        amount:
+          rawAmount === '' || rawAmount == null || Number.isNaN(Number(rawAmount))
+            ? undefined
+            : Number(rawAmount),
         issueDate: extracted?.contract?.signed_date || new Date().toISOString().slice(0, 10),
         dueDate: extracted?.payment_terms?.[0]?.due_date || '',
         status: ContractStatus.NORMAL,
@@ -471,20 +491,22 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     if (!extractedData) return;
     if (isSaving || saveOnceRef.current) return;
 
-    if (!extractedData.type) {
-      setTransactionTypeError(true);
-      alert('Please select IN or OUT before saving.');
-      return;
-    }
-    if (!category) {
-      setCategoryError(true);
-      alert('Please select Fixed or Variable before saving.');
+    const errs = computeRequiredErrors(extractedData);
+    const hasAny = Object.values(errs).some(Boolean);
+    if (hasAny) {
+      setRequiredErrors(errs);
+      triggerRequiredFlash(errs);
       return;
     }
 
     // Clear errors if validation passes
-    setTransactionTypeError(false);
-    setCategoryError(false);
+    setRequiredErrors({
+      type: false,
+      category: false,
+      contractNumber: false,
+      contractTitle: false,
+      amount: false,
+    });
 
     const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -745,8 +767,20 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
     setCustomerMatchModalMsg(null);
     setPartyMismatchWarning(null);
     // 清除验证错误状态
-    setTransactionTypeError(false);
-    setCategoryError(false);
+    setRequiredErrors({
+      type: false,
+      category: false,
+      contractNumber: false,
+      contractTitle: false,
+      amount: false,
+    });
+    setRequiredFlash({
+      type: false,
+      category: false,
+      contractNumber: false,
+      contractTitle: false,
+      amount: false,
+    });
     // 重置客户创建面板状态
     setShowCustomerPanel(false);
     setExtractedCustomerName('');
@@ -765,6 +799,46 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
       URL.revokeObjectURL(fileUrl);
     }
   };
+
+  function computeRequiredErrors(d: Partial<Contract> | null): Record<RequiredField, boolean> {
+    const contractNumber = String(d?.contractNumber || '').trim();
+    const contractTitle = String(d?.contractTitle || '').trim();
+
+    // Title 提取缺失时会落成 'UNTITLED CONTRACT'，这里把它当作“未填”处理，强制用户确认/修改。
+    const titleInvalid = !contractTitle || contractTitle === 'UNTITLED CONTRACT';
+
+    const amountVal = (d as any)?.amount;
+    const amountInvalid = amountVal == null || Number.isNaN(Number(amountVal));
+
+    return {
+      type: !d?.type,
+      category: !category,
+      contractNumber: !contractNumber,
+      contractTitle: titleInvalid,
+      amount: amountInvalid,
+    };
+  }
+
+  function triggerRequiredFlash(errs: Record<RequiredField, boolean>) {
+    setRequiredFlash((prev) => {
+      const next = { ...prev };
+      (Object.keys(errs) as RequiredField[]).forEach((k) => {
+        if (errs[k]) next[k] = true;
+      });
+      return next;
+    });
+
+    // clear flash quickly so next Save can re-trigger animation
+    window.setTimeout(() => {
+      setRequiredFlash((prev) => {
+        const next = { ...prev };
+        (Object.keys(errs) as RequiredField[]).forEach((k) => {
+          if (errs[k]) next[k] = false;
+        });
+        return next;
+      });
+    }, 1050);
+  }
 
   // --- REVIEW VIEW ---
   if (step === 'review' && extractedData) {
@@ -850,12 +924,21 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
             <div className="cupFormBody">
               {/* Contract Title */}
               <div>
-                <label className="cupLabel">Contract Title</label>
+                <label className={`cupLabel ${requiredErrors.contractTitle ? 'cupLabelError' : ''}`}>
+                  Contract Title
+                </label>
                 <input
                   type="text"
                   value={extractedData.contractTitle as any}
-                  onChange={e => setExtractedData({ ...extractedData, contractTitle: e.target.value })}
-                  className="cupInput"
+                  onChange={e => {
+                    const v = e.target.value;
+                    setExtractedData({ ...extractedData, contractTitle: v });
+                    const ok = String(v || '').trim() && String(v || '').trim() !== 'UNTITLED CONTRACT';
+                    if (ok && requiredErrors.contractTitle) {
+                      setRequiredErrors(prev => ({ ...prev, contractTitle: false }));
+                    }
+                  }}
+                  className={`cupInput ${requiredErrors.contractTitle ? 'cupInputError' : ''} ${requiredFlash.contractTitle ? 'cupFlash' : ''}`}
                 />
               </div>
 
@@ -877,12 +960,20 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="cupLabel">Contract No.</label>
+                  <label className={`cupLabel ${requiredErrors.contractNumber ? 'cupLabelError' : ''}`}>
+                    Contract No.<span className="cupRequiredStar">*</span>
+                  </label>
                   <input
                     type="text"
                     value={extractedData.contractNumber as any}
-                    onChange={e => setExtractedData({ ...extractedData, contractNumber: e.target.value })}
-                    className="cupInput"
+                    onChange={e => {
+                      const v = e.target.value;
+                      setExtractedData({ ...extractedData, contractNumber: v });
+                      if (String(v || '').trim() && requiredErrors.contractNumber) {
+                        setRequiredErrors(prev => ({ ...prev, contractNumber: false }));
+                      }
+                    }}
+                    className={`cupInput ${requiredErrors.contractNumber ? 'cupInputError' : ''} ${requiredFlash.contractNumber ? 'cupFlash' : ''}`}
                   />
                 </div>
               </div>
@@ -890,14 +981,24 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
               {/* Amount + Due Date */}
               <div className="cupGrid2">
                 <div>
-                  <label className="cupLabel">Total Amount</label>
+                  <label className={`cupLabel ${requiredErrors.amount ? 'cupLabelError' : ''}`}>
+                    Total Amount<span className="cupRequiredStar">*</span>
+                  </label>
                   <div className="cupMoneyWrap">
                     <div className="cupMoneySymbol">$</div>
                     <input
                       type="number"
-                      value={extractedData.amount as any}
-                      onChange={e => setExtractedData({ ...extractedData, amount: Number(e.target.value) })}
-                      className={`cupInput cupMoneyInput`}
+                      value={(extractedData as any)?.amount ?? ''}
+                      onChange={e => {
+                        const raw = e.target.value;
+                        const nextAmount = raw === '' ? undefined : Number(raw);
+                        setExtractedData({ ...extractedData, amount: nextAmount as any });
+                        const ok = nextAmount != null && !Number.isNaN(nextAmount);
+                        if (ok && requiredErrors.amount) {
+                          setRequiredErrors(prev => ({ ...prev, amount: false }));
+                        }
+                      }}
+                      className={`cupInput cupMoneyInput ${requiredErrors.amount ? 'cupInputError' : ''} ${requiredFlash.amount ? 'cupFlash' : ''}`}
                     />
                   </div>
                 </div>
@@ -916,7 +1017,9 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
               {/* Sign Date + Project */}
               <div className="cupGrid2">
                 <div>
-                  <label className="cupLabel">Sign Date</label>
+                  <label className="cupLabel">
+                    Sign Date<span className="cupRequiredStar">*</span>
+                  </label>
                   <input
                     type="date"
                     value={(extractedData.issueDate as any) || ''}
@@ -954,14 +1057,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
               {/* Transaction Type + Category */}
               <div className="cupGrid2">
-                <div className={extractedData?.type !== 'receivable' && extractedData?.type !== 'payable' ? 'cupTxTypeUnchosen' : ''}>
-                  <label className="cupLabel">Transaction Type（*CHOOSE）</label>
-                  <div className={`cupToggleWrap ${transactionTypeError ? 'cupToggleWrapError' : ''}`}>
+                <div className={requiredErrors.type ? 'cupTxTypeUnchosen' : ''}>
+                  <label className="cupLabel">
+                    Transaction Type<span className="cupRequiredStar">*</span>
+                  </label>
+                  <div className={`cupToggleWrap ${requiredErrors.type ? 'cupToggleWrapError' : ''} ${requiredFlash.type ? 'cupFlash' : ''}`}>
                     <button
                       type="button"
                       onClick={() => {
                         setExtractedData({ ...extractedData, type: 'receivable' });
-                        setTransactionTypeError(false);
+                        if (requiredErrors.type) setRequiredErrors(prev => ({ ...prev, type: false }));
                       }}
                       className={`cupToggleBtn ${extractedData.type === 'receivable' ? 'cupToggleActiveIn' : ''}`}
                     >
@@ -971,7 +1076,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                       type="button"
                       onClick={() => {
                         setExtractedData({ ...extractedData, type: 'payable' });
-                        setTransactionTypeError(false);
+                        if (requiredErrors.type) setRequiredErrors(prev => ({ ...prev, type: false }));
                       }}
                       className={`cupToggleBtn ${extractedData.type === 'payable' ? 'cupToggleActiveOut' : ''}`}
                     >
@@ -980,14 +1085,16 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                   </div>
                 </div>
 
-                <div className={!category ? 'cupCategoryUnchosen' : ''}>
-                  <label className="cupLabel">Category（*CHOOSE）</label>
-                  <div className={`cupToggleWrap ${categoryError ? 'cupToggleWrapError' : ''}`}>
+                <div className={requiredErrors.category ? 'cupCategoryUnchosen' : ''}>
+                  <label className="cupLabel">
+                    Category<span className="cupRequiredStar">*</span>
+                  </label>
+                  <div className={`cupToggleWrap ${requiredErrors.category ? 'cupToggleWrapError' : ''} ${requiredFlash.category ? 'cupFlash' : ''}`}>
                     <button
                       type="button"
                       onClick={() => {
                         setCategory('fixed');
-                        setCategoryError(false);
+                        if (requiredErrors.category) setRequiredErrors(prev => ({ ...prev, category: false }));
                       }}
                       className={`cupToggleBtn ${category === 'fixed' ? 'cupToggleActiveIn' : ''}`}
                     >
@@ -997,7 +1104,7 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
                       type="button"
                       onClick={() => {
                         setCategory('variable');
-                        setCategoryError(false);
+                        if (requiredErrors.category) setRequiredErrors(prev => ({ ...prev, category: false }));
                       }}
                       className={`cupToggleBtn ${category === 'variable' ? 'cupToggleActiveIn' : ''}`}
                     >
@@ -1009,7 +1116,9 @@ export const ContractUploadPage: React.FC<ContractUploadPageProps> = ({
 
               {/* Payment Schedule */}
               <div className="cupSectionDivider">
-                <div className="cupSectionTitle">Payment Schedule</div>
+                <div className="cupSectionTitle">
+                  Payment Schedule
+                </div>
 
                 <div className="cupPaymentsBox">
                   <div className="cupPaymentsHeader">

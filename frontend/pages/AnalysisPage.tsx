@@ -642,9 +642,11 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
 
                           <button
                             onClick={() => setIsInsightExpanded(false)}
-                            className={`p-1.5 border-2 border-transparent hover:border-current transition-all ${textSecondary} hover:${textPrimary}`}
+                            type="button"
+                            className={`w-8 h-8 border-2 ${borderMain} bg-[#ccff00] text-black flex items-center justify-center shrink-0 transition-transform hover:-translate-y-0.5`}
                             aria-label="Minimize"
                             title="Minimize"
+                            style={{ boxShadow: '2px 2px 0px 0px rgba(0,0,0,1)' }}
                           >
                             <Minimize2 className="w-4 h-4" />
                           </button>
@@ -1020,11 +1022,12 @@ export const AnalysisPage: React.FC<AnalysisPageProps> = ({ theme = 'light', org
                       e.stopPropagation();
                       setIsInsightExpanded(true);
                     }}
-                    className={`p-1.5 border-2 border-transparent hover:border-current transition-all ${textSecondary} hover:${textPrimary}`}
+                    className={`w-8 h-8 border-2 ${borderMain} bg-[#ccff00] text-black flex items-center justify-center shrink-0 transition-transform hover:-translate-y-0.5`}
                     title="Maximize"
                     aria-label="Maximize"
+                    style={{ boxShadow: '2px 2px 0px 0px rgba(0,0,0,1)' }}
                   >
-                    <Maximize2 className={`w-3.5 h-3.5 ${textSecondary}`} />
+                    <Maximize2 className="w-4 h-4" />
                   </button>
                 </div>
                 {insight?.meta && (

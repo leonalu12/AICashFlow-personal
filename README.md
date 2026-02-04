@@ -43,12 +43,12 @@ https://github.com/user-attachments/assets/10a29cb9-a330-4c08-ba7c-bc79a13d6ef2
 
 ## 📘 User Manual (Leasing Broker / Property Manager Scenario)
 
-- User manual (leasing broker scenario, full feature coverage): `docs/leasing-broker-user-manual-zh.md`
+- User manual (leasing broker scenario, full feature coverage): [`docs/leasing-broker-user-manual-zh.md`](docs/leasing-broker-user-manual-zh.md)
 
 ## 🚀 Deployment
 
-- AWS deployment (EC2 + Docker Compose): `docs/deploy-aws-zh.md`
-- https://d2t3nv7s9i4klw.cloudfront.net/
+- AWS deployment (EC2 + Docker Compose): [`docs/deploy-aws-zh.md`](docs/deploy-aws-zh.md)
+- Demo: [`https://d2t3nv7s9i4klw.cloudfront.net/`](https://d2t3nv7s9i4klw.cloudfront.net/)
 
 ## 🛠 Tech Stack
 
