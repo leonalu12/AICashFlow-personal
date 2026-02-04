@@ -45,12 +45,15 @@ For SMB owners and financial staff, managing cash flow and tracking customer com
 
 ## 📘 User Manual (Leasing Broker / Property Manager Scenario)
 
-- User manual (leasing broker scenario, full feature coverage): [`docs/leasing-broker-user-manual-zh.md`](docs/leasing-broker-user-manual-zh.md)
+- User manual (leasing broker scenario, full feature coverage): [User Manual](docs/leasing-broker-user-manual-zh.md)
 
 ## 🚀 Deployment
 
-- AWS deployment (EC2 + Docker Compose): [`docs/deploy-aws-zh.md`](docs/deploy-aws-zh.md)
-- Demo: [`https://d2t3nv7s9i4klw.cloudfront.net/`](https://d2t3nv7s9i4klw.cloudfront.net/)
+- **AWS (EC2 + Docker Compose)**:
+  - Provision an EC2 instance and install Docker + Docker Compose.
+  - Configure environment variables (e.g., Supabase + Gemini API key), then run the Docker Compose stack.
+  - Networking: put CloudFront (HTTPS) + ALB (HTTP:80) in front, and lock down EC2 to only allow inbound HTTP (80) from the ALB security group.
+- **Demo URL**: [`https://d2t3nv7s9i4klw.cloudfront.net/`](https://d2t3nv7s9i4klw.cloudfront.net/)
 
 ## 🛠 Tech Stack
 
